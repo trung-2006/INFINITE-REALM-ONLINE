@@ -1,0 +1,137 @@
+# TECHNICAL ARCHITECTURE — INFINITE REALM ONLINE
+
+- **Phiên bản:** 0.1 (Khung kiến trúc — Task 002)
+- **Trạng thái:** Đã được Game Director phê duyệt stack; chi tiết triển khai từng module sẽ được bổ sung khi thực hiện các task tiếp theo.
+
+---
+
+## 1. Tổng quan kiến trúc
+
+INFINITE REALM ONLINE sử dụng kiến trúc **monorepo** tách biệt thành các ứng dụng độc lập nhưng dùng chung gói `packages/shared`:
+
+```text
+┌──────────────────────────────┐
+│        Browser Client        │
+│  apps/web (React + Vite)     │
+│  Babylon.js 3D + Zustand     │
+└───────┬──────────────┬───────┘
+        │ HTTP/JSON    │ WebSocket (Colyseus)
+        ▼              ▼
+┌───────────────┐  ┌────────────────────┐
+│  apps/api     │  │  apps/realtime     │
+│ Express + TS  │  │  Colyseus + WS     │
+│ Port 3001     │  │  Port 2567         │
+└───┬───────┬───┘  └──────┬──────┬──────┘
+    │       │             │      │
+    ▼       ▼             ▼      ▼
+┌────────┐ ┌────────┐  ┌──────────────┐
+│Postgres│ │ Redis  │  │ Postgres /   │
+│ 5432   │ │ 6379   │  │ Redis        │
+└────────┘ └────────┘  └──────────────┘
+```
+
+- **`apps/web`** — giao diện người chơi, render 3D và quản lý state phía client.
+- **`apps/api`** — REST API cho xác thực, quản lý tài khoản/nhân vật, dữ liệu game và các nghiệp vụ không realtime.
+- **`apps/realtime`** — máy chủ multiplayer thời gian thực, quản lý phòng (rooms), đồng bộ trạng thái người chơi/thế giới.
+- **`packages/shared`** — kiểu dữ liệu, DTO, hằng số giao thức dùng chung giữa web, api và realtime.
+- **`infrastructure/`** — cấu hình Docker và database (dự kiến triển khai ở task sau).
+- **`scripts/`** — script hỗ trợ phát triển, build, kiểm thử và vận hành.
+
+---
+
+## 2. Frontend (`apps/web`)
+
+| Hạng mục | Chi tiết |
+| --- | --- |
+| Công nghệ | React + TypeScript + Vite |
+| 3D Engine | Babylon.js |
+| State Management | Zustand |
+| Cổng mặc định | `5173` |
+| Trạng thái | Chưa khởi tạo mã nguồn (mới có thư mục workspace) |
+
+**Trách nhiệm dự kiến:**
+- Khởi tạo và quản lý scene 3D bằng Babylon.js (camera, ánh sáng, nhân vật, môi trường, hiệu ứng).
+- Quản lý state UI, kết nối mạng, trạng thái người chơi bằng Zustand.
+- Gọi REST API (`VITE_API_URL`) cho đăng nhập, tải dữ liệu nhân vật, vật phẩm.
+- Kết nối WebSocket/Colyseus (`VITE_REALTIME_URL`) để nhận cập nhật thế giới realtime.
+- Sử dụng types/DTO từ `packages/shared`.
+
+---
+
+## 3. Backend (`apps/api`)
+
+| Hạng mục | Chi tiết |
+| --- | --- |
+| Công nghệ | Node.js + TypeScript + Express |
+| ORM / Database | Prisma + PostgreSQL |
+| Cache | Redis |
+| Cổng mặc định | `3001` |
+| Trạng thái | Chưa khởi tạo mã nguồn (mới có thư mục workspace) |
+
+**Trách nhiệm dự kiến:**
+- Cung cấp REST API (JSON) cho xác thực (JWT), tài khoản, nhân vật, inventory, tiến trình.
+- Truy cập PostgreSQL thông qua Prisma (schema, migration, seed).
+- Sử dụng Redis cho cache, session/token blacklist hoặc rate limiting.
+- Kiểm tra quyền, validate dữ liệu đầu vào và trả lỗi chuẩn hóa.
+- Chia sẻ types/DTO với client và realtime qua `packages/shared`.
+
+---
+
+## 4. Multiplayer (`apps/realtime`)
+
+| Hạng mục | Chi tiết |
+| --- | --- |
+| Công nghệ | Colyseus + WebSocket |
+| Cổng mặc định | `2567` |
+| Trạng thái | Chưa khởi tạo mã nguồn (mới có thư mục workspace) |
+
+**Trách nhiệm dự kiến:**
+- Quản lý phòng chơi (Colyseus Rooms) theo khu vực/bản đồ/trận đấu.
+- Đồng bộ vị trí, hành động, trạng thái nhân vật theo thời gian thực.
+- Xác thực kết nối (token từ `apps/api`) trước khi vào phòng.
+- Sử dụng Redis (dự kiến) cho presence, pub/sub hoặc mở rộng nhiều node.
+- Định nghĩa schema trạng thái phòng và message protocol dùng chung trong `packages/shared`.
+
+---
+
+## 5. Database & Cache
+
+### PostgreSQL + Prisma
+- **Cổng:** `5432`
+- **ORM:** Prisma
+- **Trạng thái môi trường:** `C:\Program Files\PostgreSQL\19\data` tồn tại nhưng thiếu thư mục `bin` và Windows service (xem `docs/PROJECT_AUDIT.md`).
+- **Dữ liệu dự kiến:** tài khoản, nhân vật, chỉ số, inventory, bản đồ/khu vực, tiến trình nhiệm vụ.
+- **Vị trí cấu hình dự kiến:** `infrastructure/database/` (schema/migration/seed) và Prisma schema trong `apps/api`.
+
+### Redis
+- **Cổng:** `6379`
+- **Trạng thái môi trường:** Chưa cài đặt.
+- **Mục đích dự kiến:** cache dữ liệu nóng, session/token, rate limiting, pub/sub giữa các instance realtime.
+
+---
+
+## 6. Giao tiếp giữa các thành phần
+
+| Luồng | Giao thức | Mô tả |
+| --- | --- | --- |
+| Web ↔ API | HTTP/JSON (REST) | Đăng ký/đăng nhập, lấy danh sách nhân vật, thao tác dữ liệu không realtime |
+| Web ↔ Realtime | WebSocket (Colyseus) | Vào phòng, đồng bộ vị trí/hành động/trạng thái thế giới theo thời gian thực |
+| API ↔ PostgreSQL | Prisma Client | Đọc/ghi dữ liệu bền vững |
+| API ↔ Redis | TCP (Redis client) | Cache, session, rate limit |
+| Realtime ↔ PostgreSQL | Prisma / truy vấn nội bộ | Tải/lưu trạng thái nhân vật và thế giới khi cần |
+| Realtime ↔ Redis | TCP (Redis client) | Presence, pub/sub, đồng bộ giữa các node (dự kiến) |
+| Web / API / Realtime ↔ Shared | Import TypeScript package | Dùng chung types, DTO, hằng số giao thức |
+
+### Luồng xác thực dự kiến
+1. Người chơi đăng nhập qua `apps/api` → nhận JWT.
+2. Client lưu token và gửi kèm khi gọi REST API.
+3. Khi kết nối `apps/realtime`, client gửi token để xác thực và vào phòng Colyseus tương ứng.
+4. API và Realtime cùng dùng chung cấu hình `JWT_SECRET` từ biến môi trường.
+
+---
+
+## 7. Cấu hình & Môi trường
+
+- Biến môi trường mẫu nằm tại `.env.example`; file `.env` thật **không được commit** (đã nằm trong `.gitignore`).
+- Các cổng quy ước: `3001` (API), `5173` (Web), `2567` (Realtime), `5432` (PostgreSQL), `6379` (Redis).
+- Quản lý package bằng **npm workspaces** khai báo trong `package.json` gốc (`apps/*`, `packages/*`).

@@ -1,0 +1,22 @@
+{
+  "name": "infinite-realm-online",
+  "version": "0.1.0",
+  "private": true,
+  "description": "INFINITE REALM ONLINE — 3D Anime Fantasy MMORPG chạy trên trình duyệt",
+  "license": "UNLICENSED",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev --workspace=apps/web",
+    "dev:api": "npm run dev --workspace=apps/api",
+    "dev:realtime": "npm run dev --workspace=apps/realtime",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  }
+}
