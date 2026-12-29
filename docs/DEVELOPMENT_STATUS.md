@@ -14,7 +14,8 @@
 | Task 002 | Khởi tạo project và cấu trúc kiến trúc | **Hoàn thành** | Đã phê duyệt; monorepo, Git, cấu hình gốc và tài liệu |
 | Task 003 / 003-A | Khởi tạo & nghiệm thu nền tảng kỹ thuật | **Hoàn thành** | Game Director đã nghiệm thu; báo cáo tại `docs/TASK_003_REPORT.md` |
 | Task 004 | Third-Person Character Controller | **Hoàn thành** | Game Director đã nghiệm thu; báo cáo tại `docs/TASK_004_REPORT.md` |
-| Task 005 | World Environment & Map System | **Chờ phê duyệt** | Đã triển khai kiến trúc World/Map/Zone/Spawn, bản đồ Floor 1 gồm 4 zone (`STARTING_CITY`, `OUTSKIRTS`, `MYSTIC_FOREST`, `DUNGEON_GATE`), 105 colliders + world bounds, HUD tên zone & tọa độ và hoàn thành kiểm thử (chi tiết tại `docs/TASK_005_REPORT.md`) |
+| Task 005 | World Environment & Map System | **Chờ phê duyệt** | Đã triển khai kiến trúc World/Map/Zone/Spawn, bản đồ Floor 1 gồm 4 zone (`STARTING_CITY`, `OUTSKIRTS`, `MYSTIC_FOREST`, `DUNGEON_GATE`), 105 colliders + world bounds, HUD tên zone & tọa độ (`docs/TASK_005_REPORT.md`) |
+| Task 005-A | World System Validation | **Chờ phê duyệt** | Hoàn thành kiểm thử bổ sung trên Chrome GPU (`144 FPS`, `0` console error, 12 ảnh bằng chứng tại `docs/evidence/task005a/`); phát hiện lỗi `WalkablePlatform` xuyên cạnh khi đi bộ không nhảy & ghi nhận đề xuất sửa tại `docs/TASK_005A_VALIDATION_REPORT.md` (chưa sửa code) |
 
 ---
 
