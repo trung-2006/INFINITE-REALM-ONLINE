@@ -85,6 +85,31 @@ export class InventoryManager {
     return this.gold;
   }
 
+  /**
+   * Hydrates exact persisted 30-slot inventory & gold from authoritative backend snapshot
+   * without emitting false ITEM_COLLECTED quest events.
+   */
+  public hydrate(
+    items: readonly { readonly slotIndex: number; readonly itemId: string; readonly quantity: number }[],
+    gold: number,
+  ): void {
+    for (const slot of this.slots) {
+      slot.clear();
+    }
+    for (const entry of items) {
+      if (entry.slotIndex < 0 || entry.slotIndex >= this.capacity || entry.quantity <= 0) {
+        continue;
+      }
+      if (!this.itemDb.hasItem(entry.itemId)) {
+        continue;
+      }
+      const slot = this.slots[entry.slotIndex];
+      slot?.set(entry.itemId, entry.quantity);
+    }
+    this.gold = Math.max(0, Math.floor(gold));
+    this.emit();
+  }
+
   public addGold(amount: number): number {
     if (!Number.isFinite(amount) || amount <= 0) {
       return 0;

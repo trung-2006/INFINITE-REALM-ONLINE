@@ -10,11 +10,14 @@
   ],
   "scripts": {
     "dev:web": "npm run build -w @infinite-realm/shared && npm run dev -w @infinite-realm/web",
-    "dev:api": "npm run build -w @infinite-realm/shared && npm run dev -w @infinite-realm/api",
+    "dev:api": "npm run build -w @infinite-realm/shared && npm run build -w @infinite-realm/database && npm run dev -w @infinite-realm/api",
     "dev:realtime": "npm run build -w @infinite-realm/shared && npm run dev -w @infinite-realm/realtime",
     "build:shared": "npm run build -w @infinite-realm/shared",
-    "build": "npm run build -w @infinite-realm/shared && npm run build -w @infinite-realm/api && npm run build -w @infinite-realm/realtime && npm run build -w @infinite-realm/web",
-    "typecheck": "npm run build -w @infinite-realm/shared && npm run typecheck --workspaces --if-present"
+    "build:database": "npm run build -w @infinite-realm/database",
+    "build": "npm run build -w @infinite-realm/shared && npm run build -w @infinite-realm/database && npm run build -w @infinite-realm/api && npm run build -w @infinite-realm/realtime && npm run build -w @infinite-realm/web",
+    "typecheck": "npm run build -w @infinite-realm/shared && npm run build -w @infinite-realm/database && npm run typecheck --workspaces --if-present",
+    "db:generate": "npm run generate -w @infinite-realm/database",
+    "db:migrate": "npm run migrate:dev -w @infinite-realm/database"
   },
   "engines": {
     "node": ">=20.0.0",

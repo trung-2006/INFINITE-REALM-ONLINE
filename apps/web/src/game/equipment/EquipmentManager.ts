@@ -80,6 +80,29 @@ export class EquipmentManager {
     return { ...this.equipped };
   }
 
+  /**
+   * Hydrates equipped gear directly from authoritative backend snapshot and refreshes 3D visuals.
+   */
+  public hydrate(
+    entries: readonly { readonly slot: EquipmentSlotType; readonly itemId: string }[],
+  ): void {
+    for (const slot of EQUIPMENT_SLOT_ORDER) {
+      this.equipped[slot] = null;
+      this.onVisualSlotChanged?.(slot, null);
+    }
+    for (const entry of entries) {
+      const def = this.equipmentDb.getEquipment(entry.itemId);
+      if (def && def.slot === entry.slot) {
+        this.equipped[entry.slot] = def;
+        this.onVisualSlotChanged?.(entry.slot, def);
+      }
+    }
+    const snap = this.getEquipmentSnapshot();
+    for (const listener of this.listeners) {
+      listener(snap);
+    }
+  }
+
   public calculateEquipmentBonus(): EquipmentStatBonus {
     return calculateEquipmentBonus(this.equipped);
   }

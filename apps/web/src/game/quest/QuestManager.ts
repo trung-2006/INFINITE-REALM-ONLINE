@@ -118,6 +118,34 @@ export class QuestManager {
     this.emitChange();
   }
 
+  /**
+   * Hydrates persisted quest states & objective counts from authoritative backend snapshot.
+   */
+  public hydrate(
+    persistedQuests: readonly {
+      readonly questId: string;
+      readonly state: QuestStatus;
+      readonly objectives: readonly {
+        readonly objectiveId: string;
+        readonly currentCount: number;
+      }[];
+    }[],
+  ): void {
+    for (const pq of persistedQuests) {
+      const def = this.questDb.getQuest(pq.questId);
+      if (!def) {
+        continue;
+      }
+      this.statuses.set(def.id, pq.state);
+      for (const obj of pq.objectives) {
+        this.tracker.setObjectiveCount(def, obj.objectiveId, obj.currentCount);
+      }
+    }
+    const firstActive = persistedQuests.find((q) => q.state === "ACTIVE" || q.state === "COMPLETED");
+    this.trackedQuestId = firstActive?.questId ?? null;
+    this.emitChange();
+  }
+
   public acceptQuest(questId: string, isPlayerDead = false): QuestActionResult {
     if (this.disposed) {
       return {

@@ -1,4 +1,9 @@
 import { create } from "zustand";
+import type {
+  AuthUserDTO,
+  CharacterSummaryDTO,
+  FullCharacterSnapshotDTO,
+} from "@infinite-realm/shared";
 import type { CombatHUDState } from "../game/combat/Combat.types";
 import type { DungeonHUDState } from "../game/dungeon/types/Dungeon.types";
 import { ZERO_EQUIPMENT_BONUS } from "../game/equipment/config/EquipmentConfig";
@@ -16,6 +21,8 @@ import type { SkillHUDState, SkillSlotNumber } from "../game/skills/types/Skill.
 import type { ZoneId } from "../game/world/config/ZoneConfig";
 
 export type EngineStatus = "idle" | "ready" | "error";
+
+export type AppScreenStage = "AUTH" | "CHARACTER_SELECT" | "LOADING_WORLD" | "IN_GAME";
 
 export type CharacterAnimationState = "IDLE" | "WALK" | "RUN" | "JUMP" | "FALL";
 
@@ -319,6 +326,13 @@ export interface PendingDungeonCommand {
 }
 
 interface GameStore {
+  screenStage: AppScreenStage;
+  authUser: AuthUserDTO | null;
+  authToken: string | null;
+  authLoading: boolean;
+  authError: string | null;
+  characters: CharacterSummaryDTO[];
+  loadedCharacter: FullCharacterSnapshotDTO | null;
   engineStatus: EngineStatus;
   engineError: string | null;
   sceneInfo: SceneInfo;
@@ -410,9 +424,24 @@ interface GameStore {
   clearPendingQuestTrack: () => void;
   requestDungeonCommand: (kind: PendingDungeonCommand["kind"], dungeonId?: string) => void;
   clearPendingDungeonCommand: () => void;
+  setScreenStage: (stage: AppScreenStage) => void;
+  setAuthSession: (user: AuthUserDTO, token: string) => void;
+  clearAuthSession: () => void;
+  setAuthLoading: (loading: boolean) => void;
+  setAuthError: (error: string | null) => void;
+  setCharacters: (characters: CharacterSummaryDTO[]) => void;
+  setLoadedCharacter: (character: FullCharacterSnapshotDTO | null) => void;
+  returnToCharacterSelect: () => void;
 }
 
 export const useGameStore = create<GameStore>((set) => ({
+  screenStage: "AUTH",
+  authUser: null,
+  authToken: null,
+  authLoading: false,
+  authError: null,
+  characters: [],
+  loadedCharacter: null,
   engineStatus: "idle",
   engineError: null,
   sceneInfo: { meshCount: 0, colliderCount: 0, npcCount: 0, enemyCount: 0 },
@@ -635,6 +664,41 @@ export const useGameStore = create<GameStore>((set) => ({
       },
     })),
   clearPendingDungeonCommand: () => set({ pendingDungeonCommand: null }),
+  setScreenStage: (screenStage) => set({ screenStage }),
+  setAuthSession: (authUser, authToken) => {
+    try {
+      sessionStorage.setItem("iro_auth_token", authToken);
+    } catch {
+      // Ignore storage access errors in restricted contexts
+    }
+    set({ authUser, authToken, authError: null });
+  },
+  clearAuthSession: () => {
+    try {
+      sessionStorage.removeItem("iro_auth_token");
+    } catch {
+      // Ignore storage access errors
+    }
+    set({
+      screenStage: "AUTH",
+      authUser: null,
+      authToken: null,
+      characters: [],
+      loadedCharacter: null,
+      authError: null,
+      engineStatus: "idle",
+    });
+  },
+  setAuthLoading: (authLoading) => set({ authLoading }),
+  setAuthError: (authError) => set({ authError }),
+  setCharacters: (characters) => set({ characters }),
+  setLoadedCharacter: (loadedCharacter) => set({ loadedCharacter }),
+  returnToCharacterSelect: () =>
+    set({
+      screenStage: "CHARACTER_SELECT",
+      loadedCharacter: null,
+      engineStatus: "idle",
+    }),
 }));
 
 if (import.meta.env.DEV && typeof window !== "undefined") {

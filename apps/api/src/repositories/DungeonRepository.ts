@@ -1,0 +1,216 @@
+import crypto from "node:crypto";
+import { DungeonRunState, prisma } from "@infinite-realm/database";
+import { applyExpGain, SERVER_DUNGEON_CATALOG } from "../config/gameCatalog.js";
+import { AppError } from "../utils/errors.js";
+import type { DbClient } from "./CharacterRepository.js";
+import { InventoryRepository } from "./InventoryRepository.js";
+
+export class DungeonRepository {
+  private readonly inventoryRepo = new InventoryRepository();
+
+  public async listProgress(characterId: string, db: DbClient = prisma) {
+    return db.dungeonProgress.findMany({
+      where: { characterId },
+    });
+  }
+
+  /**
+   * Server-issued dungeon run start: creates/upserts DungeonProgress and creates
+   * an authoritative ACTIVE DungeonCompletion with a server-generated instanceId.
+   */
+  public async startRun(
+    characterId: string,
+    dungeonId: string,
+    db: DbClient = prisma,
+  ): Promise<{ readonly instanceId: string; readonly dungeonId: string }> {
+    const spec = SERVER_DUNGEON_CATALOG[dungeonId];
+    if (!spec) {
+      throw new AppError(404, "DUNGEON_NOT_FOUND", `Dungeon "${dungeonId}" không tồn tại.`);
+    }
+
+    const progress = await db.dungeonProgress.upsert({
+      where: { characterId_dungeonId: { characterId, dungeonId } },
+      update: {},
+      create: { characterId, dungeonId, completionCount: 0 },
+    });
+
+    // Fail any stale ACTIVE runs for this character so only one active run exists at a time
+    await db.dungeonCompletion.updateMany({
+      where: { characterId, state: DungeonRunState.ACTIVE },
+      data: { state: DungeonRunState.FAILED, completedAt: new Date() },
+    });
+
+    const instanceId = `dng_srv_${crypto.randomBytes(12).toString("hex")}`;
+    await db.dungeonCompletion.create({
+      data: {
+        dungeonProgressId: progress.id,
+        characterId,
+        instanceId,
+        dungeonId,
+        state: DungeonRunState.ACTIVE,
+        wavesCleared: 0,
+        bossDefeated: false,
+      },
+    });
+
+    return { instanceId, dungeonId };
+  }
+
+  /**
+   * Records server-verified wave progression for an active server-issued instanceId.
+   * Rejects forged or out-of-order jumps (must advance step by step: 1 -> 2 -> 3).
+   */
+  public async recordWaveClear(
+    characterId: string,
+    instanceId: string,
+    waveNumber: number,
+    db: DbClient = prisma,
+  ): Promise<void> {
+    const run = await db.dungeonCompletion.findUnique({ where: { instanceId } });
+    if (!run || run.characterId !== characterId || run.state !== DungeonRunState.ACTIVE) {
+      throw new AppError(403, "INVALID_DUNGEON_RUN", "Phiên Dungeon không hợp lệ hoặc không thuộc nhân vật này.");
+    }
+    const spec = SERVER_DUNGEON_CATALOG[run.dungeonId];
+    if (!spec || waveNumber !== run.wavesCleared + 1 || waveNumber > spec.totalWaves) {
+      throw new AppError(
+        409,
+        "INVALID_WAVE_SEQUENCE",
+        `Thứ tự đợt quái không hợp lệ (cần đợt ${run.wavesCleared + 1}, nhận được ${waveNumber}).`,
+      );
+    }
+
+    await db.dungeonCompletion.update({
+      where: { id: run.id },
+      data: { wavesCleared: waveNumber },
+    });
+  }
+
+  /**
+   * Completes a Dungeon run ONLY if:
+   * - instanceId was issued by server and belongs to characterId
+   * - state is currently ACTIVE
+   * - all required waves (3/3) have already been cleared in sequence!
+   * Prevents client from arbitrarily declaring Boss dead or Dungeon completed without progressing waves.
+   */
+  public async completeRun(
+    characterId: string,
+    instanceId: string,
+    db: DbClient = prisma,
+  ): Promise<{ readonly completionTimeSeconds: number }> {
+    const run = await db.dungeonCompletion.findUnique({ where: { instanceId } });
+    if (!run || run.characterId !== characterId) {
+      throw new AppError(403, "INVALID_DUNGEON_RUN", "Không tìm thấy phiên Dungeon hợp lệ.");
+    }
+    if (run.state !== DungeonRunState.ACTIVE) {
+      throw new AppError(409, "DUNGEON_NOT_ACTIVE", `Phiên Dungeon đã ở trạng thái ${run.state}.`);
+    }
+
+    const spec = SERVER_DUNGEON_CATALOG[run.dungeonId];
+    if (!spec || run.wavesCleared < spec.totalWaves) {
+      throw new AppError(
+        409,
+        "WAVES_INCOMPLETE",
+        `Không thể hoàn thành Dungeon khi mới xong ${run.wavesCleared}/${spec?.totalWaves ?? 3} đợt quái.`,
+      );
+    }
+
+    const now = new Date();
+    const elapsedSeconds = Math.max(1, Math.round((now.getTime() - run.startedAt.getTime()) / 1000));
+
+    await db.dungeonCompletion.update({
+      where: { id: run.id },
+      data: {
+        state: DungeonRunState.COMPLETED,
+        bossDefeated: true,
+        completionTimeSeconds: elapsedSeconds,
+        completedAt: now,
+      },
+    });
+
+    const prog = await db.dungeonProgress.findUnique({ where: { id: run.dungeonProgressId } });
+    const nextBest =
+      prog?.bestTimeSeconds != null
+        ? Math.min(prog.bestTimeSeconds, elapsedSeconds)
+        : elapsedSeconds;
+
+    await db.dungeonProgress.update({
+      where: { id: run.dungeonProgressId },
+      data: {
+        completionCount: { increment: 1 },
+        bestTimeSeconds: nextBest,
+        lastCompletedAt: now,
+      },
+    });
+
+    return { completionTimeSeconds: elapsedSeconds };
+  }
+
+  /**
+   * Atomically claims Dungeon completion rewards using conditional updateMany guard.
+   * Impossible to claim twice; rolls back completely if Inventory is full.
+   */
+  public async claimRewardAtomic(
+    characterId: string,
+    instanceId: string,
+    db: DbClient = prisma,
+  ): Promise<void> {
+    const run = await db.dungeonCompletion.findUnique({ where: { instanceId } });
+    if (!run || run.characterId !== characterId) {
+      throw new AppError(403, "INVALID_DUNGEON_RUN", "Phiên Dungeon không hợp lệ.");
+    }
+    const spec = SERVER_DUNGEON_CATALOG[run.dungeonId];
+    if (!spec) {
+      throw new AppError(404, "DUNGEON_NOT_FOUND", "Không tìm thấy cấu hình Dungeon.");
+    }
+
+    const guard = await db.dungeonCompletion.updateMany({
+      where: {
+        id: run.id,
+        characterId,
+        state: DungeonRunState.COMPLETED,
+        rewardClaimed: false,
+      },
+      data: {
+        rewardClaimed: true,
+        rewardClaimedAt: new Date(),
+      },
+    });
+
+    if (guard.count === 0) {
+      throw new AppError(
+        409,
+        "DUNGEON_REWARD_ALREADY_CLAIMED",
+        "Phần thưởng Dungeon chưa đủ điều kiện hoặc đã được nhận trước đó.",
+      );
+    }
+
+    // 1. Add all server-defined dungeon items (rolls back entire transaction if bag full!)
+    for (const item of spec.rewards.items) {
+      await this.inventoryRepo.addItemStrict(characterId, item.itemId, item.quantity, undefined, db);
+    }
+
+    // 2. Grant server-defined Gold
+    await db.character.update({
+      where: { id: characterId },
+      data: {
+        gold: { increment: spec.rewards.gold },
+        version: { increment: 1 },
+      },
+    });
+
+    // 3. Grant server-defined EXP
+    const prog = await db.characterProgression.findUnique({ where: { characterId } });
+    if (prog) {
+      const next = applyExpGain(prog.level, prog.exp, prog.attributePoints, spec.rewards.exp);
+      await db.characterProgression.update({
+        where: { characterId },
+        data: {
+          level: next.level,
+          exp: next.exp,
+          attributePoints: next.attributePoints,
+          unlockedSkillIds: next.unlockedSkillIds,
+        },
+      });
+    }
+  }
+}

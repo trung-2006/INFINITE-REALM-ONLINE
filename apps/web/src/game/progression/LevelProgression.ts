@@ -35,6 +35,11 @@ export class LevelProgression {
     return Math.max(0, Math.min(1, this.exp / Math.max(1, this.getExpRequired())));
   }
 
+  public hydrate(level: number, exp: number): void {
+    this.level = Math.max(1, Math.min(this.config.maxLevel, Math.floor(level)));
+    this.exp = this.level >= this.config.maxLevel ? 0 : Math.max(0, Math.floor(exp));
+  }
+
   public grantExp(amount: number): ExpGainResult {
     const safeAmount = Math.max(0, Math.floor(amount));
     const previousLevel = this.level;

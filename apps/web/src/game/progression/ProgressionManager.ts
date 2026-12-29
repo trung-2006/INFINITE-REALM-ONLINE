@@ -103,6 +103,28 @@ export class ProgressionManager {
     this.listeners.clear();
   }
 
+  /**
+   * Hydrates progression state directly from authoritative backend character data.
+   */
+  public hydrate(data: {
+    readonly level: number;
+    readonly exp: number;
+    readonly attributePoints: number;
+    readonly totalKills: number;
+    readonly attributes: {
+      readonly str: number;
+      readonly vit: number;
+      readonly agi: number;
+      readonly dex: number;
+    };
+  }): void {
+    this.levelProgression.hydrate(data.level, data.exp);
+    this.attributes.hydrate(data.attributes, data.attributePoints);
+    this.totalKills = Math.max(0, Math.floor(data.totalKills));
+    this.lastLevelUpTimestamp = null;
+    this.emitChange();
+  }
+
   private emitChange(): void {
     const snapshot = this.getSnapshot();
     this.persistence.onProgressionChanged?.(snapshot);

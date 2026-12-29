@@ -1,4 +1,6 @@
 import { Engine, Scene } from "@babylonjs/core";
+import type { FullCharacterSnapshotDTO } from "@infinite-realm/shared";
+import { playerApi } from "../../services/playerApi";
 import type { GameplayTelemetry } from "../../stores/useGameStore";
 import { ThirdPersonCamera } from "../camera/ThirdPersonCamera";
 import { CharacterAnimator } from "../character/CharacterAnimator";
@@ -79,6 +81,8 @@ export interface GameEngineOptions {
   readonly cameraConfig?: ThirdPersonCameraConfig;
   readonly callbacks?: GameEngineCallbacks;
   readonly initialMouseSensitivity?: number;
+  readonly initialCharacter?: FullCharacterSnapshotDTO | null;
+  readonly authToken?: string | null;
 }
 
 export class GameEngine {
@@ -107,8 +111,11 @@ export class GameEngine {
   private readonly camera: ThirdPersonCamera;
   private readonly controller: CharacterController;
   private readonly callbacks: GameEngineCallbacks;
+  private readonly persistedCharacterId: string | null;
+  private readonly authToken: string | null;
 
   private isDisposed = false;
+  private autoSaveAccumulator = 0;
   private inventoryOpen = false;
   private equipmentOpen = false;
   private questOpen = false;
@@ -133,6 +140,8 @@ export class GameEngine {
 
   constructor(canvas: HTMLCanvasElement, options: GameEngineOptions = {}) {
     this.callbacks = options.callbacks ?? {};
+    this.persistedCharacterId = options.initialCharacter?.id ?? null;
+    this.authToken = options.authToken ?? null;
     const worldConfig = options.worldConfig ?? DEFAULT_WORLD_CONFIG;
     const baseCharConfig = options.characterConfig ?? DEFAULT_CHARACTER_CONFIG;
     const camConfig = options.cameraConfig ?? DEFAULT_CAMERA_CONFIG;
@@ -204,11 +213,13 @@ export class GameEngine {
     );
 
     this.inventoryManager = new InventoryManager();
-    for (const starter of STARTER_CONSUMABLES) {
-      this.inventoryManager.addItem(starter.itemId, starter.quantity, true, false);
-    }
-    for (const equipId of STARTER_EQUIPMENT_ITEMS) {
-      this.inventoryManager.addItem(equipId, 1, true, false);
+    if (!options.initialCharacter) {
+      for (const starter of STARTER_CONSUMABLES) {
+        this.inventoryManager.addItem(starter.itemId, starter.quantity, true, false);
+      }
+      for (const equipId of STARTER_EQUIPMENT_ITEMS) {
+        this.inventoryManager.addItem(equipId, 1, true, false);
+      }
     }
     this.lootDropManager = new LootDropManager(this.scene, this.physics, this.inventoryManager);
 
@@ -275,6 +286,11 @@ export class GameEngine {
             deathCycleId: enemy.getDeathCycleCount(),
           });
           this.dungeonManager.onEnemyKilled(enemy);
+          if (this.authToken && this.persistedCharacterId) {
+            void playerApi
+              .recordEnemyKill(this.authToken, this.persistedCharacterId, enemy.config.visual.preset)
+              .catch(() => {});
+          }
           const drops = this.lootDropManager.spawnLootForEnemy(enemy);
           if (drops.length > 0) {
             const label = drops.map((d) => `${d.item.name} ×${d.getQuantity()}`).join(", ");
@@ -356,6 +372,35 @@ export class GameEngine {
       this.syncModalControlLock();
       this.callbacks.onDungeonChange?.(snapshot);
     });
+
+    // Hydrate all gameplay managers from authoritative backend character snapshot (Task 014)
+    if (options.initialCharacter) {
+      const c = options.initialCharacter;
+      this.progressionManager.hydrate({
+        level: c.progression.level,
+        exp: c.progression.exp,
+        attributePoints: c.progression.attributePoints,
+        totalKills: c.progression.totalKills,
+        attributes: {
+          str: c.baseStats.str,
+          vit: c.baseStats.vit,
+          agi: c.baseStats.agi,
+          dex: c.baseStats.dex,
+        },
+      });
+      this.inventoryManager.hydrate(c.inventory.items, c.gold);
+      this.equipmentManager.hydrate(c.equipment);
+      this.playerHealth.hydrate(c.baseStats.currentHp, c.finalStats.maxHp);
+      this.skillManager.mp.setCurrentMp(c.baseStats.currentMp);
+      this.questManager.hydrate(c.quests);
+      this.controller.teleportTo(
+        c.position.x,
+        c.position.y,
+        c.position.z,
+        c.position.rotationY,
+      );
+      this.camera.snapToTarget(this.character.getPosition());
+    }
 
     this.unsubscribeProgression = this.progressionManager.subscribe((snapshot) => {
       const finalStats = this.equipmentManager.getFinalStats(snapshot.attributes);
@@ -611,6 +656,13 @@ export class GameEngine {
       }
 
       this.telemetryAccumulator += dt;
+      if (this.authToken && this.persistedCharacterId && !this.dungeonManager.isInDungeon()) {
+        this.autoSaveAccumulator += dt;
+        if (this.autoSaveAccumulator >= 6.0) {
+          this.autoSaveAccumulator = 0;
+          this.syncPositionToServer();
+        }
+      }
       if (this.telemetryAccumulator >= 0.05) {
         this.telemetryAccumulator = 0;
         const activeZone = worldSnapshot.zone ?? worldSnapshot.map.zones[0];
@@ -733,6 +785,9 @@ export class GameEngine {
     if (result.ok) {
       this.combatManager.pushSystemEvent(result.message);
       this.callbacks.onCombatChange?.(this.combatManager.getHUDState(this.character.getPosition()));
+      if (this.authToken && this.persistedCharacterId) {
+        void playerApi.acceptQuest(this.authToken, this.persistedCharacterId, questId).catch(() => {});
+      }
     }
     this.callbacks.onQuestChange?.(this.questManager.getHUDState());
     return result.ok;
@@ -745,6 +800,11 @@ export class GameEngine {
     const result = this.questManager.claimReward(questId, this.playerHealth.isDead());
     if (result.ok) {
       this.combatManager.pushSystemEvent(result.message);
+      if (this.authToken && this.persistedCharacterId) {
+        void playerApi
+          .claimQuestReward(this.authToken, this.persistedCharacterId, questId)
+          .catch(() => {});
+      }
     }
     this.callbacks.onQuestChange?.(this.questManager.getHUDState());
     this.emitEquipmentAndCombatSnapshots();
@@ -857,6 +917,11 @@ export class GameEngine {
     );
     if (result.ok) {
       this.combatManager.pushSystemEvent(result.message);
+      if (this.authToken && this.persistedCharacterId && result.itemId) {
+        void playerApi
+          .equipItem(this.authToken, this.persistedCharacterId, result.itemId, result.slot ?? undefined)
+          .catch(() => {});
+      }
     }
     this.emitEquipmentAndCombatSnapshots();
     return result.ok;
@@ -869,6 +934,11 @@ export class GameEngine {
     const result = this.equipmentManager.equipItem(itemId, slot, this.playerHealth.isDead());
     if (result.ok) {
       this.combatManager.pushSystemEvent(result.message);
+      if (this.authToken && this.persistedCharacterId) {
+        void playerApi
+          .equipItem(this.authToken, this.persistedCharacterId, itemId, result.slot ?? slot)
+          .catch(() => {});
+      }
     }
     this.emitEquipmentAndCombatSnapshots();
     return result.ok;
@@ -881,6 +951,9 @@ export class GameEngine {
     const result = this.equipmentManager.unequipItem(slot, this.playerHealth.isDead());
     if (result.ok) {
       this.combatManager.pushSystemEvent(result.message);
+      if (this.authToken && this.persistedCharacterId) {
+        void playerApi.unequipSlot(this.authToken, this.persistedCharacterId, slot).catch(() => {});
+      }
     }
     this.emitEquipmentAndCombatSnapshots();
     return result.ok;
@@ -901,6 +974,11 @@ export class GameEngine {
     const result = this.inventoryManager.useItem(slotIndex);
     if (result.used) {
       this.combatManager.pushSystemEvent(result.message);
+      if (this.authToken && this.persistedCharacterId) {
+        void playerApi
+          .useInventoryItem(this.authToken, this.persistedCharacterId, slotIndex)
+          .catch(() => {});
+      }
     }
     const charPos = this.character.getPosition();
     this.callbacks.onInventoryChange?.(this.inventoryManager.getInventorySnapshot());
@@ -917,6 +995,11 @@ export class GameEngine {
     if (result.success) {
       this.combatManager.pushSystemEvent(result.message);
       this.callbacks.onCombatChange?.(this.combatManager.getHUDState(this.character.getPosition()));
+      if (this.authToken && this.persistedCharacterId) {
+        void playerApi
+          .removeInventoryItem(this.authToken, this.persistedCharacterId, slotIndex, quantity)
+          .catch(() => {});
+      }
     }
     this.callbacks.onInventoryChange?.(this.inventoryManager.getInventorySnapshot());
     return result.success;
@@ -953,7 +1036,35 @@ export class GameEngine {
       attribute,
       this.playerHealth.isDead(),
     );
+    if (result.allocated && this.authToken && this.persistedCharacterId) {
+      void playerApi
+        .allocateAttribute(this.authToken, this.persistedCharacterId, attribute)
+        .catch(() => {});
+    }
     return result.allocated;
+  }
+
+  public syncPositionToServer(): void {
+    if (this.isDisposed || !this.authToken || !this.persistedCharacterId) {
+      return;
+    }
+    if (this.dungeonManager.isInDungeon()) {
+      return;
+    }
+    const pos = this.character.getPosition();
+    const zone = this.worldManager.zoneManager.getCurrentZone();
+    void playerApi
+      .savePositionAndVitals(this.authToken, this.persistedCharacterId, {
+        mapId: this.worldManager.getActiveMapConfig().id,
+        zoneId: zone?.id ?? "STARTING_CITY",
+        posX: Number(pos.x.toFixed(3)),
+        posY: Number(pos.y.toFixed(3)),
+        posZ: Number(pos.z.toFixed(3)),
+        rotationY: Number(this.character.getRotationY().toFixed(4)),
+        currentHp: this.playerHealth.getCurrentHp(),
+        currentMp: Math.floor(this.skillManager.mp.getCurrentMp()),
+      })
+      .catch(() => {});
   }
 
   public spawnAtZone(zoneId: ZoneId): void {
@@ -1004,6 +1115,7 @@ export class GameEngine {
     if (this.isDisposed) {
       return;
     }
+    this.syncPositionToServer();
     this.isDisposed = true;
 
     window.removeEventListener("resize", this.handleResize);

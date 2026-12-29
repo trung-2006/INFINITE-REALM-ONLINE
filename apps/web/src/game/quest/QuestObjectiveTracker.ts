@@ -129,6 +129,15 @@ export class QuestObjectiveTracker {
     this.countsByQuest.clear();
   }
 
+  public setObjectiveCount(quest: QuestDefinition, objectiveId: string, count: number): void {
+    const objMap = this.ensureQuestMap(quest);
+    const def = quest.objectives.find((o) => o.id === objectiveId);
+    if (!def) {
+      return;
+    }
+    objMap.set(objectiveId, Math.max(0, Math.min(def.requiredCount, Math.floor(count))));
+  }
+
   private ensureQuestMap(quest: QuestDefinition): Map<string, number> {
     let map = this.countsByQuest.get(quest.id);
     if (!map) {

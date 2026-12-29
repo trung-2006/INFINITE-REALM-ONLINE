@@ -25,7 +25,8 @@
 | Task 011 | Equipment & Character Gear System | **Completed / Accepted** | Game Director đã nghiệm thu; triển khai `EquipmentConfig`, `EquipmentDatabase` (6 món mẫu), `EquipmentValidator`, `EquipmentStatsCalculator`, `EquipmentManager` (6 slot + atomic swap), `EquipmentVisualManager` (8 socket 3D), `EquipmentPanel` (`KeyV`), mở rộng `InventoryPanel` & Defense mitigation (`docs/TASK_011_REPORT.md`) |
 | Task 012 | Quest & Mission System | **Completed / Accepted** | Game Director đã nghiệm thu cùng bản vá 012-A; triển khai `apps/web/src/game/quest/` (4 quest Floor 1, `QuestEventBus`, `QuestObjectiveTracker`, `QuestRewardManager`), tích hợp Aeliana, `QuestJournalPanel` (`KeyJ`), `QuestTrackerHUD`, `QuestNotification` (`docs/TASK_012_REPORT.md`) |
 | Task 012-A | Quest Reward Event Isolation (Bugfix) | **Completed / Accepted** | Game Director đã nghiệm thu; `QuestRewardManager.ts` truyền `emitCollectEvent = false` ngăn vật phẩm thưởng phát `ITEM_COLLECTED` giả (`docs/TASK_012A_BUGFIX_REPORT.md`) |
-| Task 013 | Dungeon Gameplay & Boss System | **Chờ nghiệm thu** | Biến `DUNGEON_GATE` thành dungeon 3D chơi được thực sự (`AETHELGARD ANCIENT RUINS`: 4 khu vực, 3 đợt quái, 2 cổng phong ấn động có collider, Boss 3-Phase `ANCIENT RUIN GUARDIAN` Lv.5 `600 HP` với Telegraph 3D, thưởng nguyên tử `emitCollectEvent = false`, 9 UI Dungeon); **30/30** test đơn vị (gồm 10/10 chu kỳ vào/thoát `0` leak) + 4 bộ hồi quy + Chrome GPU E2E (`115 FPS` avg, `0` lỗi) PASS (`docs/TASK_013_DESIGN.md`, `docs/TASK_013_REPORT.md`) |
+| Task 013 | Dungeon Gameplay & Boss System | **Completed / Accepted** | Game Director đã nghiệm thu; biến `DUNGEON_GATE` thành dungeon 3D chơi được thực sự (`AETHELGARD ANCIENT RUINS`: 4 khu vực, 3 đợt quái, 2 cổng phong ấn động, Boss 3-Phase `ANCIENT RUIN GUARDIAN` Lv.5 `600 HP` + Telegraph 3D + 9 UI Dungeon); **30/30** test PASS (`docs/TASK_013_DESIGN.md`, `docs/TASK_013_REPORT.md`) |
+| Task 014 | Player Persistence & Database Foundation | **Chờ nghiệm thu** | Cài đặt Native **PostgreSQL 17.12** (`postgresql-x64-17 Running`, `localhost:5432`, giữ nguyên `19\data`), tạo workspace `@infinite-realm/database` (Prisma 6, 13 thực thể, migration thực tế), triển khai Auth (`bcrypt` + JWT + `PlayerSession` + rate limit), Character CRUD (tối đa 4 NV, soft-delete), 5 Repositories, `PlayerLoadService` / `PlayerSaveService` (ACID transactions, chống gian lận Gold/EXP/Level/Rewards), giao diện Login/Register/Character Select/Loading chặn Game World trước khi tải xong; **31/31** test PASS (gồm DB tests thực tế) + Chrome GPU E2E reload persistence PASS (`docs/TASK_014_AUDIT.md`, `docs/TASK_014_DESIGN.md`, `docs/SECURITY_NOTES.md`, `docs/TASK_014_REPORT.md`) |
 
 ---
 
@@ -47,12 +48,13 @@
 | Frontend (`apps/web`) — Inventory & Loot System | Hoàn thành (Task 010 — Accepted) | `InventoryManager` (30 slots + Gold), `ItemDatabase`, `InventoryValidator`, `ItemUseManager` (Health/Mana Potion), `LootManager`, `LootDropManager`, `LootDropEntity` (3D ground drops), `InventoryPanel` (`KeyB`), ưu tiên `E` (Dialogue → NPC → Loot) |
 | Frontend (`apps/web`) — Equipment & Character Gear | Hoàn thành (Task 011 — Accepted) | `EquipmentManager` (6 slots), `EquipmentDatabase` (6 món mẫu), `EquipmentStatsCalculator` (Base + Bonus = Final + Defense), `EquipmentVisualManager` (8 socket 3D), `EquipmentPanel` (`KeyV`), mở rộng `InventoryPanel` (Equip/Compare/Unequip) |
 | Frontend (`apps/web`) — Quest & Mission System | Hoàn thành (Task 012 / 012-A — Accepted) | `QuestManager`, `QuestDatabase` (4 quest Floor 1), `QuestEventBus`, `QuestObjectiveTracker` (5 loại objective), `QuestRewardManager` (atomic EXP/Gold/Item, `emitCollectEvent = false`), `QuestJournalPanel` (`KeyJ`), `QuestTrackerHUD`, `QuestNotification` & tích hợp Aeliana |
-| Frontend (`apps/web`) — Dungeon & Boss System | Đã triển khai (Task 013 — chờ nghiệm thu) | `apps/web/src/game/dungeon/`: `AETHELGARD ANCIENT RUINS` 4 khu vực, 3 đợt quái, 2 cổng phong ấn động, Boss 3-Phase `ANCIENT RUIN GUARDIAN` (Lv.5, `600 HP`, `Ruin Shockwave`, `Ancient Energy Eruption`), 9 UI Dungeon, thưởng nguyên tử & cleanup 0 leak |
-| Multiplayer sync (movement / NPC / combat / stats / skills / inventory / equipment / quest / dungeon) | Chưa triển khai | Đã có seams `INPCNetworkSyncAdapter`, `IEnemyNetworkSyncAdapter`, `ICombatAuthority`, `IProgressionPersistenceAdapter`, `ISkillExecutionAuthority`, `IInventoryPersistenceAdapter`, `ILootAuthority`, `IEquipmentSyncAdapter`, `IQuestSyncAdapter`, `IDungeonSyncAdapter`; ngoài phạm vi Task 013 |
-| Database (PostgreSQL + Prisma) | Chưa triển khai | PostgreSQL thiếu `bin` + service (xem `docs/PROJECT_AUDIT.md`) |
+| Frontend (`apps/web`) — Dungeon & Boss System | Hoàn thành (Task 013 — Accepted) | `apps/web/src/game/dungeon/`: `AETHELGARD ANCIENT RUINS` 4 khu vực, 3 đợt quái, 2 cổng phong ấn động, Boss 3-Phase `ANCIENT RUIN GUARDIAN` (Lv.5, `600 HP`, `Ruin Shockwave`, `Ancient Energy Eruption`), 9 UI Dungeon, thưởng nguyên tử & cleanup 0 leak |
+| Account, Authentication & Player Persistence | Đã triển khai (Task 014 — chờ nghiệm thu) | `@infinite-realm/database` (PostgreSQL `17.12` + Prisma `6.19.3`, 13 bảng + migration thực tế), `/api/auth/*`, `/api/characters/*`, 5 Repositories, `PlayerLoadService`/`PlayerSaveService`, Login/Register/Character Select/Loading UI & hydration vào `GameEngine` |
+| Multiplayer sync (realtime world / combat / party) | Chưa triển khai | Đã có seams & Room `world`; ngoài phạm vi Task 014 |
+| Database (PostgreSQL + Prisma) | **Hoạt động (PostgreSQL 17.12)** | `postgresql-x64-17 Running` tại `localhost:5432`, database `infinite_realm`, 13 bảng đã migrate |
 | Redis & Docker | Chưa triển khai | Chưa cài Redis và Docker |
-| Authentication (JWT) | Chưa triển khai | — |
-| Shop / Crafting / Enhancement / Skill Tree / Trading / Party / Guild / Daily Quest | Chưa triển khai | Ngoài phạm vi Task 013 |
+| Authentication (JWT + PlayerSession) | **Hoạt động (Task 014)** | `bcryptjs` + JWT có hạn + bảng `player_sessions` thu hồi token khi logout + rate limiting |
+| Shop / Crafting / Enhancement / Skill Tree / Trading / Party / Guild / Daily Quest | Chưa triển khai | Ngoài phạm vi Task 014 |
 
 ---
 
@@ -63,7 +65,7 @@
 | Node.js | Hoạt động (`v24.22.1`) |
 | npm | Hoạt động (`11.19.1`) |
 | Git | Hoạt động (`2.56.0.windows.1`) |
-| PostgreSQL | Chưa hoạt động — thiếu `bin` và Windows service |
+| PostgreSQL | **Hoạt động (`17.12`, service `postgresql-x64-17 Running`, port `5432`, giữ nguyên `19\data` cũ)** |
 | Redis | Chưa cài đặt |
 | Docker | Chưa cài đặt |
 | WSL2 | Chưa bật Virtual Machine Platform / virtualization |
@@ -72,5 +74,5 @@
 
 ## 4. Bước tiếp theo dự kiến (chờ Game Director phê duyệt)
 
-1. Game Director kiểm tra và nghiệm thu Task 013 (`docs/TASK_013_DESIGN.md`, `docs/TASK_013_REPORT.md` và 8 ảnh bằng chứng tại `docs/evidence/task013/`).
-2. Chờ chỉ đạo chính thức cho Task 014.
+1. Game Director kiểm tra và nghiệm thu Task 014 (`docs/TASK_014_AUDIT.md`, `docs/TASK_014_DESIGN.md`, `docs/SECURITY_NOTES.md`, `docs/TASK_014_REPORT.md` và ảnh bằng chứng tại `docs/evidence/task014/`).
+2. Chờ chỉ đạo chính thức cho Task 015.

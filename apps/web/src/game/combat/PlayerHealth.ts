@@ -65,6 +65,11 @@ export class PlayerHealth {
     this.currentHp = this.maxHp;
   }
 
+  public hydrate(currentHp: number, maxHp: number): void {
+    this.maxHp = Math.max(1, Math.round(maxHp));
+    this.currentHp = Math.max(0, Math.min(this.maxHp, Math.round(currentHp)));
+  }
+
   public getSnapshot(): PlayerHealthSnapshot {
     const dead = this.isDead();
     return {

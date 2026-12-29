@@ -1,7 +1,7 @@
 # TECHNICAL ARCHITECTURE — INFINITE REALM ONLINE
 
-- **Phiên bản:** 0.1 (Khung kiến trúc — Task 002)
-- **Trạng thái:** Đã được Game Director phê duyệt stack; chi tiết triển khai từng module sẽ được bổ sung khi thực hiện các task tiếp theo.
+- **Phiên bản:** 0.2 (Cập nhật Task 014 — Player Persistence & Database Foundation)
+- **Trạng thái:** PostgreSQL 17.12 + Prisma 6 đang vận hành thực tế trên `localhost:5432` (`infinite_realm`); hệ thống Auth, Character và Persistence API đã tích hợp hoàn chỉnh với Frontend và Monorepo.
 
 ---
 
@@ -97,11 +97,9 @@ INFINITE REALM ONLINE sử dụng kiến trúc **monorepo** tách biệt thành 
 ## 5. Database & Cache
 
 ### PostgreSQL + Prisma
-- **Cổng:** `5432`
-- **ORM:** Prisma
-- **Trạng thái môi trường:** `C:\Program Files\PostgreSQL\19\data` tồn tại nhưng thiếu thư mục `bin` và Windows service (xem `docs/PROJECT_AUDIT.md`).
-- **Dữ liệu dự kiến:** tài khoản, nhân vật, chỉ số, inventory, bản đồ/khu vực, tiến trình nhiệm vụ.
-- **Vị trí cấu hình dự kiến:** `infrastructure/database/` (schema/migration/seed) và Prisma schema trong `apps/api`.
+- **Cổng:** `5432` (`postgresql-x64-17`, PostgreSQL `17.12` Native Windows Service — **Đang hoạt động**).
+- **ORM & Package:** Prisma `6.19.3` đặt tại workspace riêng `packages/database` (`@infinite-realm/database`), quản lý 13 thực thể (`User`, `Account`, `PlayerSession`, `Character`, `CharacterStats`, `CharacterProgression`, `Inventory`, `InventoryItem`, `Equipment`, `CharacterQuest`, `CharacterQuestObjective`, `DungeonProgress`, `DungeonCompletion`) và migration `20261229114232_init_player_persistence`.
+- **Nguyên tắc dữ liệu:** Không lưu mesh/material/UI Babylon.js; chỉ lưu Base Stats (Final Stats luôn tính lại từ Base Stats + Equipment Bonus khi tải nhân vật); mọi cập nhật nhiều bảng dùng `prisma.$transaction(...)`.
 
 ### Redis
 - **Cổng:** `6379`
@@ -138,15 +136,16 @@ INFINITE REALM ONLINE sử dụng kiến trúc **monorepo** tách biệt thành 
 
 ---
 
-## 8. Trạng thái triển khai Task 003
+## 8. Trạng thái triển khai hiện tại (Đến Task 014)
 
 | Workspace | Package | Công nghệ đã cài | Điểm vào / Endpoint |
 | --- | --- | --- | --- |
-| `packages/shared` | `@infinite-realm/shared` | TypeScript | `src/index.ts` → `dist/` (constants, DTOs, types) |
-| `apps/api` | `@infinite-realm/api` | Express 5, TypeScript, tsx | `src/index.ts` · `GET /api/health`, `GET /api/info` |
+| `packages/shared` | `@infinite-realm/shared` | TypeScript | `src/index.ts` → `dist/` (constants, Auth/Character/Persistence DTOs, types) |
+| `packages/database` | `@infinite-realm/database` | Prisma `6.19.3`, `@prisma/client`, PostgreSQL `17.12` | `prisma/schema.prisma` (13 models), `migrations/`, `src/index.ts` |
+| `apps/api` | `@infinite-realm/api` | Express 5, TypeScript, Zod, bcryptjs, jsonwebtoken, helmet, express-rate-limit | `src/index.ts` · `/api/health`, `/api/info`, `/api/auth/*`, `/api/characters/*` (Repositories + Load/Save Services) |
 | `apps/realtime` | `@infinite-realm/realtime` | Colyseus 0.18, `@colyseus/schema`, `@colyseus/ws-transport`, Express 5 | `src/index.ts` · Room `world` (`WorldRoom`, state `players`) · `GET /health` |
-| `apps/web` | `@infinite-realm/web` | React 19, Vite 8, Babylon.js 9, Zustand 5 | `src/main.tsx` · `App.tsx` · `BabylonScene.tsx` · `useGameStore.ts` |
+| `apps/web` | `@infinite-realm/web` | React 19, Vite 8, Babylon.js 9, Zustand 5 | `AuthScreen` → `CharacterSelectScreen` → `LoadingScreen` → `GameCanvas` + `GameHUD` (hydrated từ PostgreSQL) |
 
 - Root `tsconfig.json` cung cấp cấu hình TypeScript nền tảng; từng workspace có `tsconfig.json` riêng.
-- `npm run build` build theo thứ tự `shared` → `api` → `realtime` → `web`.
-- Chưa triển khai Prisma/PostgreSQL, Redis, Docker, authentication hay gameplay.
+- `npm run build` build theo thứ tự `shared` → `database` → `api` → `realtime` → `web`.
+- Chưa triển khai Redis, Docker hoặc đồng bộ multiplayer realtime nâng cao (ngoài phạm vi Task 014).

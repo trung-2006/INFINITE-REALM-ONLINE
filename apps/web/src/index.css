@@ -3390,3 +3390,294 @@ code {
   background: linear-gradient(90deg, #b91c1c, #e11d48);
   color: #fff1f2;
 }
+
+
+/* ==========================================
+   Account, Login & Character Screens (Task 014)
+   ========================================== */
+.auth-viewport {
+  min-height: 100vh;
+  width: 100vw;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(99, 102, 241, 0.24), transparent 45%),
+    radial-gradient(circle at 80% 75%, rgba(236, 72, 153, 0.16), transparent 48%),
+    linear-gradient(155deg, #070b18, #0f172a 55%, #161332);
+  color: #f8fafc;
+}
+
+.auth-card,
+.char-select-card {
+  width: min(460px, 100%);
+  padding: 24px 26px;
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(13, 19, 40, 0.96), rgba(22, 17, 46, 0.94));
+  border: 1px solid rgba(147, 197, 253, 0.35);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  display: grid;
+  gap: 14px;
+}
+
+.char-select-card {
+  width: min(720px, 100%);
+}
+
+.auth-eyebrow {
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #93c5fd;
+  text-transform: uppercase;
+}
+
+.auth-title {
+  margin: 0;
+  font-size: 1.45rem;
+  letter-spacing: 0.04em;
+  color: #f8fafc;
+}
+
+.auth-sub {
+  margin: 0;
+  font-size: 0.84rem;
+  color: #cbd5e1;
+  line-height: 1.45;
+}
+
+.auth-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 4px;
+  border-radius: 11px;
+  background: rgba(15, 23, 42, 0.85);
+}
+
+.auth-tab {
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #94a3b8;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.auth-tab-active {
+  background: rgba(79, 70, 229, 0.45);
+  border-color: rgba(167, 139, 250, 0.65);
+  color: #f8fafc;
+}
+
+.auth-form,
+.char-create-form {
+  display: grid;
+  gap: 12px;
+}
+
+.auth-field {
+  display: grid;
+  gap: 5px;
+  font-size: 0.78rem;
+  color: #cbd5e1;
+}
+
+.auth-field input {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.9);
+  color: #f8fafc;
+  font-size: 0.86rem;
+}
+
+.auth-field input:focus {
+  outline: none;
+  border-color: #818cf8;
+}
+
+.auth-submit-btn {
+  width: 100%;
+  padding: 11px;
+  font-size: 0.86rem;
+}
+
+.auth-error-toast {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 16px;
+  border-radius: 11px;
+  background: rgba(127, 29, 29, 0.94);
+  border: 1px solid rgba(248, 113, 113, 0.8);
+  color: #fee2e2;
+  font-size: 0.82rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  z-index: 50;
+}
+
+.auth-error-toast button {
+  background: transparent;
+  border: none;
+  color: #fecaca;
+  cursor: pointer;
+  font-weight: 800;
+}
+
+.loading-card {
+  text-align: center;
+  justify-items: center;
+}
+
+.loading-spinner {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 3px solid rgba(147, 197, 253, 0.25);
+  border-top-color: #60a5fa;
+  animation: iroSpin 0.9s linear infinite;
+}
+
+@keyframes iroSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.char-select-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.char-select-header h2 {
+  margin: 2px 0 0;
+  font-size: 1.18rem;
+}
+
+.char-select-header-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.char-class-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.char-class-pill {
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.82);
+  color: #e2e8f0;
+  display: grid;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.char-class-pill span {
+  font-size: 0.7rem;
+  color: #94a3b8;
+}
+
+.char-class-pill-active {
+  border-color: rgba(167, 139, 250, 0.85);
+  background: rgba(67, 56, 202, 0.35);
+}
+
+.char-empty-box {
+  padding: 24px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px dashed rgba(148, 163, 184, 0.35);
+  text-align: center;
+  color: #cbd5e1;
+  font-size: 0.86rem;
+}
+
+.char-card-list {
+  display: grid;
+  gap: 10px;
+}
+
+.char-item-card {
+  padding: 13px 15px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.86);
+  border: 1px solid rgba(147, 197, 253, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.char-item-info {
+  display: grid;
+  gap: 5px;
+}
+
+.char-item-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.char-lv-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.45);
+  border: 1px solid rgba(96, 165, 250, 0.65);
+  color: #dbeafe;
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+
+.char-class-tag {
+  font-size: 0.72rem;
+  color: #c4b5fd;
+}
+
+.char-item-meta {
+  display: flex;
+  gap: 14px;
+  font-size: 0.74rem;
+  color: #94a3b8;
+}
+
+.char-item-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.crest-char-name {
+  font-size: 0.82rem;
+  color: #fde68a;
+  font-weight: 700;
+}
+
+/* Compact toolbar fit at 1280px with Account Switch/Logout controls */
+.hud-toolbar {
+  gap: 5px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: calc(100vw - 440px);
+}
+
+.hud-toolbar .hud-btn,
+.hud-toolbar .hud-pill {
+  padding: 5px 9px;
+  font-size: 0.72rem;
+}

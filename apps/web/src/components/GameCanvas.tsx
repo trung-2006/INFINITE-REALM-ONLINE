@@ -16,6 +16,8 @@ export function GameCanvas() {
   const setEquipment = useGameStore((state) => state.setEquipment);
   const setQuest = useGameStore((state) => state.setQuest);
   const setDungeon = useGameStore((state) => state.setDungeon);
+  const loadedCharacter = useGameStore((state) => state.loadedCharacter);
+  const authToken = useGameStore((state) => state.authToken);
   const toggleStatusPanel = useGameStore((state) => state.toggleStatusPanel);
   const inventoryPanelOpen = useGameStore((state) => state.inventoryPanelOpen);
   const setInventoryPanelOpen = useGameStore((state) => state.setInventoryPanelOpen);
@@ -70,6 +72,8 @@ export function GameCanvas() {
       const initialSensitivity = useGameStore.getState().mouseSensitivity;
       instance = new GameEngine(canvas, {
         initialMouseSensitivity: initialSensitivity,
+        initialCharacter: loadedCharacter,
+        authToken,
         callbacks: {
           onReady: (meshCount, colliderCount, npcCount, enemyCount) => {
             setSceneInfo({ meshCount, colliderCount, npcCount, enemyCount });
@@ -173,6 +177,8 @@ export function GameCanvas() {
     setEquipment,
     setQuest,
     setDungeon,
+    loadedCharacter,
+    authToken,
     toggleStatusPanel,
     setInventoryPanelOpen,
     setEquipmentPanelOpen,

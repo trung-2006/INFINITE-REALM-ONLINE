@@ -38,6 +38,17 @@ export class CharacterAttributes {
     }
   }
 
+  public hydrate(values: CharacterAttributeValues, availablePoints: number): void {
+    const clampAttr = (v: number) => Math.max(1, Math.min(this.config.maxAttributeValue, Math.floor(v)));
+    this.values = {
+      str: clampAttr(values.str),
+      vit: clampAttr(values.vit),
+      agi: clampAttr(values.agi),
+      dex: clampAttr(values.dex),
+    };
+    this.availablePoints = Math.max(0, Math.floor(availablePoints));
+  }
+
   public allocate(
     key: AttributeKey,
     isBlocked = false,

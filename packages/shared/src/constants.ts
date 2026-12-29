@@ -12,6 +12,11 @@ export const DEFAULT_PORTS = {
 export const API_ROUTES = {
   health: "/api/health",
   info: "/api/info",
+  authRegister: "/api/auth/register",
+  authLogin: "/api/auth/login",
+  authLogout: "/api/auth/logout",
+  authMe: "/api/auth/me",
+  characters: "/api/characters",
 } as const;
 
 export const REALTIME_ROOM_NAME = "world" as const;

@@ -2,7 +2,7 @@
 
 Dự án MMORPG 3D Anime Fantasy chạy trực tiếp trên trình duyệt, xây dựng theo kiến trúc monorepo với frontend 3D (Babylon.js 9), backend API (Express 5), máy chủ realtime (Colyseus 0.18) và định hướng hạ tầng dữ liệu (PostgreSQL + Prisma, Redis).
 
-> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 013** (Audit môi trường, Monorepo, Nền tảng Web/API/Realtime/Shared, Third-Person Character Controller + 5 Animation, World Environment Floor 1 với 4 khu vực, Bugfix Task 005-B, NPC & Dialogue với **Aeliana**, Enemy & Combat Framework, Character Stats & Progression, Skill System `1–4`, Inventory & Loot `[B]`, Equipment & Gear `[V]`, Quest & Mission System `[J]` + bản vá cô lập sự kiện Task 012-A, và **Dungeon Gameplay & Boss System — `AETHELGARD ANCIENT RUINS`** với 4 khu vực, 3 đợt quái, 2 cổng phong ấn động, Boss 3-Phase **ANCIENT RUIN GUARDIAN** Lv.5 `600 HP` + Telegraph 3D + thưởng nguyên tử — kiểm thử **30/30 PASS** gồm 10/10 chu kỳ vào/thoát `0` leak + Chrome GPU E2E **`115 FPS` avg**, `0` lỗi console).
+> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 014** (Monorepo 5 workspaces, Third-Person Character Controller, World Environment Floor 1, NPC **Aeliana**, Enemy & Combat, Progression, Active Skills `1–4`, Inventory `[B]`, Equipment `[V]`, Quest `[J]`, Dungeon **AETHELGARD ANCIENT RUINS** + Boss 3 Phase **ANCIENT RUIN GUARDIAN**, và **Task 014 — Player Persistence & Database Foundation** trên **PostgreSQL 17.12 + Prisma 6** thật với 13 bảng, Auth bcrypt/JWT/Session, Character CRUD, 5 Repositories, `PlayerLoadService`/`PlayerSaveService`, Login/Register/Character Select/Loading UI — kiểm thử **31/31 PASS** + Chrome GPU E2E reload persistence `127 FPS`, `0` lỗi console).
 
 ---
 
@@ -33,7 +33,8 @@ INFINITE-REALM-ONLINE/
 │   ├── api/                  # Backend REST API (Express + TypeScript)
 │   └── realtime/             # Multiplayer server (Colyseus + WebSocket, Room "world")
 ├── packages/
-│   └── shared/               # Types, DTOs, hằng số dùng chung (@infinite-realm/shared)
+│   ├── shared/               # Types, DTOs, hằng số dùng chung (@infinite-realm/shared)
+│   └── database/             # Prisma 6 schema (13 models), migrations & PrismaClient (@infinite-realm/database)
 ├── infrastructure/
 │   ├── docker/               # Cấu hình Docker (dự kiến)
 │   └── database/             # Schema, migration, seed (dự kiến)
@@ -57,7 +58,11 @@ INFINITE-REALM-ONLINE/
 │   ├── TASK_012A_BUGFIX_REPORT.md
 │   ├── TASK_013_DESIGN.md
 │   ├── TASK_013_REPORT.md
-│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 013)
+│   ├── TASK_014_AUDIT.md
+│   ├── TASK_014_DESIGN.md
+│   ├── SECURITY_NOTES.md
+│   ├── TASK_014_REPORT.md
+│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 014)
 ├── scripts/
 ├── .gitignore
 ├── .env.example
@@ -204,6 +209,13 @@ Toàn bộ ảnh gốc (84 file PNG) được lưu trong thư mục [`docs/evide
 | Hoàn thành Dungeon & Nhận thưởng nguyên tử (`52s`) | Trở về Overworld `DUNGEON_GATE` (`134 FPS`, `LV 4`, `0` leak) |
 | ![Dungeon Complete Reward](docs/evidence/task013/06_dungeon_complete_reward_panel.png) | ![Return To Overworld](docs/evidence/task013/07_return_to_overworld_clean.png) |
 
+### Task 014 — Player Persistence & Database Foundation (PostgreSQL 17.12 + Prisma 6 — 31/31 PASS)
+| Đăng ký / Đăng nhập (Chặn 3D World trước Auth) | Chọn & Tạo Nhân vật (Tối đa 4 NV / tài khoản) |
+| :---: | :---: |
+| ![Register Screen](docs/evidence/task014/01_register_screen.png) | ![Character Select Create](docs/evidence/task014/02_character_select_create.png) |
+| Vào Thế giới 3D từ PostgreSQL & Đeo Kiếm (`125 FPS`) | Sau Reload Trình duyệt — Giữ nguyên `Gear 1/6` (`127 FPS`) |
+| ![Game World Hydrated](docs/evidence/task014/03_game_world_hydrated_from_pg.png) | ![Reload Persistence Verified](docs/evidence/task014/04_reload_persistence_verified.png) |
+
 ---
 
 ## 6. Tài liệu & Báo cáo dự án
@@ -227,3 +239,7 @@ Toàn bộ ảnh gốc (84 file PNG) được lưu trong thư mục [`docs/evide
 - [docs/TASK_012A_BUGFIX_REPORT.md](docs/TASK_012A_BUGFIX_REPORT.md) — Task 012-A: Quest Reward Event Isolation (Bugfix)
 - [docs/TASK_013_DESIGN.md](docs/TASK_013_DESIGN.md) — Task 013: Tài liệu thiết kế Dungeon & Boss System
 - [docs/TASK_013_REPORT.md](docs/TASK_013_REPORT.md) — Task 013: Dungeon Gameplay & Boss System (`AETHELGARD ANCIENT RUINS`)
+- [docs/TASK_014_AUDIT.md](docs/TASK_014_AUDIT.md) — Task 014: Audit & Trạng thái PostgreSQL 17.12
+- [docs/TASK_014_DESIGN.md](docs/TASK_014_DESIGN.md) — Task 014: Thiết kế Database & Persistence Architecture
+- [docs/SECURITY_NOTES.md](docs/SECURITY_NOTES.md) — Task 014: Ghi chú Bảo mật & Chống gian lận
+- [docs/TASK_014_REPORT.md](docs/TASK_014_REPORT.md) — Task 014: Player Persistence & Database Foundation (31/31 PASS)

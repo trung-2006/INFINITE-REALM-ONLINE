@@ -1,4 +1,5 @@
 import { GAME_NAME } from "@infinite-realm/shared";
+import { playerApi } from "../services/playerApi";
 import type { ZoneId } from "../game/world/config/ZoneConfig";
 import { useGameStore } from "../stores/useGameStore";
 import { CharacterStatusPanel } from "./CharacterStatusPanel";
@@ -57,6 +58,10 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
   const equipment = useGameStore((state) => state.equipment);
   const quest = useGameStore((state) => state.quest);
   const dungeon = useGameStore((state) => state.dungeon);
+  const loadedCharacter = useGameStore((state) => state.loadedCharacter);
+  const authToken = useGameStore((state) => state.authToken);
+  const returnToCharacterSelect = useGameStore((state) => state.returnToCharacterSelect);
+  const clearAuthSession = useGameStore((state) => state.clearAuthSession);
   const nearbyNpc = useGameStore((state) => state.nearbyNpc);
   const nearbyLoot = useGameStore((state) => state.nearbyLoot);
   const activeDialogue = useGameStore((state) => state.activeDialogue);
@@ -99,7 +104,15 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
                 {telemetry.zone.id}
               </span>
             </div>
-            <h1 className="crest-title">{GAME_NAME}</h1>
+            <h1 className="crest-title">
+              {GAME_NAME}
+              {loadedCharacter ? (
+                <span className="crest-char-name" data-testid="hud-character-name">
+                  {" "}
+                  · {loadedCharacter.name}
+                </span>
+              ) : null}
+            </h1>
             <div className="crest-zone-row">
               <strong className="crest-zone-name" data-testid="hud-zone-name">
                 {telemetry.zone.name}
@@ -438,6 +451,29 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
           >
             MP Test
           </button>
+          {loadedCharacter ? (
+            <button
+              type="button"
+              className="hud-btn"
+              data-testid="hud-switch-char-btn"
+              onClick={returnToCharacterSelect}
+            >
+              Đổi NV
+            </button>
+          ) : null}
+          {authToken ? (
+            <button
+              type="button"
+              className="hud-btn"
+              data-testid="hud-logout-btn"
+              onClick={() => {
+                void playerApi.logout(authToken).catch(() => {});
+                clearAuthSession();
+              }}
+            >
+              Đăng xuất
+            </button>
+          ) : null}
         </div>
 
         {engineError ? (

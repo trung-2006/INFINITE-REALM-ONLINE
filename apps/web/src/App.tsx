@@ -1,8 +1,15 @@
 import { useEffect, useState } from "react";
 import { GAME_NAME, PROTOCOL_VERSION } from "@infinite-realm/shared";
+import {
+  AuthScreen,
+  CharacterSelectScreen,
+  LoadingScreen,
+} from "./components/AuthAndCharacterScreens";
 import { GameCanvas } from "./components/GameCanvas";
 import { GameHUD } from "./components/GameHUD";
 import { MultiplayerTestPanel } from "./components/MultiplayerTestPanel";
+import { playerApi } from "./services/playerApi";
+import { useGameStore } from "./stores/useGameStore";
 
 type AppView = "game" | "multiplayer-test";
 
@@ -12,12 +19,59 @@ function resolveViewFromHash(): AppView {
 
 function App() {
   const [view, setView] = useState<AppView>(resolveViewFromHash);
+  const [bootstrapping, setBootstrapping] = useState(true);
+
+  const screenStage = useGameStore((s) => s.screenStage);
+  const loadedCharacter = useGameStore((s) => s.loadedCharacter);
+  const setAuthSession = useGameStore((s) => s.setAuthSession);
+  const setCharacters = useGameStore((s) => s.setCharacters);
+  const setScreenStage = useGameStore((s) => s.setScreenStage);
+  const clearAuthSession = useGameStore((s) => s.clearAuthSession);
 
   useEffect(() => {
     const onHashChange = () => setView(resolveViewFromHash());
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
+
+  // Re-validate stored session token on page load (never trust stale token without GET /api/auth/me)
+  useEffect(() => {
+    let active = true;
+    const savedToken = (() => {
+      try {
+        return sessionStorage.getItem("iro_auth_token");
+      } catch {
+        return null;
+      }
+    })();
+
+    if (!savedToken) {
+      setBootstrapping(false);
+      return;
+    }
+
+    void (async () => {
+      try {
+        const [{ user }, { characters }] = await Promise.all([
+          playerApi.getMe(savedToken),
+          playerApi.listCharacters(savedToken),
+        ]);
+        if (!active) return;
+        setAuthSession(user, savedToken);
+        setCharacters(characters);
+        setScreenStage("CHARACTER_SELECT");
+      } catch {
+        if (!active) return;
+        clearAuthSession();
+      } finally {
+        if (active) setBootstrapping(false);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [setAuthSession, setCharacters, setScreenStage, clearAuthSession]);
 
   const switchView = (next: AppView) => {
     setView(next);
@@ -47,9 +101,26 @@ function App() {
     );
   }
 
+  // Strict Gate: Game World NEVER mounts before character data is fully loaded from PostgreSQL backend!
+  if (bootstrapping) {
+    return <LoadingScreen label="Đang kiểm tra phiên đăng nhập..." />;
+  }
+
+  if (screenStage === "AUTH") {
+    return <AuthScreen />;
+  }
+
+  if (screenStage === "CHARACTER_SELECT") {
+    return <CharacterSelectScreen />;
+  }
+
+  if (screenStage === "LOADING_WORLD" || !loadedCharacter) {
+    return <LoadingScreen label="Đang đồng bộ nhân vật, túi đồ, trang bị và nhiệm vụ..." />;
+  }
+
   return (
     <main className="game-viewport">
-      <GameCanvas />
+      <GameCanvas key={loadedCharacter.id} />
       <GameHUD onOpenMultiplayerTest={() => switchView("multiplayer-test")} />
     </main>
   );

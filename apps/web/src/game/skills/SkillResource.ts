@@ -26,6 +26,13 @@ export class SkillResource {
     return this.currentMp;
   }
 
+  public setCurrentMp(value: number): void {
+    if (!Number.isFinite(value)) {
+      return;
+    }
+    this.currentMp = Math.max(0, Math.min(this.maxMp, value));
+  }
+
   public hasEnough(cost: number): boolean {
     return cost >= 0 && this.currentMp >= cost - 1e-6;
   }
