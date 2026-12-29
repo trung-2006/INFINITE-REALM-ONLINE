@@ -1,8 +1,8 @@
-# SECURITY NOTES — INFINITE REALM ONLINE (TASK 014, 014-A, 015 & 015-A)
+# SECURITY NOTES — INFINITE REALM ONLINE (TASK 014, 014-A, 015, 015-A & 016)
 
 - **Dự án:** INFINITE REALM ONLINE (`C:\Projects\INFINITE-REALM-ONLINE`)
-- **Phạm vi:** Account System, Authentication, Authorization, REST Authority Boundary (`READ` / `PLAYER_ACTION` / `SERVER_EVENT`), Colyseus Server-Authoritative Multiplayer (`20 Hz`), Client Authority Cutover (`ONLINE` / `RECONNECTING` / `DISCONNECTED`), Concurrency Locking & PostgreSQL/Prisma
-- **Ngày cập nhật:** 2026-12-29 (cập nhật sau Task 015-A)
+- **Phạm vi:** Account System, Authentication, Authorization, REST Authority Boundary (`READ` / `PLAYER_ACTION` / `SERVER_EVENT`), Colyseus Server-Authoritative Multiplayer (`20 Hz`), Client Authority Cutover, Party & Social Security (`PartyManager`, Private Chat, Party Dungeon), Concurrency Locking & PostgreSQL/Prisma
+- **Ngày cập nhật:** 2026-12-29 (cập nhật sau Task 016)
 
 ---
 
@@ -30,10 +30,11 @@
 | 18 | **Input-Only Strict Realtime Protocol & Anti-Replay (Task 015)** | Toàn bộ message client dùng Zod `.strict()` + chặn trường cấm (`x/y/z/damage/enemyHp/enemyDead/exp/gold/itemId/quest/dungeon`) + wildcard `"*"` chặn message lạ + `seq` tăng đơn điệu chống replay + `MessageRateLimiter` trượt. | **VERIFIED** |
 | 19 | **Server Combat/Skill/Loot/Dungeon Authority & Idempotent Async DB Queue (Task 015)** | Sát thương, tầm đánh, góc hướng, LOS xuyên tường, MP, cooldown, Enemy AI, Loot owner-lock (15s) + claim nguyên tử, Dungeon 3 waves & 3-Phase Boss đều do máy chủ quyết định và ghi PostgreSQL qua `PersistenceQueue` (retry + idempotent `eventId` + `FOR UPDATE`). | **VERIFIED** |
 | 20 | **Client Authority Cutover & Anti-Offline-Downgrade (Task 015-A)** | Khi đã xác thực Online (`onlineSessionExpected = true`), client cắt đứt hoàn toàn local EnemyAI/Combat/Loot/Dungeon (`localEnemies = 0`, `localSimTicks = 0`); mất kết nối luôn khóa mutation & hiển thị `RECONNECTING`/`DISCONNECTED`, tuyệt đối không âm thầm hạ cấp về chế độ Offline hay gửi ghi dữ liệu giả. Thoát Dungeon chủ động ghi `FAILED` vào PostgreSQL (`DUNGEON_EXITED`). | **VERIFIED** |
+| 21 | **Party Authority, Privacy, Anti-Spam & Party Dungeon Isolation (Task 016)** | Mọi thao tác Party/Chat/Party Dungeon xác minh `actor.characterId` từ phiên đã xác thực JWT; Zod `.strict()` chặn giả mạo `leaderId`/`memberId`/`senderId`/`partyId`; `PARTY_STATE` và `PARTY_CHAT_MESSAGE` chỉ gửi đích danh tới thành viên cùng Party (0 rò rỉ sang người ngoài); Party Chat sanitize HTML/XSS + rate limit (`5/4s`); lời mời chặn duplicate + cooldown + TTL `30s` + idempotent accept; Party Dungeon chặn người ngoài (`DUNGEON_NOT_IN_PARTY`), chặn vào muộn sau khi giao tranh (`DUNGEON_LATE_JOIN_FORBIDDEN`) và chống nhận thưởng 2 lần (`409`) cho từng thành viên trên PostgreSQL. | **VERIFIED** |
 
 ---
 
-## 2. Khuyến nghị & Giới hạn Trung thực (Sau Task 015-A)
+## 2. Khuyến nghị & Giới hạn Trung thực (Sau Task 016)
 
 1. **HTTPS / WSS & HttpOnly Secure Cookie:** Khi triển khai lên Internet, dùng `HTTPS`/`WSS` và chuyển lưu token từ `sessionStorage` sang `HttpOnly + Secure + SameSite=Strict` cookie kết hợp Refresh Token xoay vòng.
 2. **Redis-backed Rate Limiting & Distributed State:** Khi mở rộng nhiều node API/Realtime, chuyển store rate limit và trạng thái phòng sang Redis.

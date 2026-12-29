@@ -9,6 +9,13 @@ export function GameCanvas() {
   const setEngineStatus = useGameStore((state) => state.setEngineStatus);
   const setNetworkStatus = useGameStore((state) => state.setNetworkStatus);
   const pendingManualReconnectSeq = useGameStore((state) => state.pendingManualReconnectSeq);
+  const setPartyState = useGameStore((state) => state.setPartyState);
+  const addPartyInvitation = useGameStore((state) => state.addPartyInvitation);
+  const removePartyInvitation = useGameStore((state) => state.removePartyInvitation);
+  const appendPartyChatMessage = useGameStore((state) => state.appendPartyChatMessage);
+  const setOnlinePlayers = useGameStore((state) => state.setOnlinePlayers);
+  const pendingPartyCommand = useGameStore((state) => state.pendingPartyCommand);
+  const clearPendingPartyCommand = useGameStore((state) => state.clearPendingPartyCommand);
   const setSceneInfo = useGameStore((state) => state.setSceneInfo);
   const setTelemetry = useGameStore((state) => state.setTelemetry);
   const setCombat = useGameStore((state) => state.setCombat);
@@ -147,6 +154,21 @@ export function GameCanvas() {
               document.activeElement.blur();
             }
           },
+          onPartyStateChange: (party) => {
+            setPartyState(party);
+          },
+          onPartyInvitationReceived: (invitation) => {
+            addPartyInvitation(invitation);
+          },
+          onPartyInvitationResolved: (resolved) => {
+            removePartyInvitation(resolved.invitationId);
+          },
+          onPartyChatMessage: (message) => {
+            appendPartyChatMessage(message);
+          },
+          onOnlinePlayersChange: (players) => {
+            setOnlinePlayers(players);
+          },
         },
       });
       engineRef.current = instance;
@@ -163,6 +185,8 @@ export function GameCanvas() {
       setNearbyNpc(null);
       setNearbyLoot(null);
       setActiveDialogue(null);
+      setPartyState(null);
+      setOnlinePlayers([]);
       setInventoryPanelOpen(false);
       setEquipmentPanelOpen(false);
       setQuestPanelOpen(false);
@@ -191,6 +215,11 @@ export function GameCanvas() {
     setNearbyNpc,
     setNearbyLoot,
     setActiveDialogue,
+    setPartyState,
+    addPartyInvitation,
+    removePartyInvitation,
+    appendPartyChatMessage,
+    setOnlinePlayers,
   ]);
 
   useEffect(() => {
@@ -359,6 +388,66 @@ export function GameCanvas() {
       void engineRef.current?.retryRealtimeReconnect();
     }
   }, [pendingManualReconnectSeq]);
+
+  useEffect(() => {
+    if (!pendingPartyCommand) {
+      return;
+    }
+    const eng = engineRef.current;
+    if (eng) {
+      switch (pendingPartyCommand.kind) {
+        case "CREATE":
+          eng.createParty();
+          break;
+        case "INVITE":
+          eng.inviteToParty({
+            targetCharacterId: pendingPartyCommand.targetCharacterId,
+            targetName: pendingPartyCommand.targetName,
+          });
+          break;
+        case "ACCEPT":
+          if (pendingPartyCommand.invitationId) {
+            eng.acceptPartyInvite(pendingPartyCommand.invitationId);
+          }
+          break;
+        case "DECLINE":
+          if (pendingPartyCommand.invitationId) {
+            eng.declinePartyInvite(pendingPartyCommand.invitationId);
+          }
+          break;
+        case "LEAVE":
+          eng.leaveParty();
+          break;
+        case "KICK":
+          if (pendingPartyCommand.targetCharacterId) {
+            eng.kickPartyMember(pendingPartyCommand.targetCharacterId);
+          }
+          break;
+        case "TRANSFER_LEADER":
+          if (pendingPartyCommand.targetCharacterId) {
+            eng.transferPartyLeader(pendingPartyCommand.targetCharacterId);
+          }
+          break;
+        case "DISBAND":
+          eng.disbandParty();
+          break;
+        case "CHAT":
+          if (pendingPartyCommand.content) {
+            eng.sendPartyChat(pendingPartyCommand.content);
+          }
+          break;
+        case "DUNGEON_START":
+          eng.startPartyDungeon(pendingPartyCommand.dungeonId);
+          break;
+        case "DUNGEON_JOIN":
+          if (pendingPartyCommand.instanceId) {
+            eng.joinPartyDungeon(pendingPartyCommand.instanceId);
+          }
+          break;
+      }
+    }
+    clearPendingPartyCommand();
+  }, [pendingPartyCommand, clearPendingPartyCommand]);
 
   return (
     <canvas

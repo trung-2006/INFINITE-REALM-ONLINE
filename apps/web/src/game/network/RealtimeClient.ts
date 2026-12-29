@@ -8,7 +8,18 @@ import {
   type ClientLootPickupPayload,
   type ClientMoveInputPayload,
   type ClientNpcInteractPayload,
+  type ClientPartyChatSendPayload,
+  type ClientPartyDungeonJoinPayload,
+  type ClientPartyDungeonStartPayload,
+  type ClientPartyInvitationActionPayload,
+  type ClientPartyInvitePayload,
+  type ClientPartyTargetMemberPayload,
   type ClientSkillIntentPayload,
+  type PartyChatMessageDTO,
+  type PartyInvitationDTO,
+  type PartyInvitationResolvedDTO,
+  type PartyNotificationDTO,
+  type PartySnapshotDTO,
   type ServerBossTelegraphEventDTO,
   type ServerCombatHitEventDTO,
   type ServerRejectEventDTO,
@@ -81,6 +92,11 @@ export interface RealtimeClientCallbacks {
   readonly onLootClaimed?: (event: ServerLootClaimedEventDTO) => void;
   readonly onDungeonUpdate?: (event: ServerDungeonUpdateEventDTO) => void;
   readonly onServerReject?: (event: ServerRejectEventDTO) => void;
+  readonly onPartyStateChange?: (party: PartySnapshotDTO | null) => void;
+  readonly onPartyInvitationReceived?: (invitation: PartyInvitationDTO) => void;
+  readonly onPartyInvitationResolved?: (resolved: PartyInvitationResolvedDTO) => void;
+  readonly onPartyChatMessage?: (message: PartyChatMessageDTO) => void;
+  readonly onPartyNotification?: (notification: PartyNotificationDTO) => void;
 }
 
 /**
@@ -293,6 +309,68 @@ export class RealtimeClient {
     this.room.send(CLIENT_MESSAGE_TYPES.PLAYER_RESPAWN, {});
   }
 
+  public sendPartyCreate(): void {
+    if (!this.isOnline() || !this.room) return;
+    this.room.send(CLIENT_MESSAGE_TYPES.PARTY_CREATE, {});
+  }
+
+  public sendPartyInvite(payload: ClientPartyInvitePayload): void {
+    if (!this.isOnline() || !this.room) return;
+    this.room.send(CLIENT_MESSAGE_TYPES.PARTY_INVITE, payload);
+  }
+
+  public sendPartyAccept(invitationId: string): void {
+    if (!this.isOnline() || !this.room) return;
+    const payload: ClientPartyInvitationActionPayload = { invitationId };
+    this.room.send(CLIENT_MESSAGE_TYPES.PARTY_ACCEPT, payload);
+  }
+
+  public sendPartyDecline(invitationId: string): void {
+    if (!this.isOnline() || !this.room) return;
+    const payload: ClientPartyInvitationActionPayload = { invitationId };
+    this.room.send(CLIENT_MESSAGE_TYPES.PARTY_DECLINE, payload);
+  }
+
+  public sendPartyLeave(): void {
+    if (!this.isOnline() || !this.room) return;
+    this.room.send(CLIENT_MESSAGE_TYPES.PARTY_LEAVE, {});
+  }
+
+  public sendPartyKick(targetCharacterId: string): void {
+    if (!this.isOnline() || !this.room) return;
+    const payload: ClientPartyTargetMemberPayload = { targetCharacterId };
+    this.room.send(CLIENT_MESSAGE_TYPES.PARTY_KICK, payload);
+  }
+
+  public sendPartyTransferLeader(targetCharacterId: string): void {
+    if (!this.isOnline() || !this.room) return;
+    const payload: ClientPartyTargetMemberPayload = { targetCharacterId };
+    this.room.send(CLIENT_MESSAGE_TYPES.PARTY_TRANSFER_LEADER, payload);
+  }
+
+  public sendPartyDisband(): void {
+    if (!this.isOnline() || !this.room) return;
+    this.room.send(CLIENT_MESSAGE_TYPES.PARTY_DISBAND, {});
+  }
+
+  public sendPartyChat(content: string): void {
+    if (!this.isOnline() || !this.room) return;
+    const payload: ClientPartyChatSendPayload = { content };
+    this.room.send(CLIENT_MESSAGE_TYPES.PARTY_CHAT_SEND, payload);
+  }
+
+  public sendPartyDungeonStart(dungeonId: string): void {
+    if (!this.isOnline() || !this.room) return;
+    const payload: ClientPartyDungeonStartPayload = { dungeonId };
+    this.room.send(CLIENT_MESSAGE_TYPES.PARTY_DUNGEON_START, payload);
+  }
+
+  public sendPartyDungeonJoin(instanceId: string): void {
+    if (!this.isOnline() || !this.room) return;
+    const payload: ClientPartyDungeonJoinPayload = { instanceId };
+    this.room.send(CLIENT_MESSAGE_TYPES.PARTY_DUNGEON_JOIN, payload);
+  }
+
   public dispose(): void {
     this.disposed = true;
     this.intentionalLeave = true;
@@ -346,6 +424,26 @@ export class RealtimeClient {
         this.rttMs = Math.max(0, Date.now() - payload.clientTime);
         this.emitStatus();
       }
+    });
+
+    // Task 016 — Targeted Party & Social Events
+    room.onMessage(SERVER_EVENT_TYPES.PARTY_STATE, (payload: PartySnapshotDTO | null) => {
+      this.callbacks.onPartyStateChange?.(payload ?? null);
+    });
+    room.onMessage(SERVER_EVENT_TYPES.PARTY_INVITATION_RECEIVED, (payload: PartyInvitationDTO) => {
+      this.callbacks.onPartyInvitationReceived?.(payload);
+    });
+    room.onMessage(
+      SERVER_EVENT_TYPES.PARTY_INVITATION_RESOLVED,
+      (payload: PartyInvitationResolvedDTO) => {
+        this.callbacks.onPartyInvitationResolved?.(payload);
+      },
+    );
+    room.onMessage(SERVER_EVENT_TYPES.PARTY_CHAT_MESSAGE, (payload: PartyChatMessageDTO) => {
+      this.callbacks.onPartyChatMessage?.(payload);
+    });
+    room.onMessage(SERVER_EVENT_TYPES.PARTY_NOTIFICATION, (payload: PartyNotificationDTO) => {
+      this.callbacks.onPartyNotification?.(payload);
     });
 
     room.onLeave((code) => {

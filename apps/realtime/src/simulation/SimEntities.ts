@@ -120,12 +120,23 @@ export interface SimBossTelegraph {
 export interface SimDungeonInstance {
   readonly instanceId: string;
   readonly dungeonId: string;
+  readonly partyId: string | null;
   readonly ownerCharacterId: string;
   readonly ownerSessionId: string;
   readonly ownerAuthenticated: boolean;
+  /** Allowed party characterIds (null for solo runs); non-party players cannot join */
+  readonly allowedCharacterIds: Set<string>;
   readonly participantSessionIds: Set<string>;
+  readonly participantCharacterIds: Set<string>;
+  /**
+   * Maps each authenticated participant characterId -> unique PostgreSQL DungeonCompletion.instanceId.
+   * For solo runs this equals `instanceId`; for party runs `${instanceId}:${charId.slice(0,8)}`
+   * so every eligible party member gets an independent, double-claim-protected DB completion row!
+   */
+  readonly participantCompletionIds: Map<string, string>;
   readonly physics: ServerPhysicsWorld;
   state: "ACTIVE" | "COMPLETED" | "FAILED";
+  joinLocked: boolean;
   currentWave: number;
   wavesCleared: number;
   readonly totalWaves: number;

@@ -14,6 +14,8 @@ import {
 } from "../persistence/AuthoritativeGameplaySink.js";
 import { AuthVerifier } from "../persistence/AuthVerifier.js";
 import { PersistenceQueue } from "../persistence/PersistenceQueue.js";
+import { PartyManager, type InternalParty } from "../party/PartyManager.js";
+import { serializePartyState } from "../schema/PartyState.js";
 import {
   DungeonInstanceState,
   EnemyState,
@@ -32,6 +34,8 @@ export interface WorldRoomRuntimeMetrics {
   readonly enemies: number;
   readonly lootDrops: number;
   readonly dungeons: number;
+  readonly parties: number;
+  readonly pendingInvitations: number;
   readonly messagesReceived: number;
   readonly messagesRejected: number;
   readonly clock: ReturnType<SimulationClock["getMetrics"]>;
@@ -62,7 +66,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private authVerifier!: AuthVerifier;
   private sink!: AuthoritativeGameplaySink;
   private persistenceQueue!: PersistenceQueue;
+  private partyManager!: PartyManager;
   private unsubscribeEvents: (() => void) | null = null;
+  private partyTickAccumulatorMs = 0;
 
   private readonly characterToSession = new Map<string, string>();
   private messagesReceived = 0;
@@ -86,6 +92,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.authVerifier = new AuthVerifier();
     this.sink = new AuthoritativeGameplaySink();
     this.persistenceQueue = new PersistenceQueue();
+    this.partyManager = new PartyManager();
 
     this.unsubscribeEvents = this.eventBus.subscribe((ev) => this.handleGameplayEvent(ev));
     this.registerMessageHandlers();
@@ -98,6 +105,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       });
       if (stepped > 0) {
         this.syncWorldStateToSchema();
+        this.syncPartyStatesFromSimulation();
+      }
+      this.partyTickAccumulatorMs += deltaMs;
+      if (this.partyTickAccumulatorMs >= 500) {
+        this.partyTickAccumulatorMs = 0;
+        this.processPartyMaintenanceTick();
       }
     }, Math.round(1000 / REALTIME_ENV.TICK_HZ));
 
@@ -132,13 +145,30 @@ export class WorldRoom extends Room<{ state: WorldState }> {
 
       // Recover active dungeon run from PostgreSQL if character disconnected inside an active run
       if (verified.activeDungeonRun) {
-        this.simulation.handleDungeonEnter(client.sessionId, verified.activeDungeonRun.dungeonId, {
-          instanceId: verified.activeDungeonRun.instanceId,
-          wavesCleared: verified.activeDungeonRun.wavesCleared,
-        });
+        // Only auto-recover solo runs (party instances are ephemeral across disconnect/rejoin)
+        if (!verified.activeDungeonRun.instanceId.includes(":")) {
+          this.simulation.handleDungeonEnter(client.sessionId, verified.activeDungeonRun.dungeonId, {
+            instanceId: verified.activeDungeonRun.instanceId,
+            wavesCleared: verified.activeDungeonRun.wavesCleared,
+          });
+        }
       }
 
       this.syncWorldStateToSchema();
+
+      // Task 016: Automatically rebind reconnecting player into their active Party (if any)
+      const reconnectedParty = this.partyManager.onPlayerConnected(simPlayer);
+      if (reconnectedParty) {
+        this.sendPartyStateToMembers(reconnectedParty);
+        this.sendPartyNotificationToMembers(reconnectedParty, {
+          kind: "INFO",
+          message: `${simPlayer.name} đã kết nối lại vào Party.`,
+          timestamp: Date.now(),
+        });
+      } else {
+        client.send(SERVER_EVENT_TYPES.PARTY_STATE, null);
+      }
+
       console.log(
         `[realtime] Authenticated player joined: ${simPlayer.name} (char=${simPlayer.characterId.slice(0, 8)}, session=${client.sessionId})`,
       );
@@ -192,12 +222,25 @@ export class WorldRoom extends Room<{ state: WorldState }> {
 
     if (!consented && !wasReplaced && player.authenticated) {
       player.disconnected = true;
+      const partyDisc = this.partyManager.onPlayerDisconnected(player.characterId);
+      if (partyDisc.party) {
+        this.sendPartyStateToMembers(partyDisc.party);
+        this.sendPartyNotificationToMembers(partyDisc.party, {
+          kind: "WARN",
+          message: `${player.name} bị mất kết nối (đang chờ kết nối lại...).`,
+          timestamp: Date.now(),
+        });
+      }
       console.log(
         `[realtime] Player ${player.name} disconnected unexpectedly; holding ${REALTIME_ENV.RECONNECTION_GRACE_SECONDS}s reconnection window`,
       );
       try {
         await this.allowReconnection(client, REALTIME_ENV.RECONNECTION_GRACE_SECONDS);
         player.disconnected = false;
+        const rejoinedParty = this.partyManager.onPlayerConnected(player);
+        if (rejoinedParty) {
+          this.sendPartyStateToMembers(rejoinedParty);
+        }
         console.log(`[realtime] Player ${player.name} reconnected (${client.sessionId})`);
         return;
       } catch {
@@ -208,8 +251,26 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     if (player.characterId && this.characterToSession.get(player.characterId) === client.sessionId) {
       this.characterToSession.delete(player.characterId);
     }
+    const leftDungeonId = player.dungeonInstanceId;
     this.simulation.removePlayer(client.sessionId);
     this.rateLimiter.clearSession(client.sessionId);
+
+    // If player left a Party Dungeon and it closed, clear party's activeDungeonInstanceId
+    if (leftDungeonId && !this.simulation.dungeonSim.getInstance(leftDungeonId)) {
+      const pty = this.partyManager.getPartyForCharacter(player.characterId);
+      if (pty && pty.state.activeDungeonInstanceId === leftDungeonId) {
+        this.partyManager.setPartyDungeonState(pty.partyId, "", "", false);
+      }
+    }
+
+    // Mark member offline in Party (keeps seat during offline grace window for seamless reconnect!)
+    if (!wasReplaced && player.authenticated && player.characterId) {
+      const disc = this.partyManager.onPlayerDisconnected(player.characterId);
+      if (disc.party) {
+        this.sendPartyStateToMembers(disc.party);
+      }
+    }
+
     this.syncWorldStateToSchema();
     console.log(`[realtime] Player left: ${player.name} (${client.sessionId})`);
   }
@@ -219,6 +280,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.unsubscribeEvents?.();
     this.unsubscribeEvents = null;
     this.eventBus.clear();
+    this.partyManager.dispose();
     await this.persistenceQueue.flushAll();
     console.log(`[realtime] WorldRoom ${this.roomId} disposed cleanly`);
   }
@@ -230,6 +292,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       enemies: this.simulation.enemies.size,
       lootDrops: this.simulation.lootDrops.size,
       dungeons: [...this.simulation.dungeonSim.getInstances()].length,
+      parties: this.partyManager.getPartyCount(),
+      pendingInvitations: this.partyManager.getPendingInvitationCount(),
       messagesReceived: this.messagesReceived,
       messagesRejected: this.messagesRejected,
       clock: this.simClock.getMetrics(),
@@ -364,8 +428,13 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         this.rejectClient(client, "RATE_LIMITED", "Yêu cầu thoát Dungeon quá nhanh.");
         return;
       }
-      this.simulation.handleDungeonExit(client.sessionId);
+      const exitRes = this.simulation.handleDungeonExit(client.sessionId);
+      if (exitRes.instanceClosed && exitRes.partyId) {
+        const updated = this.partyManager.setPartyDungeonState(exitRes.partyId, "", "", false);
+        if (updated) this.sendPartyStateToMembers(updated);
+      }
       this.syncWorldStateToSchema();
+      this.syncPartyStatesFromSimulation();
     });
 
     this.onMessage(CLIENT_MESSAGE_TYPES.PLAYER_RESPAWN, (client) => {
@@ -376,6 +445,382 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       }
       this.simulation.handlePlayerRespawn(client.sessionId);
       this.syncWorldStateToSchema();
+      this.syncPartyStatesFromSimulation();
+    });
+
+    // ==========================================
+    // Task 016 — Authoritative Party & Social Handlers
+    // ==========================================
+    this.onMessage(CLIENT_MESSAGE_TYPES.PARTY_CREATE, (client, raw) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.PARTY_CREATE)) {
+        this.rejectClient(client, "RATE_LIMITED", "Tạo Party quá nhanh.");
+        return;
+      }
+      const parsed = this.validator.validatePartyEmpty(raw, CLIENT_MESSAGE_TYPES.PARTY_CREATE);
+      if (!parsed.ok) {
+        this.rejectClient(client, parsed.code, parsed.message);
+        return;
+      }
+      const actor = this.simulation.players.get(client.sessionId);
+      const res = this.partyManager.createParty(actor);
+      if (!res.ok) {
+        this.rejectClient(client, res.code, res.message);
+        return;
+      }
+      this.sendPartyStateToMembers(res.data);
+      this.sendPartyNotificationToMembers(res.data, {
+        kind: "SUCCESS",
+        message: "Đã tạo Party mới thành công.",
+        timestamp: Date.now(),
+      });
+    });
+
+    this.onMessage(CLIENT_MESSAGE_TYPES.PARTY_INVITE, (client, raw) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.PARTY_INVITE)) {
+        this.rejectClient(client, "RATE_LIMITED", "Gửi lời mời Party quá nhanh (chống spam).");
+        return;
+      }
+      const parsed = this.validator.validatePartyInvite(raw);
+      if (!parsed.ok) {
+        this.rejectClient(client, parsed.code, parsed.message);
+        return;
+      }
+      const inviter = this.simulation.players.get(client.sessionId);
+      let target = parsed.data.targetCharacterId
+        ? this.findSimPlayerByCharacterId(parsed.data.targetCharacterId)
+        : undefined;
+      if (!target && parsed.data.targetName) {
+        const lower = parsed.data.targetName.trim().toLowerCase();
+        for (const p of this.simulation.players.values()) {
+          if (p.authenticated && p.name.toLowerCase() === lower) {
+            target = p;
+            break;
+          }
+        }
+      }
+
+      const res = this.partyManager.invitePlayer(inviter, target);
+      if (!res.ok) {
+        this.rejectClient(client, res.code, res.message);
+        return;
+      }
+
+      this.sendToCharacter(
+        res.data.invitation.targetCharacterId,
+        SERVER_EVENT_TYPES.PARTY_INVITATION_RECEIVED,
+        res.data.invitation,
+      );
+      client.send(SERVER_EVENT_TYPES.PARTY_NOTIFICATION, {
+        kind: "INFO",
+        message: `Đã gửi lời mời Party tới ${res.data.invitation.targetName}.`,
+        timestamp: Date.now(),
+      });
+    });
+
+    this.onMessage(CLIENT_MESSAGE_TYPES.PARTY_ACCEPT, (client, raw) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.PARTY_ACCEPT)) {
+        this.rejectClient(client, "RATE_LIMITED", "Thao tác lời mời quá nhanh.");
+        return;
+      }
+      const parsed = this.validator.validatePartyInvitationAction(
+        raw,
+        CLIENT_MESSAGE_TYPES.PARTY_ACCEPT,
+      );
+      if (!parsed.ok) {
+        this.rejectClient(client, parsed.code, parsed.message);
+        return;
+      }
+      const actor = this.simulation.players.get(client.sessionId);
+      const res = this.partyManager.acceptInvitation(actor, parsed.data.invitationId);
+      if (!res.ok) {
+        this.rejectClient(client, res.code, res.message);
+        return;
+      }
+      client.send(SERVER_EVENT_TYPES.PARTY_INVITATION_RESOLVED, {
+        invitationId: res.data.invitation.invitationId,
+        status: "ACCEPTED",
+      });
+      this.sendPartyStateToMembers(res.data.party);
+      this.sendPartyNotificationToMembers(res.data.party, {
+        kind: "SUCCESS",
+        message: `${actor?.name ?? "Thành viên"} đã gia nhập Party!`,
+        timestamp: Date.now(),
+      });
+    });
+
+    this.onMessage(CLIENT_MESSAGE_TYPES.PARTY_DECLINE, (client, raw) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.PARTY_DECLINE)) {
+        this.rejectClient(client, "RATE_LIMITED", "Thao tác lời mời quá nhanh.");
+        return;
+      }
+      const parsed = this.validator.validatePartyInvitationAction(
+        raw,
+        CLIENT_MESSAGE_TYPES.PARTY_DECLINE,
+      );
+      if (!parsed.ok) {
+        this.rejectClient(client, parsed.code, parsed.message);
+        return;
+      }
+      const actor = this.simulation.players.get(client.sessionId);
+      const res = this.partyManager.declineInvitation(actor, parsed.data.invitationId);
+      if (!res.ok) {
+        this.rejectClient(client, res.code, res.message);
+        return;
+      }
+      client.send(SERVER_EVENT_TYPES.PARTY_INVITATION_RESOLVED, {
+        invitationId: res.data.invitation.invitationId,
+        status: "DECLINED",
+      });
+      this.sendToCharacter(
+        res.data.invitation.inviterCharacterId,
+        SERVER_EVENT_TYPES.PARTY_NOTIFICATION,
+        {
+          kind: "INFO",
+          message: `${res.data.invitation.targetName} đã từ chối lời mời Party.`,
+          timestamp: Date.now(),
+        },
+      );
+    });
+
+    this.onMessage(CLIENT_MESSAGE_TYPES.PARTY_LEAVE, (client, raw) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.PARTY_LEAVE)) {
+        this.rejectClient(client, "RATE_LIMITED", "Thao tác rời Party quá nhanh.");
+        return;
+      }
+      const parsed = this.validator.validatePartyEmpty(raw, CLIENT_MESSAGE_TYPES.PARTY_LEAVE);
+      if (!parsed.ok) {
+        this.rejectClient(client, parsed.code, parsed.message);
+        return;
+      }
+      const actor = this.simulation.players.get(client.sessionId);
+      const res = this.partyManager.leaveParty(actor);
+      if (!res.ok) {
+        this.rejectClient(client, res.code, res.message);
+        return;
+      }
+      client.send(SERVER_EVENT_TYPES.PARTY_STATE, null);
+      client.send(SERVER_EVENT_TYPES.PARTY_NOTIFICATION, {
+        kind: "INFO",
+        message: res.data.disbanded ? "Party đã giải tán." : "Bạn đã rời khỏi Party.",
+        timestamp: Date.now(),
+      });
+      if (res.data.party) {
+        this.sendPartyStateToMembers(res.data.party);
+        this.sendPartyNotificationToMembers(res.data.party, {
+          kind: "INFO",
+          message: res.data.newLeaderName
+            ? `${actor?.name ?? "Leader"} đã rời Party. ${res.data.newLeaderName} trở thành Trưởng nhóm mới.`
+            : `${actor?.name ?? "Thành viên"} đã rời khỏi Party.`,
+          timestamp: Date.now(),
+        });
+      }
+    });
+
+    this.onMessage(CLIENT_MESSAGE_TYPES.PARTY_KICK, (client, raw) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.PARTY_KICK)) {
+        this.rejectClient(client, "RATE_LIMITED", "Thao tác kick quá nhanh.");
+        return;
+      }
+      const parsed = this.validator.validatePartyTargetMember(
+        raw,
+        CLIENT_MESSAGE_TYPES.PARTY_KICK,
+      );
+      if (!parsed.ok) {
+        this.rejectClient(client, parsed.code, parsed.message);
+        return;
+      }
+      const actor = this.simulation.players.get(client.sessionId);
+      const res = this.partyManager.kickMember(actor, parsed.data.targetCharacterId);
+      if (!res.ok) {
+        this.rejectClient(client, res.code, res.message);
+        return;
+      }
+      this.sendToCharacter(res.data.kickedCharacterId, SERVER_EVENT_TYPES.PARTY_STATE, null);
+      this.sendToCharacter(res.data.kickedCharacterId, SERVER_EVENT_TYPES.PARTY_NOTIFICATION, {
+        kind: "WARN",
+        message: "Bạn đã bị Trưởng nhóm mời rời khỏi Party.",
+        timestamp: Date.now(),
+      });
+      this.sendPartyStateToMembers(res.data.party);
+      this.sendPartyNotificationToMembers(res.data.party, {
+        kind: "INFO",
+        message: `${res.data.kickedName} đã bị loại khỏi Party.`,
+        timestamp: Date.now(),
+      });
+    });
+
+    this.onMessage(CLIENT_MESSAGE_TYPES.PARTY_TRANSFER_LEADER, (client, raw) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.PARTY_TRANSFER_LEADER)) {
+        this.rejectClient(client, "RATE_LIMITED", "Chuyển quyền Trưởng nhóm quá nhanh.");
+        return;
+      }
+      const parsed = this.validator.validatePartyTargetMember(
+        raw,
+        CLIENT_MESSAGE_TYPES.PARTY_TRANSFER_LEADER,
+      );
+      if (!parsed.ok) {
+        this.rejectClient(client, parsed.code, parsed.message);
+        return;
+      }
+      const actor = this.simulation.players.get(client.sessionId);
+      const res = this.partyManager.transferLeadership(actor, parsed.data.targetCharacterId);
+      if (!res.ok) {
+        this.rejectClient(client, res.code, res.message);
+        return;
+      }
+      this.sendPartyStateToMembers(res.data.party);
+      this.sendPartyNotificationToMembers(res.data.party, {
+        kind: "SUCCESS",
+        message: `${res.data.newLeaderName} đã trở thành Trưởng nhóm mới.`,
+        timestamp: Date.now(),
+      });
+    });
+
+    this.onMessage(CLIENT_MESSAGE_TYPES.PARTY_DISBAND, (client, raw) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.PARTY_DISBAND)) {
+        this.rejectClient(client, "RATE_LIMITED", "Giải tán Party quá nhanh.");
+        return;
+      }
+      const parsed = this.validator.validatePartyEmpty(raw, CLIENT_MESSAGE_TYPES.PARTY_DISBAND);
+      if (!parsed.ok) {
+        this.rejectClient(client, parsed.code, parsed.message);
+        return;
+      }
+      const actor = this.simulation.players.get(client.sessionId);
+      const res = this.partyManager.disbandParty(actor);
+      if (!res.ok) {
+        this.rejectClient(client, res.code, res.message);
+        return;
+      }
+      for (const charId of res.data.formerMemberIds) {
+        this.sendToCharacter(charId, SERVER_EVENT_TYPES.PARTY_STATE, null);
+        this.sendToCharacter(charId, SERVER_EVENT_TYPES.PARTY_NOTIFICATION, {
+          kind: "WARN",
+          message: "Party đã được Trưởng nhóm giải tán.",
+          timestamp: Date.now(),
+        });
+      }
+    });
+
+    this.onMessage(CLIENT_MESSAGE_TYPES.PARTY_CHAT_SEND, (client, raw) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.PARTY_CHAT_SEND)) {
+        this.rejectClient(client, "RATE_LIMITED", "Bạn gửi tin nhắn Party Chat quá nhanh.");
+        return;
+      }
+      const parsed = this.validator.validatePartyChatSend(raw);
+      if (!parsed.ok) {
+        this.rejectClient(client, parsed.code, parsed.message);
+        return;
+      }
+      const actor = this.simulation.players.get(client.sessionId);
+      const res = this.partyManager.createChatMessage(actor, parsed.data.content);
+      if (!res.ok) {
+        this.rejectClient(client, res.code, res.message);
+        return;
+      }
+      // Strictly send Party Chat ONLY to members of this Party (zero leakage to outsiders!)
+      this.sendPartyMessageToMembers(
+        res.data.party,
+        SERVER_EVENT_TYPES.PARTY_CHAT_MESSAGE,
+        res.data.message,
+      );
+    });
+
+    this.onMessage(CLIENT_MESSAGE_TYPES.PARTY_DUNGEON_START, (client, raw) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.PARTY_DUNGEON_START)) {
+        this.rejectClient(client, "RATE_LIMITED", "Khởi tạo Party Dungeon quá nhanh.");
+        return;
+      }
+      const parsed = this.validator.validatePartyDungeonStart(raw);
+      if (!parsed.ok) {
+        this.rejectClient(client, parsed.code, parsed.message);
+        return;
+      }
+      const actor = this.simulation.players.get(client.sessionId);
+      if (!actor || !actor.authenticated) {
+        this.rejectClient(client, "PARTY_AUTH_REQUIRED", "Cần đăng nhập hợp lệ.");
+        return;
+      }
+      const party = this.partyManager.getPartyForCharacter(actor.characterId);
+      if (!party) {
+        this.rejectClient(client, "NOT_IN_PARTY", "Bạn cần thuộc một Party để mở Party Dungeon.");
+        return;
+      }
+      if (party.state.leaderId !== actor.characterId) {
+        this.rejectClient(client, "NOT_PARTY_LEADER", "Chỉ Trưởng nhóm mới được mở Party Dungeon.");
+        return;
+      }
+      const memberIds = this.partyManager.getMemberCharacterIds(party.partyId);
+      const res = this.simulation.handlePartyDungeonStart(
+        client.sessionId,
+        parsed.data.dungeonId,
+        party.partyId,
+        memberIds,
+      );
+      if (!res.ok) {
+        this.rejectClient(client, res.code, res.message);
+        return;
+      }
+      this.partyManager.setPartyDungeonState(
+        party.partyId,
+        res.instance.instanceId,
+        res.instance.dungeonId,
+        res.instance.joinLocked,
+      );
+      this.syncWorldStateToSchema();
+      this.syncPartyStatesFromSimulation();
+      this.sendPartyStateToMembers(party);
+      this.sendPartyNotificationToMembers(party, {
+        kind: "SUCCESS",
+        message: `${actor.name} đã mở Party Dungeon! Các thành viên hãy nhấn tham gia trước khi giao tranh.`,
+        timestamp: Date.now(),
+      });
+    });
+
+    this.onMessage(CLIENT_MESSAGE_TYPES.PARTY_DUNGEON_JOIN, (client, raw) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.PARTY_DUNGEON_JOIN)) {
+        this.rejectClient(client, "RATE_LIMITED", "Vào Party Dungeon quá nhanh.");
+        return;
+      }
+      const parsed = this.validator.validatePartyDungeonJoin(raw);
+      if (!parsed.ok) {
+        this.rejectClient(client, parsed.code, parsed.message);
+        return;
+      }
+      const actor = this.simulation.players.get(client.sessionId);
+      const party = actor?.characterId
+        ? this.partyManager.getPartyForCharacter(actor.characterId)
+        : undefined;
+      const res = this.simulation.handlePartyDungeonJoin(
+        client.sessionId,
+        parsed.data.instanceId,
+        party?.partyId ?? null,
+      );
+      if (!res.ok) {
+        this.rejectClient(client, res.code, res.message);
+        return;
+      }
+      this.syncWorldStateToSchema();
+      this.syncPartyStatesFromSimulation();
+      if (party) {
+        this.sendPartyStateToMembers(party);
+        this.sendPartyNotificationToMembers(party, {
+          kind: "INFO",
+          message: `${actor?.name ?? "Thành viên"} đã vào Party Dungeon!`,
+          timestamp: Date.now(),
+        });
+      }
     });
 
     this.onMessage(CLIENT_MESSAGE_TYPES.PING, (client, payload: { clientTime?: number }) => {
@@ -494,7 +939,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       }
 
       case "DUNGEON_STARTED": {
-        this.broadcastToInstance(ev.instanceId, SERVER_EVENT_TYPES.DUNGEON_UPDATE, ev);
+        if (ev.instanceId.includes(":")) {
+          this.sendToCharacter(ev.characterId, SERVER_EVENT_TYPES.DUNGEON_UPDATE, ev);
+        } else {
+          this.broadcastToInstance(ev.instanceId, SERVER_EVENT_TYPES.DUNGEON_UPDATE, ev);
+        }
         if (ev.authenticated && ev.characterId) {
           const ctx = createRealtimeTrustedContext("COLYSEUS_DUNGEON_ROOM", this.roomId, ev.eventId);
           this.persistenceQueue.enqueue(ev.characterId, {
@@ -512,7 +961,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       }
 
       case "DUNGEON_WAVE_CLEARED": {
-        this.broadcastToInstance(ev.instanceId, SERVER_EVENT_TYPES.DUNGEON_UPDATE, ev);
+        if (ev.instanceId.includes(":")) {
+          this.sendToCharacter(ev.characterId, SERVER_EVENT_TYPES.DUNGEON_UPDATE, ev);
+        } else {
+          this.broadcastToInstance(ev.instanceId, SERVER_EVENT_TYPES.DUNGEON_UPDATE, ev);
+        }
         if (ev.authenticated && ev.characterId) {
           const ctx = createRealtimeTrustedContext("COLYSEUS_DUNGEON_ROOM", this.roomId, ev.eventId);
           this.persistenceQueue.enqueue(ev.characterId, {
@@ -530,7 +983,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       }
 
       case "DUNGEON_COMPLETED": {
-        this.broadcastToInstance(ev.instanceId, SERVER_EVENT_TYPES.DUNGEON_UPDATE, ev);
+        if (ev.instanceId.includes(":")) {
+          this.sendToCharacter(ev.characterId, SERVER_EVENT_TYPES.DUNGEON_UPDATE, ev);
+        } else {
+          this.broadcastToInstance(ev.instanceId, SERVER_EVENT_TYPES.DUNGEON_UPDATE, ev);
+        }
         if (ev.authenticated && ev.characterId) {
           const ctx = createRealtimeTrustedContext("COLYSEUS_DUNGEON_ROOM", this.roomId, ev.eventId);
           this.persistenceQueue.enqueue(ev.characterId, {
@@ -598,6 +1055,96 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       const p = this.simulation.players.get(client.sessionId);
       if (p && p.dungeonInstanceId === dungeonInstanceId) {
         client.send(type, payload);
+      }
+    }
+  }
+
+  private findSimPlayerByCharacterId(characterId: string) {
+    const sid = this.characterToSession.get(characterId);
+    return sid ? this.simulation.players.get(sid) : undefined;
+  }
+
+  private sendToCharacter(characterId: string, type: string, payload: unknown): void {
+    const sid = this.characterToSession.get(characterId);
+    if (!sid) return;
+    const client = this.clients.find((c) => c.sessionId === sid);
+    client?.send(type, payload);
+  }
+
+  private sendPartyMessageToMembers(party: InternalParty, type: string, payload: unknown): void {
+    party.state.members.forEach((m) => {
+      this.sendToCharacter(m.memberId, type, payload);
+    });
+  }
+
+  private sendPartyStateToMembers(party: InternalParty): void {
+    const snapshot = serializePartyState(party.state);
+    this.sendPartyMessageToMembers(party, SERVER_EVENT_TYPES.PARTY_STATE, snapshot);
+  }
+
+  private sendPartyNotificationToMembers(
+    party: InternalParty,
+    notification: { readonly kind: "INFO" | "SUCCESS" | "WARN"; readonly message: string; readonly timestamp: number },
+  ): void {
+    this.sendPartyMessageToMembers(party, SERVER_EVENT_TYPES.PARTY_NOTIFICATION, notification);
+  }
+
+  private syncPartyStatesFromSimulation(): void {
+    if (this.partyManager.getPartyCount() === 0) return;
+
+    const byCharId = new Map<string, ReturnType<typeof this.simulation.players.get> & object>();
+    for (const p of this.simulation.players.values()) {
+      if (p.authenticated && p.characterId) {
+        byCharId.set(p.characterId, p);
+      }
+    }
+
+    // Also sync Party Dungeon joinLocked / closed state
+    for (const inst of this.simulation.dungeonSim.getInstances()) {
+      if (inst.partyId) {
+        const updated = this.partyManager.setPartyDungeonState(
+          inst.partyId,
+          inst.instanceId,
+          inst.dungeonId,
+          inst.joinLocked,
+        );
+        if (updated) this.sendPartyStateToMembers(updated);
+      }
+    }
+
+    const dirtyParties = this.partyManager.syncFromSimulation(byCharId);
+    for (const party of dirtyParties) {
+      this.sendPartyStateToMembers(party);
+    }
+  }
+
+  private processPartyMaintenanceTick(): void {
+    const tickEvents = this.partyManager.tick(Date.now());
+    for (const expired of tickEvents.expiredInvitations) {
+      this.sendToCharacter(expired.targetCharacterId, SERVER_EVENT_TYPES.PARTY_INVITATION_RESOLVED, {
+        invitationId: expired.invitationId,
+        status: "EXPIRED",
+        reason: "Lời mời Party đã hết hạn.",
+      });
+      this.sendToCharacter(expired.inviterCharacterId, SERVER_EVENT_TYPES.PARTY_NOTIFICATION, {
+        kind: "INFO",
+        message: `Lời mời gửi tới ${expired.targetName} đã hết hạn.`,
+        timestamp: Date.now(),
+      });
+    }
+    for (const tr of tickEvents.leaderTransfers) {
+      this.sendPartyNotificationToMembers(tr.party, {
+        kind: "INFO",
+        message: `Trưởng nhóm ngắt kết nối quá hạn. ${tr.newLeaderName} đã trở thành Trưởng nhóm mới.`,
+        timestamp: Date.now(),
+      });
+    }
+    for (const party of tickEvents.updatedParties) {
+      this.sendPartyStateToMembers(party);
+    }
+    for (const dis of tickEvents.disbandedParties) {
+      for (const charId of dis.formerMemberIds) {
+        this.sendToCharacter(charId, SERVER_EVENT_TYPES.PARTY_STATE, null);
       }
     }
   }

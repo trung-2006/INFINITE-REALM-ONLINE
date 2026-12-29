@@ -48,6 +48,8 @@ export class DungeonSimulation {
     readonly enemies: Map<string, SimEnemy>;
     readonly recoveredInstanceId?: string;
     readonly recoveredWavesCleared?: number;
+    readonly partyId?: string | null;
+    readonly allowedPartyCharacterIds?: readonly string[];
   }): SimDungeonInstance {
     // If player already owns an active instance, return it instead of creating duplicates
     if (input.player.dungeonInstanceId) {
@@ -57,21 +59,49 @@ export class DungeonSimulation {
       }
     }
 
+    const isPartyRun = Boolean(input.partyId);
     const instanceId =
-      input.recoveredInstanceId ?? `dng_srv_${crypto.randomBytes(12).toString("hex")}`;
+      input.recoveredInstanceId ??
+      (isPartyRun
+        ? `dng_pty_${crypto.randomBytes(10).toString("hex")}`
+        : `dng_srv_${crypto.randomBytes(12).toString("hex")}`);
     const wavesCleared = Math.max(0, Math.min(3, input.recoveredWavesCleared ?? 0));
     const gateSanctuaryOpen = wavesCleared >= 2;
     const gateBossOpen = wavesCleared >= 3;
 
+    const allowedCharacterIds = new Set<string>(
+      input.allowedPartyCharacterIds && input.allowedPartyCharacterIds.length > 0
+        ? input.allowedPartyCharacterIds
+        : [input.player.characterId],
+    );
+    const participantCharacterIds = new Set<string>();
+    const participantCompletionIds = new Map<string, string>();
+    const ownerDbInstanceId = this.buildParticipantDbInstanceId(
+      instanceId,
+      input.player.characterId,
+      isPartyRun,
+    );
+    if (input.player.characterId) {
+      participantCharacterIds.add(input.player.characterId);
+      if (input.player.authenticated) {
+        participantCompletionIds.set(input.player.characterId, ownerDbInstanceId);
+      }
+    }
+
     const instance: SimDungeonInstance = {
       instanceId,
       dungeonId: input.dungeonId,
+      partyId: input.partyId ?? null,
       ownerCharacterId: input.player.characterId,
       ownerSessionId: input.player.sessionId,
       ownerAuthenticated: input.player.authenticated,
+      allowedCharacterIds,
       participantSessionIds: new Set([input.player.sessionId]),
+      participantCharacterIds,
+      participantCompletionIds,
       physics: ServerPhysicsWorld.createDungeonInstance(gateSanctuaryOpen, gateBossOpen),
       state: "ACTIVE",
+      joinLocked: !isPartyRun || wavesCleared > 0,
       currentWave: Math.min(3, wavesCleared + 1),
       wavesCleared,
       totalWaves: DUNGEON_WAVE_SPECS.length,
@@ -86,16 +116,7 @@ export class DungeonSimulation {
     this.instances.set(instanceId, instance);
 
     // Move player to Dungeon Entrance Hall spawn
-    input.player.mapId = "dungeon_aethelgard_ruins";
-    input.player.zoneId = "DUNGEON_ENTRANCE";
-    input.player.dungeonInstanceId = instanceId;
-    input.player.x = 0;
-    input.player.y = 0;
-    input.player.z = -28;
-    input.player.vx = 0;
-    input.player.vy = 0;
-    input.player.vz = 0;
-    input.player.rotY = 0;
+    this.placePlayerAtDungeonEntrance(input.player, instanceId, 0);
 
     if (wavesCleared < instance.totalWaves) {
       this.spawnWaveEnemies(instance, wavesCleared + 1, input.enemies);
@@ -105,11 +126,11 @@ export class DungeonSimulation {
 
     this.eventBus.emit({
       type: "DUNGEON_STARTED",
-      eventId: `dstart_${instanceId}`,
+      eventId: `dstart_${ownerDbInstanceId}`,
       sessionId: input.player.sessionId,
       characterId: input.player.characterId,
       authenticated: input.player.authenticated,
-      instanceId,
+      instanceId: ownerDbInstanceId,
       dungeonId: input.dungeonId,
       timestamp: Date.now(),
     });
@@ -117,30 +138,170 @@ export class DungeonSimulation {
     return instance;
   }
 
+  public joinPartyInstance(input: {
+    readonly player: SimPlayer;
+    readonly instanceId: string;
+    readonly playerPartyId: string | null;
+  }): { readonly ok: true; readonly instance: SimDungeonInstance } | { readonly ok: false; readonly code: string; readonly message: string } {
+    const instance = this.instances.get(input.instanceId);
+    if (!instance || instance.state !== "ACTIVE") {
+      return {
+        ok: false,
+        code: "DUNGEON_INSTANCE_NOT_FOUND",
+        message: "Party Dungeon không tồn tại hoặc đã kết thúc.",
+      };
+    }
+
+    if (!instance.partyId || !input.playerPartyId || instance.partyId !== input.playerPartyId) {
+      return {
+        ok: false,
+        code: "DUNGEON_NOT_IN_PARTY",
+        message: "Người ngoài Party không được phép tham gia Dungeon instance này.",
+      };
+    }
+
+    if (!instance.allowedCharacterIds.has(input.player.characterId)) {
+      return {
+        ok: false,
+        code: "DUNGEON_NOT_ALLOWED_MEMBER",
+        message: "Bạn không nằm trong danh sách thành viên được phép vào Party Dungeon này.",
+      };
+    }
+
+    if (input.player.dungeonInstanceId === instance.instanceId) {
+      return { ok: true, instance };
+    }
+
+    if (input.player.dungeonInstanceId) {
+      return {
+        ok: false,
+        code: "ALREADY_IN_DUNGEON",
+        message: "Bạn đang ở trong một Dungeon khác.",
+      };
+    }
+
+    if (input.player.isDead) {
+      return {
+        ok: false,
+        code: "PLAYER_DEAD",
+        message: "Không thể tham gia Dungeon khi nhân vật đã tử trận.",
+      };
+    }
+
+    if (instance.joinLocked) {
+      return {
+        ok: false,
+        code: "DUNGEON_LATE_JOIN_FORBIDDEN",
+        message: "Dungeon đã bắt đầu giao tranh và không hỗ trợ vào muộn (late join).",
+      };
+    }
+
+    const slotOffset = instance.participantSessionIds.size;
+    instance.participantSessionIds.add(input.player.sessionId);
+    instance.participantCharacterIds.add(input.player.characterId);
+    const dbInstanceId = this.buildParticipantDbInstanceId(
+      instance.instanceId,
+      input.player.characterId,
+      true,
+    );
+    if (input.player.authenticated) {
+      instance.participantCompletionIds.set(input.player.characterId, dbInstanceId);
+    }
+
+    this.placePlayerAtDungeonEntrance(input.player, instance.instanceId, slotOffset);
+
+    this.eventBus.emit({
+      type: "DUNGEON_STARTED",
+      eventId: `dstart_${dbInstanceId}`,
+      sessionId: input.player.sessionId,
+      characterId: input.player.characterId,
+      authenticated: input.player.authenticated,
+      instanceId: dbInstanceId,
+      dungeonId: instance.dungeonId,
+      timestamp: Date.now(),
+    });
+
+    return { ok: true, instance };
+  }
+
+  public lockInstanceJoin(instanceId: string): SimDungeonInstance | null {
+    const instance = this.instances.get(instanceId);
+    if (!instance || instance.joinLocked) return null;
+    instance.joinLocked = true;
+    return instance;
+  }
+
+  public getParticipantDbInstanceId(instanceId: string, characterId: string): string | null {
+    const instance = this.instances.get(instanceId);
+    if (!instance) return null;
+    return instance.participantCompletionIds.get(characterId) ?? null;
+  }
+
+  private buildParticipantDbInstanceId(
+    instanceId: string,
+    characterId: string,
+    isPartyRun: boolean,
+  ): string {
+    if (!isPartyRun || !characterId) return instanceId;
+    return `${instanceId}:${characterId.slice(0, 8)}`;
+  }
+
+  private placePlayerAtDungeonEntrance(
+    player: SimPlayer,
+    instanceId: string,
+    slotOffset: number,
+  ): void {
+    const spreadX = slotOffset === 0 ? 0 : (slotOffset % 2 === 1 ? 1 : -1) * Math.ceil(slotOffset / 2) * 1.4;
+    player.mapId = "dungeon_aethelgard_ruins";
+    player.zoneId = "DUNGEON_ENTRANCE";
+    player.dungeonInstanceId = instanceId;
+    player.x = spreadX;
+    player.y = 0;
+    player.z = -28;
+    player.vx = 0;
+    player.vy = 0;
+    player.vz = 0;
+    player.rotY = 0;
+  }
+
   public exitInstance(
     player: SimPlayer,
     enemies: Map<string, SimEnemy>,
     lootDrops: Map<string, { readonly dungeonInstanceId: string }>,
-  ): boolean {
+  ): { readonly exited: boolean; readonly instanceClosed: boolean; readonly partyId: string | null } {
     const instId = player.dungeonInstanceId;
-    if (!instId) return false;
+    if (!instId) return { exited: false, instanceClosed: false, partyId: null };
 
+    let instanceClosed = false;
+    let partyId: string | null = null;
     const instance = this.instances.get(instId);
     if (instance) {
+      partyId = instance.partyId;
       instance.participantSessionIds.delete(player.sessionId);
-      if (instance.participantSessionIds.size === 0) {
-        if (instance.state === "ACTIVE") {
-          instance.state = "FAILED";
+
+      // If exiting before Boss is defeated, remove from reward eligibility and mark their DB run FAILED
+      if (instance.state === "ACTIVE") {
+        instance.participantCharacterIds.delete(player.characterId);
+        const dbInstId = instance.participantCompletionIds.get(player.characterId);
+        instance.participantCompletionIds.delete(player.characterId);
+        if (dbInstId && player.authenticated) {
           this.eventBus.emit({
             type: "DUNGEON_EXITED",
-            eventId: `dexit_${instance.instanceId}`,
-            characterId: instance.ownerCharacterId,
-            authenticated: instance.ownerAuthenticated,
-            instanceId: instance.instanceId,
+            eventId: `dexit_${dbInstId}`,
+            characterId: player.characterId,
+            authenticated: true,
+            instanceId: dbInstId,
             timestamp: Date.now(),
           });
         }
+      }
+
+      if (instance.participantSessionIds.size === 0) {
+        if (instance.state === "ACTIVE") {
+          instance.state = "FAILED";
+        }
         this.cleanupInstance(instId, enemies, lootDrops);
+        instanceClosed = true;
       }
     }
 
@@ -154,7 +315,7 @@ export class DungeonSimulation {
     player.vy = 0;
     player.vz = 0;
     player.rotY = Math.PI;
-    return true;
+    return { exited: true, instanceClosed, partyId };
   }
 
   public onEnemyKilled(
@@ -165,20 +326,40 @@ export class DungeonSimulation {
     const instance = this.instances.get(enemy.dungeonInstanceId);
     if (!instance || instance.state !== "ACTIVE") return;
 
+    instance.joinLocked = true;
+
     if (enemy.spec.isBoss) {
       instance.bossDefeated = true;
       instance.state = "COMPLETED";
       const elapsedSeconds = Math.max(1, Math.round((Date.now() - instance.startedAt) / 1000));
-      this.eventBus.emit({
-        type: "DUNGEON_COMPLETED",
-        eventId: `dcomp_${instance.instanceId}`,
-        characterId: instance.ownerCharacterId,
-        authenticated: instance.ownerAuthenticated,
-        instanceId: instance.instanceId,
-        dungeonId: instance.dungeonId,
-        completionTimeSeconds: elapsedSeconds,
-        timestamp: Date.now(),
-      });
+      const now = Date.now();
+
+      // Emit authoritative DUNGEON_COMPLETED for EVERY eligible participant still part of this run!
+      if (instance.participantCompletionIds.size > 0) {
+        for (const [charId, dbInstId] of instance.participantCompletionIds.entries()) {
+          this.eventBus.emit({
+            type: "DUNGEON_COMPLETED",
+            eventId: `dcomp_${dbInstId}`,
+            characterId: charId,
+            authenticated: true,
+            instanceId: dbInstId,
+            dungeonId: instance.dungeonId,
+            completionTimeSeconds: elapsedSeconds,
+            timestamp: now,
+          });
+        }
+      } else {
+        this.eventBus.emit({
+          type: "DUNGEON_COMPLETED",
+          eventId: `dcomp_${instance.instanceId}`,
+          characterId: instance.ownerCharacterId,
+          authenticated: instance.ownerAuthenticated,
+          instanceId: instance.instanceId,
+          dungeonId: instance.dungeonId,
+          completionTimeSeconds: elapsedSeconds,
+          timestamp: now,
+        });
+      }
       return;
     }
 
@@ -209,16 +390,32 @@ export class DungeonSimulation {
         instance.physics.removeBoxCollider("dungeon_gate_boss");
       }
 
-      this.eventBus.emit({
-        type: "DUNGEON_WAVE_CLEARED",
-        eventId: `dwave_${instance.instanceId}_w${clearedWave}`,
-        characterId: instance.ownerCharacterId,
-        authenticated: instance.ownerAuthenticated,
-        instanceId: instance.instanceId,
-        waveNumber: clearedWave,
-        unlockedGateId,
-        timestamp: Date.now(),
-      });
+      const now = Date.now();
+      if (instance.participantCompletionIds.size > 0) {
+        for (const [charId, dbInstId] of instance.participantCompletionIds.entries()) {
+          this.eventBus.emit({
+            type: "DUNGEON_WAVE_CLEARED",
+            eventId: `dwave_${dbInstId}_w${clearedWave}`,
+            characterId: charId,
+            authenticated: true,
+            instanceId: dbInstId,
+            waveNumber: clearedWave,
+            unlockedGateId,
+            timestamp: now,
+          });
+        }
+      } else {
+        this.eventBus.emit({
+          type: "DUNGEON_WAVE_CLEARED",
+          eventId: `dwave_${instance.instanceId}_w${clearedWave}`,
+          characterId: instance.ownerCharacterId,
+          authenticated: instance.ownerAuthenticated,
+          instanceId: instance.instanceId,
+          waveNumber: clearedWave,
+          unlockedGateId,
+          timestamp: now,
+        });
+      }
 
       if (clearedWave < instance.totalWaves) {
         instance.currentWave = clearedWave + 1;

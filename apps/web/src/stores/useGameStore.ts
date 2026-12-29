@@ -3,6 +3,9 @@ import type {
   AuthUserDTO,
   CharacterSummaryDTO,
   FullCharacterSnapshotDTO,
+  PartyChatMessageDTO,
+  PartyInvitationDTO,
+  PartySnapshotDTO,
 } from "@infinite-realm/shared";
 import type { CombatHUDState } from "../game/combat/Combat.types";
 import type { DungeonHUDState } from "../game/dungeon/types/Dungeon.types";
@@ -326,6 +329,35 @@ export interface PendingDungeonCommand {
   readonly seq: number;
 }
 
+export interface OnlinePlayerEntry {
+  readonly characterId: string;
+  readonly name: string;
+  readonly level: number;
+  readonly zoneId: string;
+}
+
+export interface PendingPartyCommand {
+  readonly kind:
+    | "CREATE"
+    | "INVITE"
+    | "ACCEPT"
+    | "DECLINE"
+    | "LEAVE"
+    | "KICK"
+    | "TRANSFER_LEADER"
+    | "DISBAND"
+    | "CHAT"
+    | "DUNGEON_START"
+    | "DUNGEON_JOIN";
+  readonly targetCharacterId?: string;
+  readonly targetName?: string;
+  readonly invitationId?: string;
+  readonly content?: string;
+  readonly dungeonId?: string;
+  readonly instanceId?: string;
+  readonly seq: number;
+}
+
 interface GameStore {
   screenStage: AppScreenStage;
   authUser: AuthUserDTO | null;
@@ -338,6 +370,11 @@ interface GameStore {
   engineError: string | null;
   networkStatus: NetworkStatusSnapshot;
   pendingManualReconnectSeq: number;
+  partyState: PartySnapshotDTO | null;
+  pendingPartyInvitations: PartyInvitationDTO[];
+  partyChatMessages: PartyChatMessageDTO[];
+  onlinePlayers: OnlinePlayerEntry[];
+  pendingPartyCommand: PendingPartyCommand | null;
   sceneInfo: SceneInfo;
   debugEnabled: boolean;
   statusPanelOpen: boolean;
@@ -376,6 +413,14 @@ interface GameStore {
   setEngineStatus: (status: EngineStatus, error?: string) => void;
   setNetworkStatus: (status: NetworkStatusSnapshot) => void;
   requestManualReconnect: () => void;
+  setPartyState: (party: PartySnapshotDTO | null) => void;
+  addPartyInvitation: (invitation: PartyInvitationDTO) => void;
+  removePartyInvitation: (invitationId: string) => void;
+  appendPartyChatMessage: (message: PartyChatMessageDTO) => void;
+  clearPartyChat: () => void;
+  setOnlinePlayers: (players: readonly OnlinePlayerEntry[]) => void;
+  requestPartyCommand: (cmd: Omit<PendingPartyCommand, "seq">) => void;
+  clearPendingPartyCommand: () => void;
   setSceneInfo: (info: SceneInfo) => void;
   toggleDebug: () => void;
   setDebugEnabled: (enabled: boolean) => void;
@@ -459,6 +504,11 @@ export const useGameStore = create<GameStore>((set) => ({
     statusMessage: null,
   },
   pendingManualReconnectSeq: 0,
+  partyState: null,
+  pendingPartyInvitations: [],
+  partyChatMessages: [],
+  onlinePlayers: [],
+  pendingPartyCommand: null,
   sceneInfo: { meshCount: 0, colliderCount: 0, npcCount: 0, enemyCount: 0 },
   debugEnabled: true,
   statusPanelOpen: false,
@@ -502,6 +552,46 @@ export const useGameStore = create<GameStore>((set) => ({
   setNetworkStatus: (networkStatus) => set({ networkStatus }),
   requestManualReconnect: () =>
     set((state) => ({ pendingManualReconnectSeq: state.pendingManualReconnectSeq + 1 })),
+  setPartyState: (partyState) =>
+    set((state) => ({
+      partyState,
+      // Clear party chat when leaving/disbanding or switching to a different partyId
+      partyChatMessages:
+        !partyState || (state.partyState && state.partyState.partyId !== partyState.partyId)
+          ? []
+          : state.partyChatMessages,
+    })),
+  addPartyInvitation: (invitation) =>
+    set((state) => ({
+      pendingPartyInvitations: [
+        ...state.pendingPartyInvitations.filter((i) => i.invitationId !== invitation.invitationId),
+        invitation,
+      ],
+    })),
+  removePartyInvitation: (invitationId) =>
+    set((state) => ({
+      pendingPartyInvitations: state.pendingPartyInvitations.filter(
+        (i) => i.invitationId !== invitationId,
+      ),
+    })),
+  appendPartyChatMessage: (message) =>
+    set((state) => {
+      if (state.partyChatMessages.some((m) => m.messageId === message.messageId)) {
+        return state;
+      }
+      const next = [...state.partyChatMessages, message];
+      return { partyChatMessages: next.length > 60 ? next.slice(-60) : next };
+    }),
+  clearPartyChat: () => set({ partyChatMessages: [] }),
+  setOnlinePlayers: (players) => set({ onlinePlayers: [...players] }),
+  requestPartyCommand: (cmd) =>
+    set((state) => ({
+      pendingPartyCommand: {
+        ...cmd,
+        seq: (state.pendingPartyCommand?.seq ?? 0) + 1,
+      },
+    })),
+  clearPendingPartyCommand: () => set({ pendingPartyCommand: null }),
   setSceneInfo: (info) => set({ sceneInfo: info }),
   toggleDebug: () => set((state) => ({ debugEnabled: !state.debugEnabled })),
   setDebugEnabled: (enabled) => set({ debugEnabled: enabled }),

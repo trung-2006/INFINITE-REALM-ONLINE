@@ -5,6 +5,12 @@ import type {
   ClientLootPickupPayload,
   ClientMoveInputPayload,
   ClientNpcInteractPayload,
+  ClientPartyChatSendPayload,
+  ClientPartyDungeonJoinPayload,
+  ClientPartyDungeonStartPayload,
+  ClientPartyInvitationActionPayload,
+  ClientPartyInvitePayload,
+  ClientPartyTargetMemberPayload,
   ClientSkillIntentPayload,
 } from "@infinite-realm/shared";
 
@@ -62,6 +68,48 @@ const dungeonEnterSchema = z
   })
   .strict();
 
+const partyEmptySchema = z.object({}).strict();
+
+const partyInviteSchema = z
+  .object({
+    targetCharacterId: z.string().min(1).max(96).optional(),
+    targetName: z.string().min(1).max(64).optional(),
+  })
+  .strict()
+  .refine((v) => Boolean(v.targetCharacterId || v.targetName), {
+    message: "Cần chỉ định người chơi cần mời.",
+  });
+
+const partyInvitationActionSchema = z
+  .object({
+    invitationId: z.string().min(1).max(96),
+  })
+  .strict();
+
+const partyTargetMemberSchema = z
+  .object({
+    targetCharacterId: z.string().min(1).max(96),
+  })
+  .strict();
+
+const partyChatSendSchema = z
+  .object({
+    content: z.string().min(1).max(240),
+  })
+  .strict();
+
+const partyDungeonStartSchema = z
+  .object({
+    dungeonId: z.string().min(1).max(96),
+  })
+  .strict();
+
+const partyDungeonJoinSchema = z
+  .object({
+    instanceId: z.string().min(1).max(96),
+  })
+  .strict();
+
 export type ValidationResult<T> =
   | { readonly ok: true; readonly data: T }
   | { readonly ok: false; readonly code: string; readonly message: string };
@@ -94,6 +142,12 @@ const FORBIDDEN_CLIENT_KEYS = new Set([
   "waveNumber",
   "dungeonCompleted",
   "bossDead",
+  "leaderId",
+  "memberId",
+  "senderId",
+  "senderCharacterId",
+  "inviterCharacterId",
+  "partyId",
 ]);
 
 function detectForbiddenPayloadKey(raw: unknown): string | null {
@@ -213,6 +267,133 @@ export class InputValidator {
     const parsed = dungeonEnterSchema.safeParse(raw);
     if (!parsed.success) {
       return { ok: false, code: "INVALID_DUNGEON_ENTER", message: "Mã Dungeon không hợp lệ." };
+    }
+    return { ok: true, data: parsed.data };
+  }
+
+  public validatePartyEmpty(raw: unknown, msgType: string): ValidationResult<Record<string, never>> {
+    const normalized = raw === undefined || raw === null ? {} : raw;
+    const forbidden = detectForbiddenPayloadKey(normalized);
+    if (forbidden) {
+      return {
+        ok: false,
+        code: "FORBIDDEN_CLIENT_FIELD",
+        message: `Client không được giả mạo trường "${forbidden}" trong ${msgType}.`,
+      };
+    }
+    const parsed = partyEmptySchema.safeParse(normalized);
+    if (!parsed.success) {
+      return { ok: false, code: "INVALID_PARTY_PAYLOAD", message: `Payload ${msgType} không hợp lệ.` };
+    }
+    return { ok: true, data: {} };
+  }
+
+  public validatePartyInvite(raw: unknown): ValidationResult<ClientPartyInvitePayload> {
+    const forbidden = detectForbiddenPayloadKey(raw);
+    if (forbidden) {
+      return {
+        ok: false,
+        code: "FORBIDDEN_CLIENT_FIELD",
+        message: `Client không được giả mạo trường "${forbidden}" trong party_invite.`,
+      };
+    }
+    const parsed = partyInviteSchema.safeParse(raw);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        code: "INVALID_PARTY_INVITE",
+        message: parsed.error.issues[0]?.message ?? "Yêu cầu mời Party không hợp lệ.",
+      };
+    }
+    return { ok: true, data: parsed.data };
+  }
+
+  public validatePartyInvitationAction(
+    raw: unknown,
+    msgType: string,
+  ): ValidationResult<ClientPartyInvitationActionPayload> {
+    const forbidden = detectForbiddenPayloadKey(raw);
+    if (forbidden) {
+      return {
+        ok: false,
+        code: "FORBIDDEN_CLIENT_FIELD",
+        message: `Client không được giả mạo trường "${forbidden}" trong ${msgType}.`,
+      };
+    }
+    const parsed = partyInvitationActionSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, code: "INVALID_PARTY_INVITATION_ID", message: "Mã lời mời Party không hợp lệ." };
+    }
+    return { ok: true, data: parsed.data };
+  }
+
+  public validatePartyTargetMember(
+    raw: unknown,
+    msgType: string,
+  ): ValidationResult<ClientPartyTargetMemberPayload> {
+    const forbidden = detectForbiddenPayloadKey(raw);
+    if (forbidden) {
+      return {
+        ok: false,
+        code: "FORBIDDEN_CLIENT_FIELD",
+        message: `Client không được giả mạo trường "${forbidden}" trong ${msgType}.`,
+      };
+    }
+    const parsed = partyTargetMemberSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, code: "INVALID_PARTY_TARGET", message: "Mã thành viên Party không hợp lệ." };
+    }
+    return { ok: true, data: parsed.data };
+  }
+
+  public validatePartyChatSend(raw: unknown): ValidationResult<ClientPartyChatSendPayload> {
+    const forbidden = detectForbiddenPayloadKey(raw);
+    if (forbidden) {
+      return {
+        ok: false,
+        code: "FORBIDDEN_CLIENT_FIELD",
+        message: `Client không được giả mạo trường "${forbidden}" trong party_chat_send.`,
+      };
+    }
+    const parsed = partyChatSendSchema.safeParse(raw);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        code: "INVALID_PARTY_CHAT",
+        message: "Nội dung Party Chat phải từ 1 đến 200 ký tự.",
+      };
+    }
+    return { ok: true, data: parsed.data };
+  }
+
+  public validatePartyDungeonStart(raw: unknown): ValidationResult<ClientPartyDungeonStartPayload> {
+    const forbidden = detectForbiddenPayloadKey(raw);
+    if (forbidden) {
+      return {
+        ok: false,
+        code: "FORBIDDEN_CLIENT_FIELD",
+        message: `Client không được giả mạo trường "${forbidden}" trong party_dungeon_start.`,
+      };
+    }
+    const parsed = partyDungeonStartSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, code: "INVALID_DUNGEON_ENTER", message: "Mã Party Dungeon không hợp lệ." };
+    }
+    return { ok: true, data: parsed.data };
+  }
+
+  public validatePartyDungeonJoin(raw: unknown): ValidationResult<ClientPartyDungeonJoinPayload> {
+    const forbidden = detectForbiddenPayloadKey(raw);
+    if (forbidden) {
+      return {
+        ok: false,
+        code: "FORBIDDEN_CLIENT_FIELD",
+        message: `Client không được giả mạo trường "${forbidden}" trong party_dungeon_join.`,
+      };
+    }
+    const parsed = partyDungeonJoinSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, code: "INVALID_DUNGEON_INSTANCE", message: "Mã Instance Dungeon không hợp lệ." };
     }
     return { ok: true, data: parsed.data };
   }

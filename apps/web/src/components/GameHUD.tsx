@@ -13,6 +13,8 @@ import {
 } from "./DungeonModals";
 import { EquipmentPanel } from "./EquipmentPanel";
 import { InventoryPanel } from "./InventoryPanel";
+import { PartyChatBox } from "./PartyChatBox";
+import { PartyHUD } from "./PartyHUD";
 import { QuestJournalPanel } from "./QuestJournalPanel";
 import { QuestNotification } from "./QuestNotification";
 import { QuestTrackerHUD } from "./QuestTrackerHUD";
@@ -242,6 +244,9 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
             </code>
           </div>
         </div>
+
+        {/* Left-Side Party HUD & Invitations (max 5 members) */}
+        <PartyHUD />
       </div>
 
       {/* Character Status Panel (Left-Side Non-Blocking Drawer) */}
@@ -668,6 +673,9 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
 
       {/* Bottom-Center: MMORPG NPC Dialogue Overlay */}
       <DialogueBox />
+
+      {/* Bottom-Left: Private Party Chat Dock (visible only inside a Party) */}
+      <PartyChatBox />
 
       {/* Bottom-Left: Fantasy Keybind Guide with live input highlights */}
       {!activeDialogue ? (

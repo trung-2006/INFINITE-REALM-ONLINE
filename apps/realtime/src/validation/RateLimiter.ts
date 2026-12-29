@@ -12,6 +12,18 @@ export const DEFAULT_MESSAGE_RATE_LIMITS: Readonly<Record<string, RateLimitRule>
   dungeon_enter: { maxRequests: 4, windowMs: 5000 },
   dungeon_exit: { maxRequests: 4, windowMs: 5000 },
   player_respawn: { maxRequests: 3, windowMs: 5000 },
+  // Task 016 — Party & Social rate limits (anti-spam)
+  party_create: { maxRequests: 4, windowMs: 10000 },
+  party_invite: { maxRequests: 5, windowMs: 10000 },
+  party_accept: { maxRequests: 6, windowMs: 5000 },
+  party_decline: { maxRequests: 6, windowMs: 5000 },
+  party_leave: { maxRequests: 4, windowMs: 5000 },
+  party_kick: { maxRequests: 6, windowMs: 10000 },
+  party_transfer_leader: { maxRequests: 4, windowMs: 10000 },
+  party_disband: { maxRequests: 4, windowMs: 10000 },
+  party_chat_send: { maxRequests: 5, windowMs: 4000 },
+  party_dungeon_start: { maxRequests: 3, windowMs: 5000 },
+  party_dungeon_join: { maxRequests: 4, windowMs: 5000 },
   default: { maxRequests: 25, windowMs: 1000 },
 };
 

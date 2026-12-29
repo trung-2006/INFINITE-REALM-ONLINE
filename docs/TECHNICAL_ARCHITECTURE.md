@@ -84,12 +84,13 @@ INFINITE REALM ONLINE sử dụng kiến trúc **monorepo** tách biệt thành 
 | Công nghệ | Colyseus `0.18.12` + `@colyseus/schema` `5` + WebSocket + Prisma 6 |
 | Cổng mặc định | `2567` (`/health`, `/metrics`) |
 | Tick mô phỏng | Cố định **20 Hz** (`SimulationClock`, `50 ms/tick`) |
-| Trạng thái | **Hoạt động (Task 015 & 015-A — Server-Authoritative + Full Client Cutover)** |
+| Trạng thái | **Hoạt động (Task 015, 015-A & 016 — Server-Authoritative + Party & Social)** |
 
 **Trách nhiệm đã triển khai (Task 015):**
 - `rooms/WorldRoom.ts`: lớp mạng mỏng quản lý kết nối, xác thực JWT + `PlayerSession` + Character ownership (`AuthVerifier`), giữ 15s grace window cho reconnect, rate limiting & input validation.
 - `simulation/`: `GameSimulation`, `SimulationClock`, `ServerPhysicsWorld`, `MovementSimulation`, `CombatSimulation`, `SkillSimulation`, `EnemySimulation` (7 states), `DungeonSimulation` (3 waves + 2 gates + 3-Phase `ANCIENT RUIN GUARDIAN`).
 - `validation/`: `InputValidator` (Zod `.strict()` chặn mọi trường giả), `MovementValidator` (sequence đơn điệu), `CombatValidator` (range/facing/LOS/MP/cooldown), `MessageRateLimiter`.
+- `party/` & `schema/PartyState.ts`: `PartyManager` server-authoritative (tối đa 5 thành viên, lời mời TTL `30s`, anti-spam, reconnect theo `characterId`, chuyển Leader tự động, Party Chat sanitize XSS gửi đích danh, tích hợp Party Dungeon chặn người ngoài & late join).
 - `events/` & `persistence/`: `GameplayEventBus`, `AuthoritativeGameplaySink` (`TrustedServerContext` + `prisma.$transaction` + `FOR UPDATE`), `PersistenceQueue` (bất đồng bộ, retry exponential backoff, idempotent `eventId`).
 
 ---
@@ -136,16 +137,16 @@ INFINITE REALM ONLINE sử dụng kiến trúc **monorepo** tách biệt thành 
 
 ---
 
-## 8. Trạng thái triển khai hiện tại (Đến Task 015-A)
+## 8. Trạng thái triển khai hiện tại (Đến Task 016)
 
 | Workspace | Package | Công nghệ đã cài | Điểm vào / Endpoint |
 | --- | --- | --- | --- |
-| `packages/shared` | `@infinite-realm/shared` | TypeScript | `src/index.ts` → `dist/` (constants, Auth/Character/Persistence/Realtime DTOs, types) |
+| `packages/shared` | `@infinite-realm/shared` | TypeScript | `src/index.ts` → `dist/` (constants, Auth/Character/Persistence/Realtime/Party DTOs, types) |
 | `packages/database` | `@infinite-realm/database` | Prisma `6.19.3`, `@prisma/client`, PostgreSQL `17.12` | `prisma/schema.prisma` (13 models), `migrations/`, `src/index.ts` |
 | `apps/api` | `@infinite-realm/api` | Express 5, TypeScript, Zod, bcryptjs, jsonwebtoken, helmet, express-rate-limit | `src/index.ts` · `/api/health`, `/api/info`, `/api/auth/*`, `/api/characters/*` (`READ` / `PLAYER_ACTION`; khóa `SERVER_EVENT`) |
-| `apps/realtime` | `@infinite-realm/realtime` | Colyseus 0.18, `@colyseus/schema`, `@colyseus/ws-transport`, Express 5, Zod | `src/index.ts` · Room `world` (`WorldRoom`, 20 Hz Authoritative Simulation + `PersistenceQueue`) · `GET /health`, `GET /metrics` |
-| `apps/web` | `@infinite-realm/web` | React 19, Vite 8, Babylon.js 9, Zustand 5, `@colyseus/sdk` | `AuthScreen` → `CharacterSelectScreen` → `LoadingScreen` → `GameCanvas` + `GameHUD` (`WorldStateAdapter` + `WorldStateRenderer`, 0 local sim khi `ONLINE`) |
+| `apps/realtime` | `@infinite-realm/realtime` | Colyseus 0.18, `@colyseus/schema`, `@colyseus/ws-transport`, Express 5, Zod | `src/index.ts` · Room `world` (`WorldRoom`, 20 Hz Authoritative Simulation + `PartyManager` + `PersistenceQueue`) · `GET /health`, `GET /metrics` |
+| `apps/web` | `@infinite-realm/web` | React 19, Vite 8, Babylon.js 9, Zustand 5, `@colyseus/sdk` | `AuthScreen` → `CharacterSelectScreen` → `LoadingScreen` → `GameCanvas` + `GameHUD` (`WorldStateAdapter`, `WorldStateRenderer`, `PartyHUD`, `PartyChatBox`) |
 
 - Root `tsconfig.json` cung cấp cấu hình TypeScript nền tảng; từng workspace có `tsconfig.json` riêng.
 - `npm run build` build theo thứ tự `shared` → `database` → `api` → `realtime` → `web`.
-- Chưa triển khai Redis, Docker hoặc Party/Guild (ngoài phạm vi Task 015-A).
+- Chưa triển khai Redis, Docker, Guild, Trading hoặc Global Chat (ngoài phạm vi Task 016).

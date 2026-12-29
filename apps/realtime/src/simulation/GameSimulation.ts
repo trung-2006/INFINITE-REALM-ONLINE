@@ -247,7 +247,7 @@ export class GameSimulation {
     if (!player) {
       return { ok: false, code: "PLAYER_NOT_FOUND", message: "Người chơi không tồn tại." };
     }
-    return this.combatSim.executeNormalAttack({
+    const result = this.combatSim.executeNormalAttack({
       player,
       facingYaw: payload.facingYaw,
       targetEnemyId: payload.targetEnemyId,
@@ -257,6 +257,10 @@ export class GameSimulation {
       onEnemyDeath: (enemy) => this.dungeonSim.onEnemyKilled(enemy, this.enemies),
       rng,
     });
+    if (result.ok && player.dungeonInstanceId) {
+      this.dungeonSim.lockInstanceJoin(player.dungeonInstanceId);
+    }
+    return result;
   }
 
   public handleSkillIntent(
@@ -268,7 +272,7 @@ export class GameSimulation {
     if (!player) {
       return { ok: false, code: "PLAYER_NOT_FOUND", message: "Người chơi không tồn tại." };
     }
-    return this.skillSim.executeSkill({
+    const result = this.skillSim.executeSkill({
       player,
       slot: payload.slot,
       facingYaw: payload.facingYaw,
@@ -280,6 +284,10 @@ export class GameSimulation {
       onEnemyDeath: (enemy) => this.dungeonSim.onEnemyKilled(enemy, this.enemies),
       rng,
     });
+    if (result.ok && player.dungeonInstanceId && payload.slot !== 4) {
+      this.dungeonSim.lockInstanceJoin(player.dungeonInstanceId);
+    }
+    return result;
   }
 
   public handleLootPickup(
@@ -397,9 +405,52 @@ export class GameSimulation {
     return { ok: true, instance };
   }
 
-  public handleDungeonExit(sessionId: string): boolean {
+  public handlePartyDungeonStart(
+    leaderSessionId: string,
+    dungeonId: string,
+    partyId: string,
+    partyMemberCharacterIds: readonly string[],
+  ): { readonly ok: true; readonly instance: SimDungeonInstance } | { readonly ok: false; readonly code: string; readonly message: string } {
+    const leader = this.players.get(leaderSessionId);
+    if (!leader || leader.isDead || !leader.authenticated) {
+      return { ok: false, code: "CANNOT_ENTER_DUNGEON", message: "Trưởng nhóm không thể khởi tạo Party Dungeon lúc này." };
+    }
+    if (dungeonId !== "dungeon_aethelgard_ancient_ruins") {
+      return { ok: false, code: "DUNGEON_NOT_FOUND", message: `Dungeon "${dungeonId}" không tồn tại.` };
+    }
+    const instance = this.dungeonSim.startInstance({
+      player: leader,
+      dungeonId,
+      enemies: this.enemies,
+      partyId,
+      allowedPartyCharacterIds: partyMemberCharacterIds,
+    });
+    return { ok: true, instance };
+  }
+
+  public handlePartyDungeonJoin(
+    sessionId: string,
+    instanceId: string,
+    playerPartyId: string | null,
+  ): { readonly ok: true; readonly instance: SimDungeonInstance } | { readonly ok: false; readonly code: string; readonly message: string } {
     const player = this.players.get(sessionId);
-    if (!player) return false;
+    if (!player || !player.authenticated) {
+      return { ok: false, code: "PARTY_AUTH_REQUIRED", message: "Cần nhân vật đã xác thực để vào Party Dungeon." };
+    }
+    return this.dungeonSim.joinPartyInstance({
+      player,
+      instanceId,
+      playerPartyId,
+    });
+  }
+
+  public handleDungeonExit(sessionId: string): {
+    readonly exited: boolean;
+    readonly instanceClosed: boolean;
+    readonly partyId: string | null;
+  } {
+    const player = this.players.get(sessionId);
+    if (!player) return { exited: false, instanceClosed: false, partyId: null };
     return this.dungeonSim.exitInstance(player, this.enemies, this.lootDrops);
   }
 

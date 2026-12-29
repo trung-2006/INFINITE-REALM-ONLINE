@@ -2,7 +2,7 @@
 
 Dự án MMORPG 3D Anime Fantasy chạy trực tiếp trên trình duyệt, xây dựng theo kiến trúc monorepo với frontend 3D (Babylon.js 9), backend API (Express 5), máy chủ realtime (Colyseus 0.18) và định hướng hạ tầng dữ liệu (PostgreSQL + Prisma, Redis).
 
-> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 015-A** (Monorepo 5 workspaces, Third-Person Character Controller, World Environment Floor 1, NPC **Aeliana**, Enemy & Combat, Progression, Active Skills `1–4`, Inventory `[B]`, Equipment `[V]`, Quest `[J]`, Dungeon **AETHELGARD ANCIENT RUINS** + Boss 3 Phase **ANCIENT RUIN GUARDIAN**, **Task 014 / 014-A — Player Persistence & Security Hardening** trên **PostgreSQL 17.12 + Prisma 6**, **Task 015 — Server-Authoritative Multiplayer Foundation** trên **Colyseus 0.18 (20 Hz)**, và **Task 015-A — Client WorldState Rendering & Authority Cutover** cắt đứt 100% local simulation khi `ONLINE`, `WorldStateAdapter` + `WorldStateRenderer` đồng bộ Players/Enemies/Loot/Dungeon/Boss/Telegraph sang Babylon.js, **20/20** reconnect liên tiếp `0` mesh/material leak, `0` console errors, `128–135 FPS` trên Chrome GPU — **9/9** Task 015-A + **25/25** Task 015 + **14/14** Task 014-A + **5/5** build/typecheck PASS).
+> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 016** (Monorepo 5 workspaces, Third-Person Character Controller, World Environment Floor 1, NPC **Aeliana**, Enemy & Combat, Progression, Active Skills `1–4`, Inventory `[B]`, Equipment `[V]`, Quest `[J]`, Dungeon **AETHELGARD ANCIENT RUINS** + Boss 3 Phase **ANCIENT RUIN GUARDIAN**, **Task 014 / 014-A — Player Persistence & Security Hardening** trên **PostgreSQL 17.12 + Prisma 6**, **Task 015 / 015-A — Server-Authoritative Multiplayer & Full WorldState Cutover** trên **Colyseus 0.18 (20 Hz)**, và **Task 016 — Party & Social System** với `PartyManager` tối đa 5 thành viên, đồng bộ HP/MP/Map/Dead riêng tư, Party Chat sanitize XSS, Party Dungeon + chống nhận thưởng 2 lần, `PartyHUD` & `PartyChatBox` — **25/25** Task 016 + **9/9** Task 015-A + **25/25** Task 015 + **14/14** Task 014-A + **5/5** build/typecheck PASS; benchmark 10 clients / 2 Parties `avgTick = 0.029 ms`).
 
 ---
 
@@ -70,7 +70,10 @@ INFINITE-REALM-ONLINE/
 │   ├── TASK_015A_AUDIT.md
 │   ├── TASK_015A_DESIGN.md
 │   ├── TASK_015A_REPORT.md
-│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 015-A)
+│   ├── TASK_016_AUDIT.md
+│   ├── TASK_016_DESIGN.md
+│   ├── TASK_016_REPORT.md
+│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 016)
 ├── scripts/
 ├── .gitignore
 ├── .env.example
@@ -229,6 +232,11 @@ Toàn bộ ảnh gốc (84 file PNG) được lưu trong thư mục [`docs/evide
 | :---: | :---: |
 | ![Online Authoritative WorldState Synced](docs/evidence/task015a/01_online_authoritative_worldstate_synced.png) | ![Outskirts Server Wolves Rendered](docs/evidence/task015a/02_outskirts_server_wolves_rendered.png) |
 
+### Task 016 — Party & Social System (Max 5 Members, Private Sync, Party Chat & Party Dungeon — 25/25 PASS)
+| Popup Lời mời Party (`Aria` mời, đếm ngược `32s`) | Party HUD `3/5` (Leader, HP thật `11/100`, `DEAD`, Menu Kick/Transfer, Party Chat) |
+| :---: | :---: |
+| ![Party Invitation Popup](docs/evidence/task016/01_party_invitation_popup.png) | ![Party HUD Leader and Chat Live](docs/evidence/task016/02_party_hud_leader_chat_live.png) |
+
 ---
 
 ## 6. Tài liệu & Báo cáo dự án
@@ -264,3 +272,6 @@ Toàn bộ ảnh gốc (84 file PNG) được lưu trong thư mục [`docs/evide
 - [docs/TASK_015A_AUDIT.md](docs/TASK_015A_AUDIT.md) — Task 015-A: Kiểm toán WorldState Rendering & Local Simulation
 - [docs/TASK_015A_DESIGN.md](docs/TASK_015A_DESIGN.md) — Task 015-A: Thiết kế `WorldStateAdapter`, `WorldStateRenderer` & 0-Leak Reconnect
 - [docs/TASK_015A_REPORT.md](docs/TASK_015A_REPORT.md) — Task 015-A: Client WorldState Rendering & Authority Cutover (9/9 + 25/25 + 14/14 PASS)
+- [docs/TASK_016_AUDIT.md](docs/TASK_016_AUDIT.md) — Task 016: Kiểm toán Multiplayer, Database & UI cho Party System
+- [docs/TASK_016_DESIGN.md](docs/TASK_016_DESIGN.md) — Task 016: Thiết kế Party Core, Private Sync, Party Chat & Party Dungeon
+- [docs/TASK_016_REPORT.md](docs/TASK_016_REPORT.md) — Task 016: Party & Social System (25/25 + 9/9 + 25/25 + 14/14 PASS)

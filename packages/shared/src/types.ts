@@ -292,3 +292,91 @@ export interface FullCharacterSnapshotDTO {
   readonly dungeonProgress: readonly PersistedDungeonProgressDTO[];
   readonly updatedAt: string;
 }
+
+// ==========================================
+// Task 016 — Party & Social System DTOs
+// ==========================================
+
+export interface PartyMemberDTO {
+  readonly memberId: string;
+  readonly memberName: string;
+  readonly level: number;
+  readonly mapId: string;
+  readonly dungeonInstanceId: string;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly mp: number;
+  readonly maxMp: number;
+  readonly isOnline: boolean;
+  readonly isDead: boolean;
+  readonly isLeader: boolean;
+  readonly joinedAt: number;
+}
+
+export interface PartySnapshotDTO {
+  readonly partyId: string;
+  readonly leaderId: string;
+  readonly maxMembers: number;
+  readonly activeDungeonInstanceId: string;
+  readonly activeDungeonId: string;
+  readonly dungeonJoinLocked: boolean;
+  readonly members: readonly PartyMemberDTO[];
+  readonly updatedAt: number;
+}
+
+export interface PartyInvitationDTO {
+  readonly invitationId: string;
+  readonly partyId: string;
+  readonly inviterCharacterId: string;
+  readonly inviterName: string;
+  readonly targetCharacterId: string;
+  readonly targetName: string;
+  readonly createdAt: number;
+  readonly expiresAt: number;
+}
+
+export interface PartyInvitationResolvedDTO {
+  readonly invitationId: string;
+  readonly status: "ACCEPTED" | "DECLINED" | "EXPIRED" | "CANCELLED";
+  readonly reason?: string;
+}
+
+export interface PartyChatMessageDTO {
+  readonly messageId: string;
+  readonly partyId: string;
+  readonly senderCharacterId: string;
+  readonly senderName: string;
+  readonly content: string;
+  readonly timestamp: number;
+}
+
+export interface PartyNotificationDTO {
+  readonly kind: "INFO" | "SUCCESS" | "WARN";
+  readonly message: string;
+  readonly timestamp: number;
+}
+
+export interface ClientPartyInvitePayload {
+  readonly targetCharacterId?: string;
+  readonly targetName?: string;
+}
+
+export interface ClientPartyInvitationActionPayload {
+  readonly invitationId: string;
+}
+
+export interface ClientPartyTargetMemberPayload {
+  readonly targetCharacterId: string;
+}
+
+export interface ClientPartyChatSendPayload {
+  readonly content: string;
+}
+
+export interface ClientPartyDungeonStartPayload {
+  readonly dungeonId: string;
+}
+
+export interface ClientPartyDungeonJoinPayload {
+  readonly instanceId: string;
+}

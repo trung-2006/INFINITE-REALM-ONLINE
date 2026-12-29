@@ -1,7 +1,13 @@
 import { Engine, Scene, Vector3 } from "@babylonjs/core";
-import type { FullCharacterSnapshotDTO } from "@infinite-realm/shared";
+import type {
+  FullCharacterSnapshotDTO,
+  PartyChatMessageDTO,
+  PartyInvitationDTO,
+  PartyInvitationResolvedDTO,
+  PartySnapshotDTO,
+} from "@infinite-realm/shared";
 import { playerApi } from "../../services/playerApi";
-import type { GameplayTelemetry } from "../../stores/useGameStore";
+import type { GameplayTelemetry, OnlinePlayerEntry } from "../../stores/useGameStore";
 import { ThirdPersonCamera } from "../camera/ThirdPersonCamera";
 import { CharacterAnimator } from "../character/CharacterAnimator";
 import {
@@ -81,6 +87,11 @@ export interface GameEngineCallbacks {
   readonly onNearbyNpcChange?: (nearbyNpc: NearbyNPCInfo | null) => void;
   readonly onNearbyLootChange?: (nearbyLoot: NearbyLootInfo | null) => void;
   readonly onDialogueChange?: (dialogue: ActiveDialogueSnapshot | null) => void;
+  readonly onPartyStateChange?: (party: PartySnapshotDTO | null) => void;
+  readonly onPartyInvitationReceived?: (invitation: PartyInvitationDTO) => void;
+  readonly onPartyInvitationResolved?: (resolved: PartyInvitationResolvedDTO) => void;
+  readonly onPartyChatMessage?: (message: PartyChatMessageDTO) => void;
+  readonly onOnlinePlayersChange?: (players: readonly OnlinePlayerEntry[]) => void;
 }
 
 export interface GameEngineOptions {
@@ -133,6 +144,8 @@ export class GameEngine {
   private onlineDungeonExitConfirmOpen = false;
   private onlineDungeonResultOpen = false;
   private currentServerDungeonInstanceId = "";
+  private currentServerDungeonClaimId = "";
+  private lastOnlinePlayersSignature = "";
   private lastNetworkMode: NetworkAuthorityMode = "OFFLINE";
   private localSimTicksExecuted = 0;
   private serverSyncTicksExecuted = 0;
@@ -265,6 +278,24 @@ export class GameEngine {
         if (local) {
           this.syncLocalPlayerFromServer(local);
         }
+        // Publish compact online player directory for Party Invite UI
+        const directory: OnlinePlayerEntry[] = [];
+        worldSnap.players.forEach((p) => {
+          if (p.characterId && p.characterId !== this.persistedCharacterId) {
+            directory.push({
+              characterId: p.characterId,
+              name: p.name,
+              level: p.level,
+              zoneId: p.zoneId,
+            });
+          }
+        });
+        directory.sort((a, b) => a.name.localeCompare(b.name));
+        const sig = directory.map((d) => `${d.characterId}:${d.level}:${d.zoneId}`).join("|");
+        if (sig !== this.lastOnlinePlayersSignature) {
+          this.lastOnlinePlayersSignature = sig;
+          this.callbacks.onOnlinePlayersChange?.(directory);
+        }
         this.emitSceneInfoSnapshot(false);
       },
       onCombatHit: (ev) => {
@@ -321,6 +352,9 @@ export class GameEngine {
       },
       onDungeonUpdate: (ev) => {
         if (this.isDisposed) return;
+        if (ev.instanceId) {
+          this.currentServerDungeonClaimId = ev.instanceId;
+        }
         if (ev.type === "DUNGEON_WAVE_CLEARED") {
           this.combatManager.pushSystemEvent(
             `[Server] Đã hoàn thành Đợt ${ev.waveNumber}/3!`,
@@ -338,6 +372,29 @@ export class GameEngine {
         if (ev.code !== "STALE_OR_REPLAYED_INPUT_SEQ") {
           this.combatManager.pushSystemEvent(`[Server] ${ev.message}`);
         }
+      },
+      onPartyStateChange: (party) => {
+        if (this.isDisposed) return;
+        this.callbacks.onPartyStateChange?.(party);
+      },
+      onPartyInvitationReceived: (invitation) => {
+        if (this.isDisposed) return;
+        this.callbacks.onPartyInvitationReceived?.(invitation);
+        this.combatManager.pushSystemEvent(
+          `[Party] ${invitation.inviterName} mời bạn gia nhập Party!`,
+        );
+      },
+      onPartyInvitationResolved: (resolved) => {
+        if (this.isDisposed) return;
+        this.callbacks.onPartyInvitationResolved?.(resolved);
+      },
+      onPartyChatMessage: (message) => {
+        if (this.isDisposed) return;
+        this.callbacks.onPartyChatMessage?.(message);
+      },
+      onPartyNotification: (notification) => {
+        if (this.isDisposed) return;
+        this.combatManager.pushSystemEvent(`[Party] ${notification.message}`);
       },
     });
 
@@ -1158,12 +1215,13 @@ export class GameEngine {
       return false;
     }
     if (this.onlineSessionExpected) {
-      if (this.authToken && this.persistedCharacterId && this.currentServerDungeonInstanceId) {
+      if (this.authToken && this.persistedCharacterId && (this.currentServerDungeonClaimId || this.currentServerDungeonInstanceId)) {
+        const claimInstanceId = this.currentServerDungeonClaimId || this.currentServerDungeonInstanceId;
         void playerApi
           .claimDungeonReward(
             this.authToken,
             this.persistedCharacterId,
-            this.currentServerDungeonInstanceId,
+            claimInstanceId,
           )
           .then(({ character }) => {
             if (!this.isDisposed) {
@@ -1208,6 +1266,72 @@ export class GameEngine {
   public async retryRealtimeReconnect(): Promise<boolean> {
     if (this.isDisposed || !this.onlineSessionExpected) return false;
     return this.realtimeClient.retryManualReconnect();
+  }
+
+  public createParty(): void {
+    if (!this.isDisposed && this.onlineSessionExpected) {
+      this.realtimeClient.sendPartyCreate();
+    }
+  }
+
+  public inviteToParty(input: { readonly targetCharacterId?: string; readonly targetName?: string }): void {
+    if (!this.isDisposed && this.onlineSessionExpected) {
+      this.realtimeClient.sendPartyInvite(input);
+    }
+  }
+
+  public acceptPartyInvite(invitationId: string): void {
+    if (!this.isDisposed && this.onlineSessionExpected) {
+      this.realtimeClient.sendPartyAccept(invitationId);
+    }
+  }
+
+  public declinePartyInvite(invitationId: string): void {
+    if (!this.isDisposed && this.onlineSessionExpected) {
+      this.realtimeClient.sendPartyDecline(invitationId);
+    }
+  }
+
+  public leaveParty(): void {
+    if (!this.isDisposed && this.onlineSessionExpected) {
+      this.realtimeClient.sendPartyLeave();
+    }
+  }
+
+  public kickPartyMember(targetCharacterId: string): void {
+    if (!this.isDisposed && this.onlineSessionExpected) {
+      this.realtimeClient.sendPartyKick(targetCharacterId);
+    }
+  }
+
+  public transferPartyLeader(targetCharacterId: string): void {
+    if (!this.isDisposed && this.onlineSessionExpected) {
+      this.realtimeClient.sendPartyTransferLeader(targetCharacterId);
+    }
+  }
+
+  public disbandParty(): void {
+    if (!this.isDisposed && this.onlineSessionExpected) {
+      this.realtimeClient.sendPartyDisband();
+    }
+  }
+
+  public sendPartyChat(content: string): void {
+    if (!this.isDisposed && this.onlineSessionExpected) {
+      this.realtimeClient.sendPartyChat(content);
+    }
+  }
+
+  public startPartyDungeon(dungeonId = "dungeon_aethelgard_ancient_ruins"): void {
+    if (!this.isDisposed && this.onlineSessionExpected) {
+      this.realtimeClient.sendPartyDungeonStart(dungeonId);
+    }
+  }
+
+  public joinPartyDungeon(instanceId: string): void {
+    if (!this.isDisposed && this.onlineSessionExpected) {
+      this.realtimeClient.sendPartyDungeonJoin(instanceId);
+    }
   }
 
   public getAuthorityDiagnostics() {

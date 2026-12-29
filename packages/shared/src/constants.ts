@@ -36,6 +36,18 @@ export const CLIENT_MESSAGE_TYPES = {
   DUNGEON_EXIT: "dungeon_exit",
   PLAYER_RESPAWN: "player_respawn",
   PING: "ping",
+  // Task 016 — Party & Social System
+  PARTY_CREATE: "party_create",
+  PARTY_INVITE: "party_invite",
+  PARTY_ACCEPT: "party_accept",
+  PARTY_DECLINE: "party_decline",
+  PARTY_LEAVE: "party_leave",
+  PARTY_KICK: "party_kick",
+  PARTY_TRANSFER_LEADER: "party_transfer_leader",
+  PARTY_DISBAND: "party_disband",
+  PARTY_CHAT_SEND: "party_chat_send",
+  PARTY_DUNGEON_START: "party_dungeon_start",
+  PARTY_DUNGEON_JOIN: "party_dungeon_join",
 } as const;
 
 export const SERVER_EVENT_TYPES = {
@@ -49,4 +61,19 @@ export const SERVER_EVENT_TYPES = {
   DUNGEON_UPDATE: "dungeon_update",
   SERVER_REJECT: "server_reject",
   PONG: "pong",
+  // Task 016 — Party & Social System (strictly targeted to party members / invitees)
+  PARTY_STATE: "party_state",
+  PARTY_INVITATION_RECEIVED: "party_invitation_received",
+  PARTY_INVITATION_RESOLVED: "party_invitation_resolved",
+  PARTY_CHAT_MESSAGE: "party_chat_message",
+  PARTY_NOTIFICATION: "party_notification",
+} as const;
+
+export const PARTY_CONSTANTS = {
+  MAX_MEMBERS: 5,
+  INVITATION_TTL_MS: 30_000,
+  INVITE_TARGET_COOLDOWN_MS: 5_000,
+  CHAT_MAX_LENGTH: 200,
+  OFFLINE_GRACE_MS: 60_000,
+  LEADER_OFFLINE_TRANSFER_MS: 15_000,
 } as const;
