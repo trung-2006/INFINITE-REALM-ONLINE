@@ -44,15 +44,41 @@ export function buildOutdoorAndMysticForest(
   pondWater.position = new Vector3(pondX, 0.04, pondZ);
   pondWater.material = palette.waterMat;
 
+  // Open curved stone bank rim leaving a clean entrance gap for the East wooden pier
+  const rimRadius = 9.3;
+  const gapHalfAngle = 0.22; // Opens z ∈ [~49.97, ~54.03] cleanly around pier (z ∈ [50.7, 53.3])
+  const rimSegments = 30;
+  const rimPath: Vector3[] = [];
+  for (let i = 0; i <= rimSegments; i++) {
+    const t = i / rimSegments;
+    const angle = gapHalfAngle + t * (Math.PI * 2 - gapHalfAngle * 2);
+    rimPath.push(
+      new Vector3(pondX + Math.cos(angle) * rimRadius, 0.16, pondZ + Math.sin(angle) * rimRadius),
+    );
+  }
   const pondRim = track(
-    MeshBuilder.CreateTorus(
+    MeshBuilder.CreateTube(
       "outskirtsPondRim",
-      { diameter: 18.6, thickness: 0.7, tessellation: 32 },
+      { path: rimPath, radius: 0.36, tessellation: 10, cap: Mesh.CAP_ALL },
       scene,
     ),
   );
-  pondRim.position = new Vector3(pondX, 0.14, pondZ);
   pondRim.material = palette.stoneLightMat;
+
+  // Flanking stone bollards framing the pier opening cleanly
+  for (const sign of [-1, 1] as const) {
+    const bx = pondX + Math.cos(gapHalfAngle) * rimRadius;
+    const bz = pondZ + sign * Math.sin(gapHalfAngle) * rimRadius;
+    const bollard = track(
+      MeshBuilder.CreateCylinder(
+        `pondPierBollard_${sign > 0 ? "N" : "S"}`,
+        { diameter: 0.72, height: 0.62, tessellation: 10 },
+        scene,
+      ),
+    );
+    bollard.position = new Vector3(bx, 0.31, bz);
+    bollard.material = palette.stoneLightMat;
+  }
 
   // Flowing stream connecting Forest Headwaters (-20, 82) down into Pond (-22, 52)
   const stream = track(
@@ -70,6 +96,22 @@ export function buildOutdoorAndMysticForest(
   );
   pier.position = new Vector3(-13.8, 0.22, pondZ);
   pier.material = palette.timberMat;
+
+  // Timber support pilings anchoring the pier cleanly into the pond bed
+  for (const px of [-16.1, -13.6, -11.5]) {
+    for (const pz of [pondZ - 1.05, pondZ + 1.05]) {
+      const piling = track(
+        MeshBuilder.CreateCylinder(
+          `pondPierPiling_${px}_${pz}`,
+          { diameter: 0.24, height: 0.42, tessellation: 8 },
+          scene,
+        ),
+      );
+      piling.position = new Vector3(px, 0.16, pz);
+      piling.material = palette.barkMat;
+    }
+  }
+
   physics.addPlatform({
     id: "pond_pier",
     minX: -16.5,
@@ -77,6 +119,7 @@ export function buildOutdoorAndMysticForest(
     minZ: pondZ - 1.3,
     maxZ: pondZ + 1.3,
     topY: 0.37,
+    maxStepUp: 0.38,
   });
 
   // Soft water boundary collider over deep pond center so player doesn't wade into deep water
@@ -390,11 +433,13 @@ export function buildOutdoorAndMysticForest(
   shrineBase.material = palette.ancientStoneMat;
   physics.addPlatform({
     id: "mystic_shrine_dais",
-    minX: 16.6,
-    maxX: 23.4,
-    minZ: 84.6,
-    maxZ: 91.4,
+    minX: 16.4,
+    maxX: 23.6,
+    minZ: 84.4,
+    maxZ: 91.6,
     topY: 0.45,
+    maxStepUp: 0.46,
+    cylinderRadius: 3.6,
   });
 
   const shrineAltar = track(

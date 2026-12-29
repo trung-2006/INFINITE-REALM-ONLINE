@@ -49,7 +49,7 @@ export const FLOOR_01_MAP_CONFIG: MapConfig = {
     minX: -64,
     maxX: 64,
     minZ: -30,
-    maxZ: 121.5,
+    maxZ: 124.0,
   },
   terrainSize: {
     width: 190,

@@ -430,6 +430,7 @@ export function buildStartingCity(
       minZ: s.z - s.d / 2,
       maxZ: s.z + s.d / 2,
       topY: s.h,
+      maxStepUp: 0.46,
     });
   }
 

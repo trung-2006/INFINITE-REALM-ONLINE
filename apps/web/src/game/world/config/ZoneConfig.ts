@@ -31,7 +31,7 @@ export const FLOOR_01_ZONES: readonly ZoneConfig[] = [
     name: "Sanctuary Plaza",
     subtitle: "Thành Khởi Đầu · Tầng 1",
     priority: 10,
-    bounds: { minX: -36, maxX: 36, minZ: -34, maxZ: 34 },
+    bounds: { minX: -35, maxX: 35, minZ: -34, maxZ: 34 },
     spawnPoint: {
       id: "spawn_starting_city",
       zoneId: "STARTING_CITY",
@@ -46,7 +46,7 @@ export const FLOOR_01_ZONES: readonly ZoneConfig[] = [
     name: "Emerald Outskirts",
     subtitle: "Ngoại Ô Thảo Nguyên · Tầng 1",
     priority: 20,
-    bounds: { minX: -70, maxX: 70, minZ: 34, maxZ: 70 },
+    bounds: { minX: -70, maxX: 70, minZ: -34, maxZ: 70 },
     spawnPoint: {
       id: "spawn_outskirts",
       zoneId: "OUTSKIRTS",
@@ -76,7 +76,7 @@ export const FLOOR_01_ZONES: readonly ZoneConfig[] = [
     name: "Aethelgard Dungeon Gate",
     subtitle: "Cổng Hầm Ngục · Tầng 1",
     priority: 40,
-    bounds: { minX: -46, maxX: 46, minZ: 106, maxZ: 132 },
+    bounds: { minX: -70, maxX: 70, minZ: 106, maxZ: 136 },
     spawnPoint: {
       id: "spawn_dungeon_gate",
       zoneId: "DUNGEON_GATE",

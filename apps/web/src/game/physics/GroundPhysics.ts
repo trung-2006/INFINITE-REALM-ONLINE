@@ -8,6 +8,10 @@ export interface WalkablePlatform {
   readonly minZ: number;
   readonly maxZ: number;
   readonly topY: number;
+  /** Controlled per-platform step-up limit (falls back to defaultStepUpTolerance = 0.28). */
+  readonly maxStepUp?: number;
+  /** Optional circular footprint radius centered at ((minX+maxX)/2, (minZ+maxZ)/2). */
+  readonly cylinderRadius?: number;
 }
 
 export interface BoxCollider {
@@ -46,7 +50,8 @@ export class GroundPhysics {
   private readonly boxColliders: BoxCollider[] = [];
   private readonly cylinderColliders: CylinderCollider[] = [];
   private worldBounds: WorldBounds | null = null;
-  private readonly stepUpTolerance = 0.28;
+  private readonly defaultStepUpTolerance = 0.28;
+  private readonly stepUpSpeed = 9.0;
 
   constructor(baseGroundY = 0) {
     this.baseGroundY = baseGroundY;
@@ -83,16 +88,45 @@ export class GroundPhysics {
     };
   }
 
+  private getPlatformStepUp(platform: WalkablePlatform): number {
+    return platform.maxStepUp ?? this.defaultStepUpTolerance;
+  }
+
+  private isInsidePlatformFootprint(
+    platform: WalkablePlatform,
+    x: number,
+    z: number,
+    margin: number,
+  ): boolean {
+    if (platform.cylinderRadius !== undefined) {
+      const cx = (platform.minX + platform.maxX) / 2;
+      const cz = (platform.minZ + platform.maxZ) / 2;
+      const r = platform.cylinderRadius + margin;
+      const dx = x - cx;
+      const dz = z - cz;
+      return dx * dx + dz * dz <= r * r;
+    }
+
+    return (
+      x >= platform.minX - margin &&
+      x <= platform.maxX + margin &&
+      z >= platform.minZ - margin &&
+      z <= platform.maxZ + margin
+    );
+  }
+
   public getGroundHeightAt(x: number, z: number, currentY: number, radius = 0.25): number {
     let highestGround = this.baseGroundY;
+    const supportMargin = Math.min(radius, 0.18);
 
     for (const platform of this.platforms) {
-      const withinX = x >= platform.minX - radius && x <= platform.maxX + radius;
-      const withinZ = z >= platform.minZ - radius && z <= platform.maxZ + radius;
-      if (withinX && withinZ && currentY + this.stepUpTolerance >= platform.topY) {
-        if (platform.topY > highestGround) {
-          highestGround = platform.topY;
-        }
+      if (!this.isInsidePlatformFootprint(platform, x, z, supportMargin)) {
+        continue;
+      }
+
+      const stepUp = this.getPlatformStepUp(platform);
+      if (currentY + stepUp >= platform.topY && platform.topY > highestGround) {
+        highestGround = platform.topY;
       }
     }
 
@@ -102,89 +136,142 @@ export class GroundPhysics {
   public getSurfaceHeightForCamera(x: number, z: number): number {
     let highest = this.baseGroundY;
     for (const platform of this.platforms) {
-      if (x >= platform.minX && x <= platform.maxX && z >= platform.minZ && z <= platform.maxZ) {
-        if (platform.topY > highest) {
-          highest = platform.topY;
-        }
+      if (this.isInsidePlatformFootprint(platform, x, z, 0) && platform.topY > highest) {
+        highest = platform.topY;
       }
     }
     return highest;
   }
 
   /**
-   * Resolves horizontal circle-vs-AABB and circle-vs-circle obstacle collisions
-   * with 2 relaxation passes so the character slides smoothly along walls and never gets stuck.
+   * Resolves horizontal circle-vs-AABB, circle-vs-circle, and WalkablePlatform side collisions
+   * with 2 relaxation passes so the character slides smoothly along walls and never clips into tall platform sides.
    */
   public resolveHorizontalCollisions(position: Vector3, characterRadius: number): boolean {
     let collided = false;
 
     for (let pass = 0; pass < 2; pass++) {
-      // 1. Box colliders (buildings, walls, pillars, platforms taller than step height)
+      // 1. Box colliders (buildings, walls, pillars, cliffs)
       for (const box of this.boxColliders) {
         if (position.y >= box.maxY - 0.15) {
           continue;
         }
-
-        const closestX = Math.max(box.minX, Math.min(position.x, box.maxX));
-        const closestZ = Math.max(box.minZ, Math.min(position.z, box.maxZ));
-        const dx = position.x - closestX;
-        const dz = position.z - closestZ;
-        const distSq = dx * dx + dz * dz;
-
-        if (distSq < characterRadius * characterRadius) {
+        if (this.resolveBoxPush(position, box.minX, box.maxX, box.minZ, box.maxZ, characterRadius)) {
           collided = true;
-          if (distSq > 1e-8) {
-            const dist = Math.sqrt(distSq);
-            const push = characterRadius - dist;
-            position.x += (dx / dist) * push;
-            position.z += (dz / dist) * push;
-          } else {
-            // Center is inside AABB: push out along nearest edge
-            const penLeft = Math.abs(position.x - box.minX);
-            const penRight = Math.abs(box.maxX - position.x);
-            const penBack = Math.abs(position.z - box.minZ);
-            const penFront = Math.abs(box.maxZ - position.z);
-            const minPen = Math.min(penLeft, penRight, penBack, penFront);
-
-            if (minPen === penLeft) {
-              position.x = box.minX - characterRadius;
-            } else if (minPen === penRight) {
-              position.x = box.maxX + characterRadius;
-            } else if (minPen === penBack) {
-              position.z = box.minZ - characterRadius;
-            } else {
-              position.z = box.maxZ + characterRadius;
-            }
-          }
         }
       }
 
-      // 2. Cylinder colliders (tree trunks, boulders, fountain, lamp posts, crystals)
+      // 2. Cylinder colliders (tree trunks, boulders, fountain, lamp posts, crystals, obelisks)
       for (const cyl of this.cylinderColliders) {
         if (position.y >= cyl.maxY - 0.15) {
           continue;
         }
-
-        const dx = position.x - cyl.x;
-        const dz = position.z - cyl.z;
-        const minDist = cyl.radius + characterRadius;
-        const distSq = dx * dx + dz * dz;
-
-        if (distSq < minDist * minDist) {
+        if (this.resolveCylinderPush(position, cyl.x, cyl.z, cyl.radius, characterRadius)) {
           collided = true;
-          if (distSq > 1e-8) {
-            const dist = Math.sqrt(distSq);
-            const push = minDist - dist;
-            position.x += (dx / dist) * push;
-            position.z += (dz / dist) * push;
-          } else {
-            position.x += minDist;
+        }
+      }
+
+      // 3. WalkablePlatform side walls: block horizontal entry whenever the character is too low to step up
+      for (const platform of this.platforms) {
+        const stepUp = this.getPlatformStepUp(platform);
+        if (position.y + stepUp >= platform.topY) {
+          continue;
+        }
+
+        if (platform.cylinderRadius !== undefined) {
+          const cx = (platform.minX + platform.maxX) / 2;
+          const cz = (platform.minZ + platform.maxZ) / 2;
+          if (this.resolveCylinderPush(position, cx, cz, platform.cylinderRadius, characterRadius)) {
+            collided = true;
           }
+        } else if (
+          this.resolveBoxPush(
+            position,
+            platform.minX,
+            platform.maxX,
+            platform.minZ,
+            platform.maxZ,
+            characterRadius,
+          )
+        ) {
+          collided = true;
         }
       }
     }
 
     return collided;
+  }
+
+  private resolveBoxPush(
+    position: Vector3,
+    minX: number,
+    maxX: number,
+    minZ: number,
+    maxZ: number,
+    characterRadius: number,
+  ): boolean {
+    const closestX = Math.max(minX, Math.min(position.x, maxX));
+    const closestZ = Math.max(minZ, Math.min(position.z, maxZ));
+    const dx = position.x - closestX;
+    const dz = position.z - closestZ;
+    const distSq = dx * dx + dz * dz;
+
+    if (distSq >= characterRadius * characterRadius) {
+      return false;
+    }
+
+    if (distSq > 1e-8) {
+      const dist = Math.sqrt(distSq);
+      const push = characterRadius - dist;
+      position.x += (dx / dist) * push;
+      position.z += (dz / dist) * push;
+    } else {
+      const penLeft = Math.abs(position.x - minX);
+      const penRight = Math.abs(maxX - position.x);
+      const penBack = Math.abs(position.z - minZ);
+      const penFront = Math.abs(maxZ - position.z);
+      const minPen = Math.min(penLeft, penRight, penBack, penFront);
+
+      if (minPen === penLeft) {
+        position.x = minX - characterRadius;
+      } else if (minPen === penRight) {
+        position.x = maxX + characterRadius;
+      } else if (minPen === penBack) {
+        position.z = minZ - characterRadius;
+      } else {
+        position.z = maxZ + characterRadius;
+      }
+    }
+
+    return true;
+  }
+
+  private resolveCylinderPush(
+    position: Vector3,
+    cx: number,
+    cz: number,
+    radius: number,
+    characterRadius: number,
+  ): boolean {
+    const dx = position.x - cx;
+    const dz = position.z - cz;
+    const minDist = radius + characterRadius;
+    const distSq = dx * dx + dz * dz;
+
+    if (distSq >= minDist * minDist) {
+      return false;
+    }
+
+    if (distSq > 1e-8) {
+      const dist = Math.sqrt(distSq);
+      const push = minDist - dist;
+      position.x += (dx / dist) * push;
+      position.z += (dz / dist) * push;
+    } else {
+      position.x += minDist;
+    }
+
+    return true;
   }
 
   public stepVertical(
@@ -196,9 +283,21 @@ export class GroundPhysics {
     colliderRadius: number,
     dt: number,
   ): VerticalPhysicsResult {
+    const groundHeight = this.getGroundHeightAt(position.x, position.z, position.y, colliderRadius);
+
+    // Smooth controlled step-up onto a reachable platform without teleport-pop or jump/fall flicker
+    if (verticalVelocity <= 0 && position.y < groundHeight - 1e-4) {
+      const steppedY = Math.min(groundHeight, position.y + this.stepUpSpeed * dt);
+      return {
+        y: steppedY,
+        verticalVelocity: 0,
+        isGrounded: true,
+        groundHeight,
+      };
+    }
+
     const nextVelocity = Math.max(maxFallSpeed, verticalVelocity + gravity * dt);
     const nextY = position.y + nextVelocity * dt;
-    const groundHeight = this.getGroundHeightAt(position.x, position.z, position.y, colliderRadius);
 
     if (nextY <= groundHeight + groundedEpsilon && nextVelocity <= 0) {
       return {
