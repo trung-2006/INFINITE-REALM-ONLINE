@@ -150,4 +150,10 @@ INFINITE REALM ONLINE sử dụng kiến trúc **monorepo** tách biệt thành 
 
 - Root `tsconfig.json` cung cấp cấu hình TypeScript nền tảng; từng workspace có `tsconfig.json` riêng.
 - `npm run build` build theo thứ tự `shared` → `database` → `api` → `realtime` → `web`.
-- Chưa triển khai Redis, Docker, Guild, Trading hoặc Global Chat (ngoài phạm vi Task 017).
+### 6.8. Persistent Guild & Community Architecture (Task 018)
+
+- **Source of Truth (PostgreSQL 17):** 4 bảng `guilds`, `guild_members` (`characterId @unique`), `guild_invitations` (TTL 5 phút), `guild_activity_logs` trong `packages/database/prisma/schema.prisma`. Mọi mutation chạy trong `prisma.$transaction` với thứ tự khóa dòng `FOR UPDATE` (`characters` trước `guilds`) chống deadlock và race condition.
+- **Backend REST API (`apps/api`):** `GuildService` + `guilds.routes.ts` (`/api/guilds/*`) xác thực JWT + sở hữu nhân vật, kiểm tra phân quyền 4 cấp (`GUILD_LEADER > VICE_LEADER > OFFICER > MEMBER`) hoàn toàn ở server, khóa cứng `POST /api/guilds/exp` (`403 SERVER_AUTHORITY_REQUIRED`), và chỉ cho phép cấp Guild EXP qua `TrustedServerContext`.
+- **Realtime Cross-Room Coordinator (`apps/realtime`):** `GuildRealtimeCoordinator` tách biệt hoàn toàn với `PartyManager`, thực hiện **0 truy vấn DB trên simulation tick**; nạp cache membership theo sự kiện `onJoin` / `guild_sync_request`, phát `GUILD_PRESENCE_SYNC` (Online/Zone/Instance) khi có thay đổi và định tuyến `GUILD_CHAT_MESSAGE` (đã sanitize XSS) xuyên mọi Colyseus Zone Room chỉ tới thành viên cùng `guildId`.
+- **Client UI (`apps/web`):** `GuildPanel` (`KeyG`, 9 màn hình: Overview, Members, Invitations, Ranks, Announcement, Guild Chat, Activity Log, Create Guild, Public Search) kết hợp `guildApi.ts` và `RealtimeClient`.
+- Chưa triển khai Redis, Docker, Guild War, Trading, Auction House hoặc Global Chat (ngoài phạm vi Task 018).

@@ -3,6 +3,8 @@ import type {
   AuthUserDTO,
   CharacterSummaryDTO,
   FullCharacterSnapshotDTO,
+  GuildChatMessageDTO,
+  GuildPresenceSyncDTO,
   PartyChatMessageDTO,
   PartyInvitationDTO,
   PartySnapshotDTO,
@@ -366,6 +368,21 @@ export interface PendingPartyCommand {
   readonly seq: number;
 }
 
+export interface PendingGuildCommand {
+  readonly kind: "CHAT" | "SYNC";
+  readonly content?: string;
+  readonly reason?: string;
+  readonly seq: number;
+}
+
+export interface GuildMemberLivePresence {
+  readonly isOnline: boolean;
+  readonly mapId: string;
+  readonly zoneId: string;
+  readonly instanceId: string;
+  readonly level: number;
+}
+
 interface GameStore {
   screenStage: AppScreenStage;
   authUser: AuthUserDTO | null;
@@ -384,6 +401,11 @@ interface GameStore {
   partyChatMessages: PartyChatMessageDTO[];
   onlinePlayers: OnlinePlayerEntry[];
   pendingPartyCommand: PendingPartyCommand | null;
+  guildPanelOpen: boolean;
+  guildChatMessages: GuildChatMessageDTO[];
+  guildPresenceByCharId: Record<string, GuildMemberLivePresence>;
+  guildEventSeq: number;
+  pendingGuildCommand: PendingGuildCommand | null;
   sceneInfo: SceneInfo;
   debugEnabled: boolean;
   statusPanelOpen: boolean;
@@ -432,6 +454,14 @@ interface GameStore {
   setOnlinePlayers: (players: readonly OnlinePlayerEntry[]) => void;
   requestPartyCommand: (cmd: Omit<PendingPartyCommand, "seq">) => void;
   clearPendingPartyCommand: () => void;
+  toggleGuildPanel: () => void;
+  setGuildPanelOpen: (open: boolean) => void;
+  appendGuildChatMessage: (message: GuildChatMessageDTO) => void;
+  clearGuildChat: () => void;
+  applyGuildPresenceSync: (sync: GuildPresenceSyncDTO) => void;
+  bumpGuildEventSeq: () => void;
+  requestGuildCommand: (cmd: Omit<PendingGuildCommand, "seq">) => void;
+  clearPendingGuildCommand: () => void;
   setSceneInfo: (info: SceneInfo) => void;
   toggleDebug: () => void;
   setDebugEnabled: (enabled: boolean) => void;
@@ -521,6 +551,11 @@ export const useGameStore = create<GameStore>((set) => ({
   partyChatMessages: [],
   onlinePlayers: [],
   pendingPartyCommand: null,
+  guildPanelOpen: false,
+  guildChatMessages: [],
+  guildPresenceByCharId: {},
+  guildEventSeq: 0,
+  pendingGuildCommand: null,
   sceneInfo: { meshCount: 0, colliderCount: 0, npcCount: 0, enemyCount: 0 },
   debugEnabled: true,
   statusPanelOpen: false,
@@ -619,6 +654,58 @@ export const useGameStore = create<GameStore>((set) => ({
       },
     })),
   clearPendingPartyCommand: () => set({ pendingPartyCommand: null }),
+  toggleGuildPanel: () =>
+    set((state) => {
+      if (state.activeDialogue) {
+        return { guildPanelOpen: false };
+      }
+      const next = !state.guildPanelOpen;
+      return {
+        guildPanelOpen: next,
+        inventoryPanelOpen: next ? false : state.inventoryPanelOpen,
+        equipmentPanelOpen: next ? false : state.equipmentPanelOpen,
+        questPanelOpen: next ? false : state.questPanelOpen,
+      };
+    }),
+  setGuildPanelOpen: (open) =>
+    set((state) => ({
+      guildPanelOpen: open,
+      inventoryPanelOpen: open ? false : state.inventoryPanelOpen,
+      equipmentPanelOpen: open ? false : state.equipmentPanelOpen,
+      questPanelOpen: open ? false : state.questPanelOpen,
+    })),
+  appendGuildChatMessage: (message) =>
+    set((state) => {
+      if (state.guildChatMessages.some((m) => m.messageId === message.messageId)) {
+        return state;
+      }
+      const next = [...state.guildChatMessages, message];
+      return { guildChatMessages: next.length > 80 ? next.slice(-80) : next };
+    }),
+  clearGuildChat: () => set({ guildChatMessages: [] }),
+  applyGuildPresenceSync: (sync) =>
+    set(() => {
+      const next: Record<string, GuildMemberLivePresence> = {};
+      for (const m of sync.members) {
+        next[m.characterId] = {
+          isOnline: m.isOnline,
+          mapId: m.mapId,
+          zoneId: m.zoneId,
+          instanceId: m.instanceId,
+          level: m.level,
+        };
+      }
+      return { guildPresenceByCharId: next };
+    }),
+  bumpGuildEventSeq: () => set((state) => ({ guildEventSeq: state.guildEventSeq + 1 })),
+  requestGuildCommand: (cmd) =>
+    set((state) => ({
+      pendingGuildCommand: {
+        ...cmd,
+        seq: (state.pendingGuildCommand?.seq ?? 0) + 1,
+      },
+    })),
+  clearPendingGuildCommand: () => set({ pendingGuildCommand: null }),
   setSceneInfo: (info) => set({ sceneInfo: info }),
   toggleDebug: () => set((state) => ({ debugEnabled: !state.debugEnabled })),
   setDebugEnabled: (enabled) => set({ debugEnabled: enabled }),
@@ -634,6 +721,7 @@ export const useGameStore = create<GameStore>((set) => ({
         inventoryPanelOpen: next,
         equipmentPanelOpen: next ? false : state.equipmentPanelOpen,
         questPanelOpen: next ? false : state.questPanelOpen,
+        guildPanelOpen: next ? false : state.guildPanelOpen,
       };
     }),
   setInventoryPanelOpen: (open) =>
@@ -641,6 +729,7 @@ export const useGameStore = create<GameStore>((set) => ({
       inventoryPanelOpen: open,
       equipmentPanelOpen: open ? false : state.equipmentPanelOpen,
       questPanelOpen: open ? false : state.questPanelOpen,
+      guildPanelOpen: open ? false : state.guildPanelOpen,
     })),
   toggleEquipmentPanel: () =>
     set((state) => {
@@ -652,6 +741,7 @@ export const useGameStore = create<GameStore>((set) => ({
         equipmentPanelOpen: next,
         inventoryPanelOpen: next ? false : state.inventoryPanelOpen,
         questPanelOpen: next ? false : state.questPanelOpen,
+        guildPanelOpen: next ? false : state.guildPanelOpen,
       };
     }),
   setEquipmentPanelOpen: (open) =>
@@ -659,6 +749,7 @@ export const useGameStore = create<GameStore>((set) => ({
       equipmentPanelOpen: open,
       inventoryPanelOpen: open ? false : state.inventoryPanelOpen,
       questPanelOpen: open ? false : state.questPanelOpen,
+      guildPanelOpen: open ? false : state.guildPanelOpen,
     })),
   toggleQuestPanel: () =>
     set((state) => {
@@ -670,6 +761,7 @@ export const useGameStore = create<GameStore>((set) => ({
         questPanelOpen: next,
         inventoryPanelOpen: next ? false : state.inventoryPanelOpen,
         equipmentPanelOpen: next ? false : state.equipmentPanelOpen,
+        guildPanelOpen: next ? false : state.guildPanelOpen,
       };
     }),
   setQuestPanelOpen: (open) =>
@@ -677,6 +769,7 @@ export const useGameStore = create<GameStore>((set) => ({
       questPanelOpen: open,
       inventoryPanelOpen: open ? false : state.inventoryPanelOpen,
       equipmentPanelOpen: open ? false : state.equipmentPanelOpen,
+      guildPanelOpen: open ? false : state.guildPanelOpen,
     })),
   setSelectedInventorySlot: (slotIndex) => set({ selectedInventorySlot: slotIndex }),
   setSelectedEquipmentSlot: (slot) => set({ selectedEquipmentSlot: slot }),

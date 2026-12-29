@@ -1,5 +1,10 @@
 import { prisma } from "@infinite-realm/database";
-import type { EquipmentSlotDTO, FullCharacterSnapshotDTO } from "@infinite-realm/shared";
+import {
+  GUILD_CONSTANTS,
+  type EquipmentSlotDTO,
+  type FullCharacterSnapshotDTO,
+} from "@infinite-realm/shared";
+import { createTrustedServerContext } from "../authority/TrustedServerContext.js";
 import { ENV } from "../config/env.js";
 import {
   computeFinalCharacterStats,
@@ -12,6 +17,7 @@ import { EquipmentRepository } from "../repositories/EquipmentRepository.js";
 import { InventoryRepository } from "../repositories/InventoryRepository.js";
 import { QuestRepository } from "../repositories/QuestRepository.js";
 import { AppError } from "../utils/errors.js";
+import { GuildService } from "./GuildService.js";
 import { PlayerLoadService } from "./PlayerLoadService.js";
 
 const VALID_MAPS = new Set(["floor_01_aethelgard", "dungeon_aethelgard_ruins"]);
@@ -43,6 +49,7 @@ export class PlayerSaveService {
   private readonly questRepo = new QuestRepository();
   private readonly dungeonRepo = new DungeonRepository();
   private readonly loadService = new PlayerLoadService();
+  private readonly guildService = new GuildService();
 
   private async assertOwnership(characterId: string, userId: string) {
     const basic = await this.characterRepo.findByIdBasic(characterId);
@@ -365,6 +372,17 @@ export class PlayerSaveService {
     return prisma.$transaction(async (tx) => {
       await this.characterRepo.lockCharacterRow(characterId, tx);
       await this.questRepo.claimRewardAtomic(characterId, questId, tx);
+      // Task 018: Server-authoritative Guild EXP contribution when claiming a completed Quest!
+      const ctx = createTrustedServerContext("API_INTERNAL_AUTHORITY", `quest_claim_${questId}`);
+      await this.guildService.grantGuildExpFromServer(
+        ctx,
+        {
+          characterId,
+          expAmount: GUILD_CONSTANTS.QUEST_COMPLETION_GUILD_EXP,
+          sourceSummary: `hoàn thành nhiệm vụ ${questId}`,
+        },
+        tx,
+      );
       return this.loadService.loadOwnedCharacter(characterId, userId, tx);
     });
   }

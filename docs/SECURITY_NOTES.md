@@ -40,3 +40,13 @@
 1. **HTTPS / WSS & HttpOnly Secure Cookie:** Khi triển khai lên Internet, dùng `HTTPS`/`WSS` và chuyển lưu token từ `sessionStorage` sang `HttpOnly + Secure + SameSite=Strict` cookie kết hợp Refresh Token xoay vòng.
 2. **Redis-backed Rate Limiting & Distributed State:** Khi mở rộng nhiều node API/Realtime, chuyển store rate limit và trạng thái phòng sang Redis.
 3. **Database Least-Privilege Role:** Tạo riêng PostgreSQL role không phải superuser (`iro_app`) chỉ có quyền `SELECT/INSERT/UPDATE/DELETE` trên schema `public` cho môi trường production.
+
+---
+
+## Task 018 — Bảo mật Hệ thống Persistent Guild
+
+1. **Identity & Ownership Verification:** Mọi API `/api/guilds/*` xác minh `userId` từ JWT + `PlayerSession` còn hiệu lực và kiểm tra quyền sở hữu `characterId` trên DB; tuyệt đối không tin `guildId`, `leaderId`, `rank`, `senderId` hay `senderRank` do client gửi (Zod `.strict()` + `InputValidator` cấm khóa giả mạo).
+2. **Server-Side 4-Tier RBAC:** Mọi thao tác mời, nâng/hạ cấp, chuyển Bang Chủ, sửa thông báo, kick và giải tán đều kiểm tra trọng số cấp bậc trên server (`GUILD_LEADER > VICE_LEADER > OFFICER > MEMBER`); chặn kick Leader, tự nâng quyền, vượt cấp và Leader rời Guild khi còn thành viên.
+3. **Concurrency & Transaction Atomicity:** Sử dụng `prisma.$transaction` + `SELECT ... FOR UPDATE` (khóa `characters` trước `guilds`) ngăn race condition khi mời trùng lặp, chấp nhận đồng thời từ 2 Guild hoặc vượt giới hạn 50 thành viên; rollback nguyên tử không để lại bản ghi mồ côi.
+4. **Authoritative Guild EXP:** `POST /api/guilds/exp` trả `403 SERVER_AUTHORITY_REQUIRED`; Guild EXP chỉ được cộng qua `GuildService.grantGuildExpFromServer(ctx, ...)` yêu cầu `TrustedServerContext`.
+5. **Channel & Public Search Isolation:** `GUILD_CHAT_SEND` xác minh lại membership trực tiếp trên PostgreSQL (chặn người vừa bị kick), sanitize HTML/XSS, giới hạn tốc độ (`5 tin / 4 giây`) và chỉ gửi tới các thành viên online cùng `guildId`. `GET /api/guilds/search` chỉ trả trường công khai (`GuildPublicSummaryDTO`), không lộ thông báo nội bộ, danh sách thành viên hay lịch sử hoạt động.

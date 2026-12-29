@@ -29,6 +29,9 @@ export const DEFAULT_MESSAGE_RATE_LIMITS: Readonly<Record<string, RateLimitRule>
   map_transfer_ack: { maxRequests: 6, windowMs: 5000 },
   party_travel_request: { maxRequests: 3, windowMs: 10000 },
   party_travel_respond: { maxRequests: 6, windowMs: 5000 },
+  // Task 018 — Guild Realtime rate limits
+  guild_chat_send: { maxRequests: 5, windowMs: 4000 },
+  guild_sync_request: { maxRequests: 6, windowMs: 5000 },
   default: { maxRequests: 25, windowMs: 1000 },
 };
 

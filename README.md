@@ -2,7 +2,7 @@
 
 Dự án MMORPG 3D Anime Fantasy chạy trực tiếp trên trình duyệt, xây dựng theo kiến trúc monorepo với frontend 3D (Babylon.js 9), backend API (Express 5), máy chủ realtime (Colyseus 0.18) và định hướng hạ tầng dữ liệu (PostgreSQL + Prisma, Redis).
 
-> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 017** (Monorepo 5 workspaces, Third-Person Character Controller, World Environment Floor 1, NPC **Aeliana**, Enemy & Combat, Progression, Active Skills `1–4`, Inventory `[B]`, Equipment `[V]`, Quest `[J]`, Dungeon **AETHELGARD ANCIENT RUINS** + Boss 3 Phase **ANCIENT RUIN GUARDIAN**, **Task 014 / 014-A — Player Persistence & Security Hardening** trên **PostgreSQL 17.12 + Prisma 6**, **Task 015 / 015-A — Server-Authoritative Multiplayer & Full WorldState Cutover**, **Task 016 — Party & Social System**, và **Task 017 — World Multiplayer Expansion: Map Instance & Zone Transition System** với World Registry cấu hình tập trung, `MapInstanceManager` overflow sharding, `MapTransitionManager` Safe Room Transfer 8 bước có timeout/rollback, `RealtimeNodeCoordinator` xuyên Room & Party Travel — **23/23** Task 017 + **73/73** regression Task 014-A→016 + **5/5** build/typecheck PASS; benchmark 10 clients / 4 Zones / 5 Instances `avgTick = 0.018 ms`, snapshot `218 B/client`, Chrome `127 FPS`).
+> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 018** (Monorepo 5 workspaces, Third-Person Character Controller, World Environment Floor 1, NPC **Aeliana**, Enemy & Combat, Progression, Active Skills `1–4`, Inventory `[B]`, Equipment `[V]`, Quest `[J]`, Dungeon **AETHELGARD ANCIENT RUINS** + Boss 3 Phase **ANCIENT RUIN GUARDIAN**, **Task 014 / 014-A — Player Persistence & Security Hardening** trên **PostgreSQL 17.12 + Prisma 6**, **Task 015 / 015-A — Server-Authoritative Multiplayer & Full WorldState Cutover**, **Task 016 — Party & Social System**, **Task 017 — World Multiplayer Expansion: Map Instance & Zone Transition System**, và **Task 018 — Persistent MMORPG Guild & Community System** `[G]` với 4 bảng PostgreSQL 17, 4 cấp bậc RBAC, giới hạn 50 thành viên, `TrustedServerContext` Guild EXP/Level Up, Cross-Room Guild Chat & Live Presence 0 DB/tick, 9 màn hình Dark Anime Guild UI — **35/35** Task 018 + **96/96** regression Task 014-A→017 + **5/5** build/typecheck PASS; benchmark 10 clients / 3 Guilds `DB avg 3.84ms`, `Chat avg 2.80ms`, `Tick avg 0.08ms`, Chrome **98 FPS**).
 
 ---
 
@@ -34,7 +34,7 @@ INFINITE-REALM-ONLINE/
 │   └── realtime/             # Multiplayer server (Colyseus + WebSocket, Room "world")
 ├── packages/
 │   ├── shared/               # Types, DTOs, hằng số dùng chung (@infinite-realm/shared)
-│   └── database/             # Prisma 6 schema (13 models), migrations & PrismaClient (@infinite-realm/database)
+│   └── database/             # Prisma 6 schema (17 models), migrations & PrismaClient (@infinite-realm/database)
 ├── infrastructure/
 │   ├── docker/               # Cấu hình Docker (dự kiến)
 │   └── database/             # Schema, migration, seed (dự kiến)
@@ -76,7 +76,10 @@ INFINITE-REALM-ONLINE/
 │   ├── TASK_017_AUDIT.md
 │   ├── TASK_017_DESIGN.md
 │   ├── TASK_017_REPORT.md
-│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 017)
+│   ├── TASK_018_AUDIT.md
+│   ├── TASK_018_DESIGN.md
+│   ├── TASK_018_REPORT.md
+│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 018)
 ├── scripts/
 ├── .gitignore
 ├── .env.example
@@ -123,6 +126,7 @@ npm run build
 - `B`: Mở/đóng Túi Đồ Inventory (30 ô, Gold, xem chi tiết, dùng vật phẩm tiêu hao, trang bị / bỏ vật phẩm)
 - `V`: Mở/đóng bảng Trang Bị Equipment (6 vị trí: Vũ khí, Mũ, Giáp thân, Găng tay, Giày, Phụ kiện & Final Stats)
 - `J`: Mở/đóng Nhật Ký Nhiệm Vụ Quest Journal (theo dõi tiến độ, xem phần thưởng, nhận thưởng)
+- `G`: Mở/đóng Bảng Bang Hội Persistent Guild (Tổng quan, Thành viên Online/Zone, Lời mời, Cấp bậc, Thông báo, Guild Chat xuyên Room, Nhật ký, Lập Guild & Tìm Guild)
 - `Mouse Drag` / `Scroll`: Xoay camera / thu phóng
 - Nút `Debug: ON/OFF`: Bật/tắt bảng telemetry & điểm spawn nhanh 4 zone
 - Nút `MP Test` (`/#mp-test`): Trang kiểm thử kết nối 2 client Colyseus vào room `world`
@@ -245,6 +249,15 @@ Toàn bộ ảnh gốc (84 file PNG) được lưu trong thư mục [`docs/evide
 | :---: | :---: |
 | ![Cross-Zone Party and Travel Invite](docs/evidence/task017/01_cross_zone_party_and_travel_invite.png) | ![Transferred to Outskirts Instance Live](docs/evidence/task017/02_transferred_to_outskirts_instance_live.png) |
 
+### Task 018 — Persistent MMORPG Guild & Community System (`KeyG`, 35/35 + 96/96 PASS, 98–101 FPS)
+| Tổng Quan Guild (`Aether Order · LV.2`, `60/400 EXP`, `101 FPS`) | Danh Sách Thành Viên & Trạng Thái Online/Zone Live từ Server |
+| :---: | :---: |
+| ![Guild Overview](docs/evidence/task018/01-guild-overview.png) | ![Guild Members Online Presence](docs/evidence/task018/02-guild-members-presence.png) |
+| Guild Chat Xuyên Room (`Sanctuary Plaza` ↔ `Emerald Outskirts`) | Quản Lý Cấp Bậc, Chuyển Bang Chủ & Trục Xuất (Server RBAC) |
+| ![Guild Cross-Room Chat](docs/evidence/task018/03-guild-chat-crossroom.png) | ![Guild Rank Management](docs/evidence/task018/04-guild-rank-management.png) |
+| Nhật Ký Hoạt Động PostgreSQL Audit Log | Tìm Kiếm Guild Công Khai (Không Rò Dữ Liệu Riêng Tư) |
+| ![Guild Activity Log](docs/evidence/task018/05-guild-activity-log.png) | ![Guild Public Search](docs/evidence/task018/06-guild-public-search.png) |
+
 ---
 
 ## 6. Tài liệu & Báo cáo dự án
@@ -286,3 +299,6 @@ Toàn bộ ảnh gốc (84 file PNG) được lưu trong thư mục [`docs/evide
 - [docs/TASK_017_AUDIT.md](docs/TASK_017_AUDIT.md) — Task 017: Kiểm toán World, Zone, Room & Nguy cơ Chuyển vùng
 - [docs/TASK_017_DESIGN.md](docs/TASK_017_DESIGN.md) — Task 017: Thiết kế World Hierarchy, MapInstanceManager & Safe Room Transfer 8 Bước
 - [docs/TASK_017_REPORT.md](docs/TASK_017_REPORT.md) — Task 017: World Multiplayer Expansion (23/23 + 73/73 regression PASS)
+- [docs/TASK_018_AUDIT.md](docs/TASK_018_AUDIT.md) — Task 018: Kiểm toán Persistence, Auth, Cross-Room & Nguy cơ Disconnect cho Guild
+- [docs/TASK_018_DESIGN.md](docs/TASK_018_DESIGN.md) — Task 018: Thiết kế Prisma Guild Schema, 4-Tier RBAC, Realtime Cross-Room Chat & 9 Màn hình UI
+- [docs/TASK_018_REPORT.md](docs/TASK_018_REPORT.md) — Task 018: Persistent MMORPG Guild & Community System (35/35 + 96/96 regression PASS)

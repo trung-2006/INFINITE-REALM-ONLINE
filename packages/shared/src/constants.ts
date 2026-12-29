@@ -17,6 +17,7 @@ export const API_ROUTES = {
   authLogout: "/api/auth/logout",
   authMe: "/api/auth/me",
   characters: "/api/characters",
+  guilds: "/api/guilds",
 } as const;
 
 export const REALTIME_ROOM_NAME = "world" as const;
@@ -53,6 +54,9 @@ export const CLIENT_MESSAGE_TYPES = {
   MAP_TRANSFER_ACK: "map_transfer_ack",
   PARTY_TRAVEL_REQUEST: "party_travel_request",
   PARTY_TRAVEL_RESPOND: "party_travel_respond",
+  // Task 018 — Persistent Guild Realtime Messages
+  GUILD_SYNC_REQUEST: "guild_sync_request",
+  GUILD_CHAT_SEND: "guild_chat_send",
 } as const;
 
 export const SERVER_EVENT_TYPES = {
@@ -78,6 +82,32 @@ export const SERVER_EVENT_TYPES = {
   MAP_TRANSFER_FAILED: "map_transfer_failed",
   PARTY_TRAVEL_INVITE: "party_travel_invite",
   PARTY_TRAVEL_RESOLVED: "party_travel_resolved",
+  // Task 018 — Guild Realtime Events (strictly targeted to members of the same Guild)
+  GUILD_PRESENCE_SYNC: "guild_presence_sync",
+  GUILD_CHAT_MESSAGE: "guild_chat_message",
+  GUILD_EVENT: "guild_event",
+} as const;
+
+export const GUILD_CONSTANTS = {
+  MAX_MEMBERS: 50,
+  NAME_MIN_LENGTH: 3,
+  NAME_MAX_LENGTH: 28,
+  DESCRIPTION_MAX_LENGTH: 240,
+  ANNOUNCEMENT_MAX_LENGTH: 300,
+  CHAT_MAX_LENGTH: 200,
+  INVITATION_TTL_MS: 5 * 60 * 1000,
+  INVITE_COOLDOWN_MS: 3_000,
+  MAX_LEVEL: 20,
+  EXP_BASE_PER_LEVEL: 200,
+  QUEST_COMPLETION_GUILD_EXP: 50,
+  EMBLEMS: [
+    "aether_crest",
+    "crimson_blade",
+    "emerald_leaf",
+    "astral_star",
+    "obsidian_shield",
+    "golden_crown",
+  ] as const,
 } as const;
 
 export const TRANSITION_CONSTANTS = {

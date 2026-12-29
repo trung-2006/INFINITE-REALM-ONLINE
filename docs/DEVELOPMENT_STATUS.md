@@ -31,7 +31,8 @@
 | Task 015 | Server-Authoritative Multiplayer Foundation | **Completed (Cutover in 015-A)** | Nâng cấp `apps/realtime` thành máy chủ mô phỏng authoritative **20 Hz** tách khỏi networking (`SimulationClock`, `ServerPhysicsWorld`, `MovementSimulation`, `CombatSimulation`, `SkillSimulation`, `EnemySimulation` 7-state FSM, `DungeonSimulation` 3 waves + 3-phase Boss, `InputValidator` `.strict()`, `RateLimiter`, `AuthVerifier` JWT+PG+Ownership, `PersistenceQueue` bất đồng bộ retry+idempotent → PostgreSQL 17); **25/25** test PASS (`docs/TASK_015_AUDIT.md`, `docs/TASK_015_DESIGN.md`, `docs/TASK_015_REPORT.md`) |
 | Task 015-A | Client WorldState Rendering & Authority Cutover | **Completed / Accepted** | Game Director đã nghiệm thu; hoàn tất kết nối 100% Colyseus `WorldState` → Babylon.js (`WorldStateAdapter`, `WorldStateRenderer`, `NetworkAuthorityMode`), cắt đứt toàn bộ local simulation khi `ONLINE`, `20/20` reconnect `0` leak (`docs/TASK_015A_AUDIT.md`, `docs/TASK_015A_DESIGN.md`, `docs/TASK_015A_REPORT.md`) |
 | Task 016 | Party & Social System | **Completed / Accepted** | Game Director đã nghiệm thu; triển khai `PartyManager` & `PartyState` (tối đa 5 người), đồng bộ riêng tư, Party Chat sanitize XSS, Party Dungeon + thưởng PG chống nhận 2 lần, `PartyHUD` & `PartyChatBox` (`docs/TASK_016_AUDIT.md`, `docs/TASK_016_DESIGN.md`, `docs/TASK_016_REPORT.md`) |
-| Task 017 | World Multiplayer Expansion (Map Instance & Zone Transition) | **Chờ nghiệm thu** | Xây dựng World Registry cấu hình tập trung (`World → Floor → Map → Zone → SpawnPoint → TransitionPortal`, chuẩn hóa 5 khu vực Floor 1), `RealtimeNodeCoordinator` (seam đa node không dùng Redis, chia sẻ `PartyManager` xuyên Room & chống duplicate player toàn cục), `MapInstanceManager` (capacity & overflow sharding `_01 → _02`), `MapTransitionManager` (Safe Room Transfer 8 bước với `transferId`, idempotency, timeout, rollback, chống giả tọa độ), Party Travel Request & Client zero-leak transfer; **23/23** Task 017 + **73/73** regression Task 014-A→016 + **5/5** build/typecheck PASS; benchmark 10 clients / 4 Zones / 5 Instances `avgTick = 0.018 ms`, snapshot giảm còn `218 B/client`, Chrome `127 FPS` (`docs/TASK_017_AUDIT.md`, `docs/TASK_017_DESIGN.md`, `docs/TASK_017_REPORT.md`) |
+| Task 017 | World Multiplayer Expansion (Map Instance & Zone Transition) | **Completed / Accepted** | Game Director đã nghiệm thu; World Registry cấu hình tập trung, `RealtimeNodeCoordinator`, `MapInstanceManager` overflow sharding, `MapTransitionManager` Safe Room Transfer 8 bước & Party Travel (`docs/TASK_017_REPORT.md`) |
+| Task 018 | Guild System (Persistent MMORPG Guild & Community) | **Chờ nghiệm thu** | Triển khai 4 bảng PostgreSQL 17 (`guilds`, `guild_members`, `guild_invitations`, `guild_activity_logs` — migration thực tế), `GuildService` transactional (`FOR UPDATE` row lock, 4 cấp bậc, max 50 thành viên, `TrustedServerContext` Guild EXP/Level Up), REST API `/api/guilds/*` (khóa cứng `/exp` `403`, public search không rò dữ liệu riêng tư), `GuildRealtimeCoordinator` Cross-Room Guild Chat & Live Presence (0 DB/tick), Dark Anime `GuildPanel` (`KeyG`, 9 màn hình); **35/35** Task 018 + **96/96** regression Task 014-A→017 + **5/5** build/typecheck PASS; benchmark 10 clients / 3 Guilds `DB avg 3.84ms`, `Chat avg 2.80ms`, `Tick avg 0.08ms`, Chrome **98 FPS** (`docs/TASK_018_AUDIT.md`, `docs/TASK_018_DESIGN.md`, `docs/TASK_018_REPORT.md`) |
 
 ---
 
@@ -56,10 +57,11 @@
 | Frontend (`apps/web`) — Dungeon & Boss System | Hoàn thành (Task 013 — Accepted) | `apps/web/src/game/dungeon/`: `AETHELGARD ANCIENT RUINS` 4 khu vực, 3 đợt quái, 2 cổng phong ấn động, Boss 3-Phase `ANCIENT RUIN GUARDIAN` (Lv.5, `600 HP`, `Ruin Shockwave`, `Ancient Energy Eruption`), 9 UI Dungeon, thưởng nguyên tử & cleanup 0 leak |
 | Account, Authentication & Player Persistence | Đã triển khai (Task 014 — chờ nghiệm thu) | `@infinite-realm/database` (PostgreSQL `17.12` + Prisma `6.19.3`, 13 bảng + migration thực tế), `/api/auth/*`, `/api/characters/*`, 5 Repositories, `PlayerLoadService`/`PlayerSaveService`, Login/Register/Character Select/Loading UI & hydration vào `GameEngine` |
 | Multiplayer sync (realtime world / combat / party) | **Đã hoàn thiện Multi-Zone / Multi-Instance & Safe Transfer (Task 017 — chờ nghiệm thu)** | Colyseus `filterBy(["instanceKey"])`, `MapInstanceManager` (overflow sharding), `MapTransitionManager` (Safe Room Transfer 8 bước + timeout/rollback), `RealtimeNodeCoordinator` (cross-room Party & Party Travel), snapshot giảm `~88%` còn `142–218 B/client` |
-| Database (PostgreSQL + Prisma) | **Hoạt động (PostgreSQL 17.12)** | `postgresql-x64-17 Running` tại `localhost:5432`, database `infinite_realm`, 13 bảng đã migrate |
+| Database (PostgreSQL + Prisma) | **Hoạt động (PostgreSQL 17.12)** | `postgresql-x64-17 Running` tại `localhost:5432`, database `infinite_realm`, 17 bảng đã migrate (gồm 4 bảng Guild) |
+| Guild System (Persistent + Cross-Room) | **Đã triển khai (Task 018 — chờ nghiệm thu)** | PostgreSQL `GuildService`, `/api/guilds/*`, `GuildRealtimeCoordinator` (Cross-Room Chat & Presence, 0 DB/tick), `GuildPanel` (`KeyG`, 9 màn hình) |
 | Redis & Docker | Chưa triển khai | Chưa cài Redis và Docker |
 | Authentication (JWT + PlayerSession) | **Hoạt động (Task 014)** | `bcryptjs` + JWT có hạn + bảng `player_sessions` thu hồi token khi logout + rate limiting |
-| Shop / Crafting / Enhancement / Skill Tree / Trading / Guild / Global Chat / Daily Quest | Chưa triển khai | Ngoài phạm vi Task 016 |
+| Shop / Crafting / Enhancement / Skill Tree / Trading / Guild War / Global Chat / Daily Quest | Chưa triển khai | Ngoài phạm vi Task 018 |
 
 ---
 
@@ -79,5 +81,5 @@
 
 ## 4. Bước tiếp theo dự kiến (chờ Game Director phê duyệt)
 
-1. Game Director kiểm tra và nghiệm thu **Task 017** (`docs/TASK_017_AUDIT.md`, `docs/TASK_017_DESIGN.md`, `docs/TASK_017_REPORT.md`, `docs/evidence/task017/`, `scripts/verify-task017-world.mjs`).
-2. Chờ chỉ đạo chính thức cho **Task 018**.
+1. Game Director kiểm tra và nghiệm thu **Task 018** (`docs/TASK_018_AUDIT.md`, `docs/TASK_018_DESIGN.md`, `docs/TASK_018_REPORT.md`, `docs/evidence/task018/`, `scripts/verify-task018-guild.mjs`).
+2. Chờ chỉ đạo chính thức cho **Task 019**.

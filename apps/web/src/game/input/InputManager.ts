@@ -18,6 +18,7 @@ export class InputManager {
   private inventoryToggleQueued = false;
   private equipmentToggleQueued = false;
   private questToggleQueued = false;
+  private guildToggleQueued = false;
   private queuedSkillSlot: SkillSlotNumber | null = null;
   private isAttached = false;
   private attachedCanvas: HTMLCanvasElement | null = null;
@@ -61,6 +62,10 @@ export class InputManager {
     } else if (code === "KeyV") {
       if (!event.repeat && !this.pressedCodes.has("KeyV")) {
         this.equipmentToggleQueued = true;
+      }
+    } else if (code === "KeyG") {
+      if (!event.repeat && !this.pressedCodes.has("KeyG")) {
+        this.guildToggleQueued = true;
       }
     } else if (code === "Digit1" || code === "Digit2" || code === "Digit3" || code === "Digit4") {
       if (!event.repeat && !this.pressedCodes.has(code)) {
@@ -167,6 +172,7 @@ export class InputManager {
     this.inventoryToggleQueued = false;
     this.equipmentToggleQueued = false;
     this.questToggleQueued = false;
+    this.guildToggleQueued = false;
     this.queuedSkillSlot = null;
     this.pointerDownPos = null;
   }
@@ -232,6 +238,14 @@ export class InputManager {
       return false;
     }
     this.questToggleQueued = false;
+    return true;
+  }
+
+  public consumeGuildTogglePress(): boolean {
+    if (!this.guildToggleQueued) {
+      return false;
+    }
+    this.guildToggleQueued = false;
     return true;
   }
 

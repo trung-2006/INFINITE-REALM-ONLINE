@@ -36,6 +36,21 @@ enum DungeonRunState {
   FAILED
 }
 
+enum GuildRank {
+  GUILD_LEADER
+  VICE_LEADER
+  OFFICER
+  MEMBER
+}
+
+enum GuildInvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+  CANCELLED
+}
+
 model User {
   id        String          @id @default(uuid()) @db.Uuid
   email     String          @unique @db.VarChar(255)
@@ -108,6 +123,10 @@ model Character {
   quests             CharacterQuest[]
   dungeonProgresses  DungeonProgress[]
   dungeonCompletions DungeonCompletion[]
+  ledGuilds          Guild[]               @relation("GuildLeader")
+  guildMembership    GuildMember?
+  sentGuildInvites   GuildInvitation[]     @relation("GuildInviteSender")
+  recvGuildInvites   GuildInvitation[]     @relation("GuildInviteTarget")
 
   @@index([userId, deletedAt])
   @@map("characters")
@@ -257,4 +276,82 @@ model DungeonCompletion {
 
   @@index([characterId, dungeonId])
   @@map("dungeon_completions")
+}
+
+// ==========================================
+// Task 018 — Persistent Guild & Community Tables
+// ==========================================
+
+model Guild {
+  id             String   @id @default(uuid()) @db.Uuid
+  name           String   @db.VarChar(32)
+  normalizedName String   @unique @map("normalized_name") @db.VarChar(32)
+  description    String   @default("") @db.VarChar(240)
+  announcement   String   @default("") @db.VarChar(300)
+  emblem         String   @default("aether_crest") @db.VarChar(32)
+  leaderId       String   @map("leader_id") @db.Uuid
+  level          Int      @default(1)
+  experience     Int      @default(0)
+  maxMembers     Int      @default(50) @map("max_members")
+  memberCount    Int      @default(1) @map("member_count")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  leader       Character          @relation("GuildLeader", fields: [leaderId], references: [id])
+  members      GuildMember[]
+  invitations  GuildInvitation[]
+  activityLogs GuildActivityLog[]
+
+  @@index([level])
+  @@index([leaderId])
+  @@map("guilds")
+}
+
+model GuildMember {
+  id          String    @id @default(uuid()) @db.Uuid
+  guildId     String    @map("guild_id") @db.Uuid
+  characterId String    @unique @map("character_id") @db.Uuid
+  rank        GuildRank @default(MEMBER)
+  joinedAt    DateTime  @default(now()) @map("joined_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  guild     Guild     @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@index([guildId, rank])
+  @@map("guild_members")
+}
+
+model GuildInvitation {
+  id                 String                @id @default(uuid()) @db.Uuid
+  guildId            String                @map("guild_id") @db.Uuid
+  inviterCharacterId String                @map("inviter_character_id") @db.Uuid
+  targetCharacterId  String                @map("target_character_id") @db.Uuid
+  status             GuildInvitationStatus @default(PENDING)
+  createdAt          DateTime              @default(now()) @map("created_at")
+  expiresAt          DateTime              @map("expires_at")
+  resolvedAt         DateTime?             @map("resolved_at")
+
+  guild   Guild     @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  inviter Character @relation("GuildInviteSender", fields: [inviterCharacterId], references: [id], onDelete: Cascade)
+  target  Character @relation("GuildInviteTarget", fields: [targetCharacterId], references: [id], onDelete: Cascade)
+
+  @@index([targetCharacterId, status, expiresAt])
+  @@index([guildId, targetCharacterId, status])
+  @@map("guild_invitations")
+}
+
+model GuildActivityLog {
+  id               String   @id @default(uuid()) @db.Uuid
+  guildId          String   @map("guild_id") @db.Uuid
+  actorCharacterId String?  @map("actor_character_id") @db.Uuid
+  actorName        String?  @map("actor_name") @db.VarChar(32)
+  actionType       String   @map("action_type") @db.VarChar(40)
+  summary          String   @db.VarChar(240)
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@index([guildId, createdAt])
+  @@map("guild_activity_logs")
 }

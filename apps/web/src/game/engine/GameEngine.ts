@@ -2,6 +2,9 @@ import { Engine, Scene, Vector3 } from "@babylonjs/core";
 import {
   FLOOR_01_TRANSITION_PORTALS,
   type FullCharacterSnapshotDTO,
+  type GuildChatMessageDTO,
+  type GuildPresenceSyncDTO,
+  type GuildRealtimeEventDTO,
   type PartyChatMessageDTO,
   type PartyInvitationDTO,
   type PartyInvitationResolvedDTO,
@@ -87,6 +90,7 @@ export interface GameEngineCallbacks {
   readonly onInventoryOpenChange?: (open: boolean) => void;
   readonly onEquipmentOpenChange?: (open: boolean) => void;
   readonly onQuestOpenChange?: (open: boolean) => void;
+  readonly onGuildOpenChange?: (open: boolean) => void;
   readonly onNearbyNpcChange?: (nearbyNpc: NearbyNPCInfo | null) => void;
   readonly onNearbyLootChange?: (nearbyLoot: NearbyLootInfo | null) => void;
   readonly onDialogueChange?: (dialogue: ActiveDialogueSnapshot | null) => void;
@@ -97,6 +101,9 @@ export interface GameEngineCallbacks {
   readonly onOnlinePlayersChange?: (players: readonly OnlinePlayerEntry[]) => void;
   readonly onPartyTravelInvite?: (invite: ServerPartyTravelInviteDTO) => void;
   readonly onPartyTravelResolved?: (resolved: ServerPartyTravelResolvedDTO) => void;
+  readonly onGuildPresenceSync?: (sync: GuildPresenceSyncDTO) => void;
+  readonly onGuildChatMessage?: (message: GuildChatMessageDTO) => void;
+  readonly onGuildEvent?: (event: GuildRealtimeEventDTO) => void;
 }
 
 export interface GameEngineOptions {
@@ -158,6 +165,7 @@ export class GameEngine {
   private inventoryOpen = false;
   private equipmentOpen = false;
   private questOpen = false;
+  private guildOpen = false;
   private elapsedSeconds = 0;
   private telemetryAccumulator = 0;
   private lastTelemetry: GameplayTelemetry | null = null;
@@ -401,6 +409,19 @@ export class GameEngine {
         if (this.isDisposed) return;
         this.combatManager.pushSystemEvent(`[Party] ${notification.message}`);
       },
+      onGuildPresenceSync: (sync) => {
+        if (this.isDisposed) return;
+        this.callbacks.onGuildPresenceSync?.(sync);
+      },
+      onGuildChatMessage: (message) => {
+        if (this.isDisposed) return;
+        this.callbacks.onGuildChatMessage?.(message);
+      },
+      onGuildEvent: (event) => {
+        if (this.isDisposed) return;
+        this.callbacks.onGuildEvent?.(event);
+        this.combatManager.pushSystemEvent(`[Guild] ${event.summary}`);
+      },
       onMapTransferComplete: (ev) => {
         if (this.isDisposed) return;
         // Cleanly clear all previous room's dynamic entities (0 duplicate meshes & 0 leak!)
@@ -491,6 +512,9 @@ export class GameEngine {
           }
           if (this.questOpen) {
             this.setQuestOpen(false);
+          }
+          if (this.guildOpen) {
+            this.setGuildOpen(false);
           }
           this.dungeonManager.onPlayerDied();
           this.input.resetAll();
@@ -597,6 +621,7 @@ export class GameEngine {
         if (this.inventoryOpen) this.setInventoryOpen(false);
         if (this.equipmentOpen) this.setEquipmentOpen(false);
         if (this.questOpen) this.setQuestOpen(false);
+        if (this.guildOpen) this.setGuildOpen(false);
       }
       this.syncModalControlLock();
       this.callbacks.onDungeonChange?.(snapshot);
@@ -651,8 +676,11 @@ export class GameEngine {
       if (isOpen && this.questOpen) {
         this.setQuestOpen(false);
       }
+      if (isOpen && this.guildOpen) {
+        this.setGuildOpen(false);
+      }
       const wasLocked = this.controller.isControlLocked();
-      const shouldLock = isOpen || this.inventoryOpen || this.equipmentOpen || this.questOpen;
+      const shouldLock = isOpen || this.inventoryOpen || this.equipmentOpen || this.questOpen || this.guildOpen;
       this.controller.setControlLocked(shouldLock);
       if (wasLocked && !shouldLock) {
         // Reset held movement/action keys when leaving dialogue so no key can ever stick
@@ -683,6 +711,8 @@ export class GameEngine {
           this.dungeonManager.closeEntryPanel();
         } else if (this.dungeonManager.isResultModalOpen()) {
           this.dungeonManager.setResultModalOpen(false);
+        } else if (this.guildOpen) {
+          this.setGuildOpen(false);
         } else if (this.questOpen) {
           this.setQuestOpen(false);
         } else if (this.equipmentOpen) {
@@ -718,6 +748,14 @@ export class GameEngine {
           this.setQuestOpen(!this.questOpen);
         }
       }
+      if (this.input.consumeGuildTogglePress()) {
+        if (
+          !this.npcDialogueManager.isDialogueOpen() &&
+          !this.dungeonManager.isAnyDungeonModalOpen()
+        ) {
+          this.setGuildOpen(!this.guildOpen);
+        }
+      }
 
       // 2. Update NPC idle animations, ground loot drops, and proximity detection
       this.npcManager.update(dt, this.elapsedSeconds);
@@ -741,6 +779,7 @@ export class GameEngine {
         this.inventoryOpen ||
         this.equipmentOpen ||
         this.questOpen ||
+        this.guildOpen ||
         (this.onlineSessionExpected
           ? isOnlineModalOpen
           : this.dungeonManager.isAnyDungeonModalOpen());
@@ -1098,6 +1137,10 @@ export class GameEngine {
       this.questOpen = false;
       this.callbacks.onQuestOpenChange?.(false);
     }
+    if (nextOpen && this.guildOpen) {
+      this.guildOpen = false;
+      this.callbacks.onGuildOpenChange?.(false);
+    }
     this.inventoryOpen = nextOpen;
     this.syncModalControlLock();
     this.callbacks.onInventoryOpenChange?.(this.inventoryOpen);
@@ -1118,6 +1161,10 @@ export class GameEngine {
     if (nextOpen && this.questOpen) {
       this.questOpen = false;
       this.callbacks.onQuestOpenChange?.(false);
+    }
+    if (nextOpen && this.guildOpen) {
+      this.guildOpen = false;
+      this.callbacks.onGuildOpenChange?.(false);
     }
     this.equipmentOpen = nextOpen;
     this.syncModalControlLock();
@@ -1140,9 +1187,38 @@ export class GameEngine {
       this.equipmentOpen = false;
       this.callbacks.onEquipmentOpenChange?.(false);
     }
+    if (nextOpen && this.guildOpen) {
+      this.guildOpen = false;
+      this.callbacks.onGuildOpenChange?.(false);
+    }
     this.questOpen = nextOpen;
     this.syncModalControlLock();
     this.callbacks.onQuestOpenChange?.(this.questOpen);
+  }
+
+  public setGuildOpen(open: boolean): void {
+    if (this.isDisposed) {
+      return;
+    }
+    const nextOpen = open && !this.npcDialogueManager.isDialogueOpen();
+    if (this.guildOpen === nextOpen) {
+      return;
+    }
+    if (nextOpen && this.inventoryOpen) {
+      this.inventoryOpen = false;
+      this.callbacks.onInventoryOpenChange?.(false);
+    }
+    if (nextOpen && this.equipmentOpen) {
+      this.equipmentOpen = false;
+      this.callbacks.onEquipmentOpenChange?.(false);
+    }
+    if (nextOpen && this.questOpen) {
+      this.questOpen = false;
+      this.callbacks.onQuestOpenChange?.(false);
+    }
+    this.guildOpen = nextOpen;
+    this.syncModalControlLock();
+    this.callbacks.onGuildOpenChange?.(this.guildOpen);
   }
 
   public acceptQuest(questId: string): boolean {
@@ -1389,6 +1465,18 @@ export class GameEngine {
     }
   }
 
+  public sendGuildChat(content: string): void {
+    if (!this.isDisposed && this.onlineSessionExpected) {
+      this.realtimeClient.sendGuildChat(content);
+    }
+  }
+
+  public requestGuildSync(reason?: string): void {
+    if (!this.isDisposed && this.onlineSessionExpected) {
+      this.realtimeClient.sendGuildSyncRequest(reason);
+    }
+  }
+
   public findNearbyTransitionPortal(): { readonly id: string; readonly label: string } | null {
     const pos = this.character.getPosition();
     for (const portal of FLOOR_01_TRANSITION_PORTALS) {
@@ -1523,6 +1611,7 @@ export class GameEngine {
       this.inventoryOpen ||
       this.equipmentOpen ||
       this.questOpen ||
+      this.guildOpen ||
       this.dungeonManager.isAnyDungeonModalOpen();
     this.controller.setControlLocked(shouldLock);
     this.input.resetAll();

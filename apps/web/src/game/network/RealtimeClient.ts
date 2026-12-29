@@ -5,6 +5,8 @@ import {
   SERVER_EVENT_TYPES,
   type ClientAttackIntentPayload,
   type ClientDungeonEnterPayload,
+  type ClientGuildChatSendPayload,
+  type ClientGuildSyncRequestPayload,
   type ClientLootPickupPayload,
   type ClientMapTransferAckPayload,
   type ClientMapTransitionRequestPayload,
@@ -19,6 +21,9 @@ import {
   type ClientPartyTravelRequestPayload,
   type ClientPartyTravelRespondPayload,
   type ClientSkillIntentPayload,
+  type GuildChatMessageDTO,
+  type GuildPresenceSyncDTO,
+  type GuildRealtimeEventDTO,
   type PartyChatMessageDTO,
   type PartyInvitationDTO,
   type PartyInvitationResolvedDTO,
@@ -112,6 +117,9 @@ export interface RealtimeClientCallbacks {
   readonly onMapTransferFailed?: (event: ServerMapTransferFailedDTO) => void;
   readonly onPartyTravelInvite?: (invite: ServerPartyTravelInviteDTO) => void;
   readonly onPartyTravelResolved?: (resolved: ServerPartyTravelResolvedDTO) => void;
+  readonly onGuildPresenceSync?: (sync: GuildPresenceSyncDTO) => void;
+  readonly onGuildChatMessage?: (message: GuildChatMessageDTO) => void;
+  readonly onGuildEvent?: (event: GuildRealtimeEventDTO) => void;
 }
 
 /**
@@ -486,6 +494,18 @@ export class RealtimeClient {
     this.room.send(CLIENT_MESSAGE_TYPES.PARTY_TRAVEL_RESPOND, payload);
   }
 
+  public sendGuildChat(content: string): void {
+    if (!this.isOnline() || !this.room) return;
+    const payload: ClientGuildChatSendPayload = { content };
+    this.room.send(CLIENT_MESSAGE_TYPES.GUILD_CHAT_SEND, payload);
+  }
+
+  public sendGuildSyncRequest(reason?: string): void {
+    if (!this.isOnline() || !this.room) return;
+    const payload: ClientGuildSyncRequestPayload = reason ? { reason } : {};
+    this.room.send(CLIENT_MESSAGE_TYPES.GUILD_SYNC_REQUEST, payload);
+  }
+
   public dispose(): void {
     this.disposed = true;
     this.intentionalLeave = true;
@@ -592,6 +612,17 @@ export class RealtimeClient {
         this.callbacks.onPartyTravelResolved?.(payload);
       },
     );
+
+    // Task 018 — Guild Realtime Presence & Cross-Room Chat Events
+    room.onMessage(SERVER_EVENT_TYPES.GUILD_PRESENCE_SYNC, (payload: GuildPresenceSyncDTO) => {
+      this.callbacks.onGuildPresenceSync?.(payload);
+    });
+    room.onMessage(SERVER_EVENT_TYPES.GUILD_CHAT_MESSAGE, (payload: GuildChatMessageDTO) => {
+      this.callbacks.onGuildChatMessage?.(payload);
+    });
+    room.onMessage(SERVER_EVENT_TYPES.GUILD_EVENT, (payload: GuildRealtimeEventDTO) => {
+      this.callbacks.onGuildEvent?.(payload);
+    });
 
     room.onLeave((code) => {
       if (this.disposed || this.room !== room) return;

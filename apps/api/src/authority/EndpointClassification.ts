@@ -54,6 +54,24 @@ export const API_ENDPOINT_CLASSIFICATION: readonly ClassifiedEndpointSpec[] = [
   { method: "INTERNAL", path: "ServerGameplayAuthorityService.recordVerifiedNpcInteraction", authorityClass: "SERVER_EVENT", clientAccessible: false, description: "Advance TALK_TO_NPC objectives from verified NPC interaction (replaces removed POST /quests/:questId/progress)" },
   { method: "INTERNAL", path: "ServerGameplayAuthorityService.recordVerifiedDungeonWaveClear", authorityClass: "SERVER_EVENT", clientAccessible: false, description: "Verify server wave enemy state & persist wave clear (replaces removed POST /dungeon/wave-clear)" },
   { method: "INTERNAL", path: "ServerGameplayAuthorityService.completeVerifiedDungeonRun", authorityClass: "SERVER_EVENT", clientAccessible: false, description: "Verify 3/3 waves + boss kill & mark dungeon COMPLETED (replaces removed POST /dungeon/complete)" },
+
+  // --- Persistent Guild System (Task 018) ---
+  { method: "GET", path: "/api/guilds/search", authorityClass: "READ", clientAccessible: true, description: "Public Guild directory search (name/level/leader/memberCount only; zero private data)" },
+  { method: "GET", path: "/api/guilds/my", authorityClass: "READ", clientAccessible: true, description: "Fetch owned character's private Guild details, members & logs" },
+  { method: "GET", path: "/api/guilds/invitations/incoming", authorityClass: "READ", clientAccessible: true, description: "List pending unexpired Guild invitations for owned character" },
+  { method: "GET", path: "/api/guilds/logs", authorityClass: "READ", clientAccessible: true, description: "List Guild activity logs (members only)" },
+  { method: "POST", path: "/api/guilds", authorityClass: "PLAYER_ACTION", clientAccessible: true, description: "Create persistent Guild (unique normalizedName, single guild/character)" },
+  { method: "POST", path: "/api/guilds/invitations", authorityClass: "PLAYER_ACTION", clientAccessible: true, description: "Invite player to Guild (Officer+ only, anti-spam & duplicate guard)" },
+  { method: "POST", path: "/api/guilds/invitations/:invitationId/accept", authorityClass: "PLAYER_ACTION", clientAccessible: true, description: "Race-safe transactional Guild invitation acceptance (max 50 cap)" },
+  { method: "POST", path: "/api/guilds/invitations/:invitationId/decline", authorityClass: "PLAYER_ACTION", clientAccessible: true, description: "Decline incoming Guild invitation" },
+  { method: "DELETE", path: "/api/guilds/invitations/:invitationId", authorityClass: "PLAYER_ACTION", clientAccessible: true, description: "Cancel pending Guild invitation (Officer+ only)" },
+  { method: "PATCH", path: "/api/guilds/members/:targetCharacterId/rank", authorityClass: "PLAYER_ACTION", clientAccessible: true, description: "Promote/demote Guild member within server-enforced rank matrix" },
+  { method: "POST", path: "/api/guilds/transfer-leader", authorityClass: "PLAYER_ACTION", clientAccessible: true, description: "Atomically transfer Guild Leadership (Leader only)" },
+  { method: "DELETE", path: "/api/guilds/members/:targetCharacterId", authorityClass: "PLAYER_ACTION", clientAccessible: true, description: "Kick lower-ranked Guild member (never Leader/self; preserves Inventory/EXP/Party)" },
+  { method: "POST", path: "/api/guilds/leave", authorityClass: "PLAYER_ACTION", clientAccessible: true, description: "Leave Guild (Leader must transfer or disband; never disbands Party)" },
+  { method: "DELETE", path: "/api/guilds", authorityClass: "PLAYER_ACTION", clientAccessible: true, description: "Disband Guild (Leader only)" },
+  { method: "PATCH", path: "/api/guilds/announcement", authorityClass: "PLAYER_ACTION", clientAccessible: true, description: "Update XSS-sanitized Guild announcement (Leader/Vice Leader only)" },
+  { method: "INTERNAL", path: "GuildService.grantGuildExpFromServer", authorityClass: "SERVER_EVENT", clientAccessible: false, description: "Authoritative Guild EXP & Level Up (locked POST /api/guilds/exp returns 403)" },
 ] as const;
 
 /**

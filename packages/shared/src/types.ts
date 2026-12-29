@@ -478,3 +478,136 @@ export interface WorldInstanceSummaryDTO {
   readonly capacity: number;
   readonly instancePolicy: string;
 }
+
+// ==========================================
+// Task 018 — Persistent Guild & Community DTOs
+// ==========================================
+
+export type GuildRankDTO = "GUILD_LEADER" | "VICE_LEADER" | "OFFICER" | "MEMBER";
+
+export type GuildInvitationStatusDTO =
+  | "PENDING"
+  | "ACCEPTED"
+  | "DECLINED"
+  | "EXPIRED"
+  | "CANCELLED";
+
+export interface GuildMemberPresenceDTO {
+  readonly characterId: string;
+  readonly characterName: string;
+  readonly level: number;
+  readonly rank: GuildRankDTO;
+  readonly isOnline: boolean;
+  readonly mapId: string;
+  readonly zoneId: string;
+  readonly instanceId: string;
+  readonly joinedAt: string;
+}
+
+export interface GuildInvitationDTO {
+  readonly invitationId: string;
+  readonly guildId: string;
+  readonly guildName: string;
+  readonly guildLevel: number;
+  readonly guildEmblem: string;
+  readonly inviterCharacterId: string;
+  readonly inviterName: string;
+  readonly targetCharacterId: string;
+  readonly targetName: string;
+  readonly status: GuildInvitationStatusDTO;
+  readonly createdAt: string;
+  readonly expiresAt: string;
+}
+
+export interface GuildActivityLogDTO {
+  readonly id: string;
+  readonly guildId: string;
+  readonly actorCharacterId: string | null;
+  readonly actorName: string | null;
+  readonly actionType: string;
+  readonly summary: string;
+  readonly createdAt: string;
+}
+
+export interface GuildPublicSummaryDTO {
+  readonly guildId: string;
+  readonly name: string;
+  readonly description: string;
+  readonly emblem: string;
+  readonly leaderId: string;
+  readonly leaderName: string;
+  readonly level: number;
+  readonly memberCount: number;
+  readonly maxMembers: number;
+  readonly createdAt: string;
+}
+
+export interface GuildDetailDTO {
+  readonly guildId: string;
+  readonly name: string;
+  readonly normalizedName: string;
+  readonly description: string;
+  readonly announcement: string;
+  readonly emblem: string;
+  readonly leaderId: string;
+  readonly leaderName: string;
+  readonly level: number;
+  readonly experience: number;
+  readonly expRequired: number;
+  readonly memberCount: number;
+  readonly maxMembers: number;
+  readonly myRank: GuildRankDTO;
+  readonly members: readonly GuildMemberPresenceDTO[];
+  readonly pendingInvitations: readonly GuildInvitationDTO[];
+  readonly activityLogs: readonly GuildActivityLogDTO[];
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface GuildChatMessageDTO {
+  readonly messageId: string;
+  readonly guildId: string;
+  readonly senderCharacterId: string;
+  readonly senderName: string;
+  readonly senderRank: GuildRankDTO;
+  readonly content: string;
+  readonly timestamp: number;
+}
+
+export interface GuildPresenceSyncDTO {
+  readonly guildId: string;
+  readonly members: readonly {
+    readonly characterId: string;
+    readonly isOnline: boolean;
+    readonly mapId: string;
+    readonly zoneId: string;
+    readonly instanceId: string;
+    readonly level: number;
+  }[];
+  readonly updatedAt: number;
+}
+
+export interface GuildRealtimeEventDTO {
+  readonly guildId: string;
+  readonly eventType:
+    | "GUILD_UPDATED"
+    | "GUILD_LEVEL_UP"
+    | "MEMBER_JOINED"
+    | "MEMBER_LEFT"
+    | "MEMBER_KICKED"
+    | "RANK_CHANGED"
+    | "ANNOUNCEMENT_UPDATED"
+    | "GUILD_DISBANDED";
+  readonly summary: string;
+  readonly level?: number;
+  readonly experience?: number;
+  readonly timestamp: number;
+}
+
+export interface ClientGuildChatSendPayload {
+  readonly content: string;
+}
+
+export interface ClientGuildSyncRequestPayload {
+  readonly reason?: string;
+}

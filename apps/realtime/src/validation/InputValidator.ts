@@ -2,6 +2,8 @@ import { z } from "zod";
 import type {
   ClientAttackIntentPayload,
   ClientDungeonEnterPayload,
+  ClientGuildChatSendPayload,
+  ClientGuildSyncRequestPayload,
   ClientLootPickupPayload,
   ClientMapTransferAckPayload,
   ClientMapTransitionRequestPayload,
@@ -141,6 +143,18 @@ const partyTravelRespondSchema = z
   })
   .strict();
 
+const guildChatSendSchema = z
+  .object({
+    content: z.string().min(1).max(240),
+  })
+  .strict();
+
+const guildSyncRequestSchema = z
+  .object({
+    reason: z.string().min(1).max(64).optional(),
+  })
+  .strict();
+
 export type ValidationResult<T> =
   | { readonly ok: true; readonly data: T }
   | { readonly ok: false; readonly code: string; readonly message: string };
@@ -179,6 +193,9 @@ const FORBIDDEN_CLIENT_KEYS = new Set([
   "senderCharacterId",
   "inviterCharacterId",
   "partyId",
+  "guildId",
+  "senderRank",
+  "rank",
   "destinationX",
   "destinationY",
   "destinationZ",
@@ -510,6 +527,47 @@ export class InputValidator {
     const parsed = partyTravelRespondSchema.safeParse(raw);
     if (!parsed.success) {
       return { ok: false, code: "INVALID_PARTY_TRAVEL_RESPONSE", message: "Phản hồi di chuyển Party không hợp lệ." };
+    }
+    return { ok: true, data: parsed.data };
+  }
+
+  public validateGuildChatSend(raw: unknown): ValidationResult<ClientGuildChatSendPayload> {
+    const forbidden = detectForbiddenPayloadKey(raw);
+    if (forbidden) {
+      return {
+        ok: false,
+        code: "FORBIDDEN_CLIENT_FIELD",
+        message: `Client không được giả mạo trường "${forbidden}" trong guild_chat_send.`,
+      };
+    }
+    const parsed = guildChatSendSchema.safeParse(raw);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        code: "INVALID_GUILD_CHAT",
+        message: "Nội dung Guild Chat phải từ 1 đến 200 ký tự.",
+      };
+    }
+    return { ok: true, data: parsed.data };
+  }
+
+  public validateGuildSyncRequest(raw: unknown): ValidationResult<ClientGuildSyncRequestPayload> {
+    const normalized = raw === undefined || raw === null ? {} : raw;
+    const forbidden = detectForbiddenPayloadKey(normalized);
+    if (forbidden) {
+      return {
+        ok: false,
+        code: "FORBIDDEN_CLIENT_FIELD",
+        message: `Client không được giả mạo trường "${forbidden}" trong guild_sync_request.`,
+      };
+    }
+    const parsed = guildSyncRequestSchema.safeParse(normalized);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        code: "INVALID_GUILD_SYNC",
+        message: "Yêu cầu đồng bộ Guild không hợp lệ.",
+      };
     }
     return { ok: true, data: parsed.data };
   }

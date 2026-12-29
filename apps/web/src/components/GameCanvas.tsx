@@ -36,6 +36,13 @@ export function GameCanvas() {
   const setEquipmentPanelOpen = useGameStore((state) => state.setEquipmentPanelOpen);
   const questPanelOpen = useGameStore((state) => state.questPanelOpen);
   const setQuestPanelOpen = useGameStore((state) => state.setQuestPanelOpen);
+  const guildPanelOpen = useGameStore((state) => state.guildPanelOpen);
+  const setGuildPanelOpen = useGameStore((state) => state.setGuildPanelOpen);
+  const appendGuildChatMessage = useGameStore((state) => state.appendGuildChatMessage);
+  const applyGuildPresenceSync = useGameStore((state) => state.applyGuildPresenceSync);
+  const bumpGuildEventSeq = useGameStore((state) => state.bumpGuildEventSeq);
+  const pendingGuildCommand = useGameStore((state) => state.pendingGuildCommand);
+  const clearPendingGuildCommand = useGameStore((state) => state.clearPendingGuildCommand);
   const setNearbyNpc = useGameStore((state) => state.setNearbyNpc);
   const setNearbyLoot = useGameStore((state) => state.setNearbyLoot);
   const setActiveDialogue = useGameStore((state) => state.setActiveDialogue);
@@ -144,6 +151,12 @@ export function GameCanvas() {
               document.activeElement.blur();
             }
           },
+          onGuildOpenChange: (open) => {
+            setGuildPanelOpen(open);
+            if (!open && document.activeElement instanceof HTMLButtonElement) {
+              document.activeElement.blur();
+            }
+          },
           onNearbyNpcChange: (nearbyNpc) => {
             setNearbyNpc(nearbyNpc);
           },
@@ -177,6 +190,15 @@ export function GameCanvas() {
           onPartyTravelResolved: (resolved) => {
             removePartyTravelInvite(resolved.travelRequestId);
           },
+          onGuildPresenceSync: (sync) => {
+            applyGuildPresenceSync(sync);
+          },
+          onGuildChatMessage: (message) => {
+            appendGuildChatMessage(message);
+          },
+          onGuildEvent: () => {
+            bumpGuildEventSeq();
+          },
         },
       });
       engineRef.current = instance;
@@ -198,6 +220,7 @@ export function GameCanvas() {
       setInventoryPanelOpen(false);
       setEquipmentPanelOpen(false);
       setQuestPanelOpen(false);
+      setGuildPanelOpen(false);
       instance?.dispose();
       if (engineRef.current === instance) {
         engineRef.current = null;
@@ -220,6 +243,10 @@ export function GameCanvas() {
     setInventoryPanelOpen,
     setEquipmentPanelOpen,
     setQuestPanelOpen,
+    setGuildPanelOpen,
+    appendGuildChatMessage,
+    applyGuildPresenceSync,
+    bumpGuildEventSeq,
     setNearbyNpc,
     setNearbyLoot,
     setActiveDialogue,
@@ -243,6 +270,10 @@ export function GameCanvas() {
   useEffect(() => {
     engineRef.current?.setQuestOpen(questPanelOpen);
   }, [questPanelOpen]);
+
+  useEffect(() => {
+    engineRef.current?.setGuildOpen(guildPanelOpen);
+  }, [guildPanelOpen]);
 
   useEffect(() => {
     engineRef.current?.setMouseSensitivity(mouseSensitivity);
@@ -474,6 +505,21 @@ export function GameCanvas() {
     }
     clearPendingPartyCommand();
   }, [pendingPartyCommand, clearPendingPartyCommand]);
+
+  useEffect(() => {
+    if (!pendingGuildCommand) {
+      return;
+    }
+    const eng = engineRef.current;
+    if (eng) {
+      if (pendingGuildCommand.kind === "CHAT" && pendingGuildCommand.content) {
+        eng.sendGuildChat(pendingGuildCommand.content);
+      } else if (pendingGuildCommand.kind === "SYNC") {
+        eng.requestGuildSync(pendingGuildCommand.reason);
+      }
+    }
+    clearPendingGuildCommand();
+  }, [pendingGuildCommand, clearPendingGuildCommand]);
 
   return (
     <canvas

@@ -36,6 +36,7 @@ import { MessageRateLimiter } from "../validation/RateLimiter.js";
 import { sharedMapInstanceManager } from "../world/MapInstanceManager.js";
 import { sharedMapTransitionManager } from "../world/MapTransitionManager.js";
 import { sharedNodeCoordinator } from "../world/RealtimeNodeCoordinator.js";
+import { sharedGuildCoordinator } from "../guild/GuildRealtimeCoordinator.js";
 
 export interface WorldRoomRuntimeMetrics {
   readonly roomId: string;
@@ -352,6 +353,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         client.send(SERVER_EVENT_TYPES.PARTY_STATE, null);
       }
 
+      // Task 018: Load persistent Guild membership from PostgreSQL & sync cross-room online presence
+      void sharedGuildCoordinator.onPlayerJoined(simPlayer).catch((err) => {
+        console.warn("[realtime] Guild presence load failed:", err instanceof Error ? err.message : String(err));
+      });
+
       console.log(
         `[realtime] Authenticated player joined: ${simPlayer.name} (char=${simPlayer.characterId.slice(0, 8)}, instance=${this.instanceKey}, transfer=${Boolean(consumedTransfer)})`,
       );
@@ -473,6 +479,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (disc.party) {
         this.sendPartyStateToMembers(disc.party);
       }
+      // Task 018: Update Guild online presence immediately on disconnect (zero DB writes!)
+      sharedGuildCoordinator.onPlayerLeft(player.characterId);
     }
 
     this.syncWorldStateToSchema();
@@ -1247,6 +1255,56 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         });
     });
 
+    // ==========================================
+    // Task 018 — Persistent Guild Realtime Handlers (Cross-Room Chat & Presence)
+    // ==========================================
+    this.onMessage(CLIENT_MESSAGE_TYPES.GUILD_CHAT_SEND, (client, raw) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.GUILD_CHAT_SEND)) {
+        this.rejectClient(client, "RATE_LIMITED", "Gửi Guild Chat quá nhanh (chống spam).");
+        return;
+      }
+      const parsed = this.validator.validateGuildChatSend(raw);
+      if (!parsed.ok) {
+        this.rejectClient(client, parsed.code, parsed.message);
+        return;
+      }
+      const actor = this.simulation.players.get(client.sessionId);
+      void sharedGuildCoordinator
+        .sendGuildChat(actor, parsed.data.content)
+        .then((res) => {
+          if (!res.ok) {
+            this.rejectClient(client, res.code, res.message);
+          }
+        })
+        .catch(() => {
+          this.rejectClient(client, "GUILD_CHAT_ERROR", "Không thể gửi tin nhắn Guild lúc này.");
+        });
+    });
+
+    this.onMessage(CLIENT_MESSAGE_TYPES.GUILD_SYNC_REQUEST, (client, raw) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.GUILD_SYNC_REQUEST)) {
+        this.rejectClient(client, "RATE_LIMITED", "Yêu cầu đồng bộ Guild quá nhanh.");
+        return;
+      }
+      const parsed = this.validator.validateGuildSyncRequest(raw);
+      if (!parsed.ok) {
+        this.rejectClient(client, parsed.code, parsed.message);
+        return;
+      }
+      const actor = this.simulation.players.get(client.sessionId);
+      if (!actor || !actor.authenticated || !actor.characterId) {
+        this.rejectClient(client, "GUILD_AUTH_REQUIRED", "Cần đăng nhập nhân vật hợp lệ.");
+        return;
+      }
+      void sharedGuildCoordinator
+        .refreshCharacterGuildFromDb(actor.characterId, true, parsed.data.reason)
+        .catch(() => {
+          this.rejectClient(client, "GUILD_SYNC_ERROR", "Không thể đồng bộ dữ liệu Guild.");
+        });
+    });
+
     this.onMessage(CLIENT_MESSAGE_TYPES.PING, (client, payload: { clientTime?: number }) => {
       client.send(SERVER_EVENT_TYPES.PONG, {
         clientTime: typeof payload?.clientTime === "number" ? payload.clientTime : Date.now(),
@@ -1580,6 +1638,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         });
       }
     }
+
+    // Task 018: Zero-DB cross-room Guild presence broadcast (only emits when zone/online/level changes)
+    sharedGuildCoordinator.syncPresenceTick();
   }
 
   private syncWorldStateToSchema(): void {

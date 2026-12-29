@@ -13,6 +13,7 @@ import { ENV } from "./config/env.js";
 import { apiRateLimiter } from "./middleware/rateLimiter.js";
 import { createAuthRouter } from "./routes/auth.routes.js";
 import { createCharactersRouter } from "./routes/characters.routes.js";
+import { createGuildsRouter } from "./routes/guilds.routes.js";
 import { AppError } from "./utils/errors.js";
 
 const SERVICE_NAME = "infinite-realm-api";
@@ -67,6 +68,8 @@ export function createApp(): Express {
   // Task 014 — Auth & Authoritative Character Persistence routes
   app.use("/api/auth", createAuthRouter());
   app.use("/api/characters", createCharactersRouter());
+  // Task 018 — Persistent Guild & Community routes
+  app.use("/api/guilds", createGuildsRouter());
 
   // 404 handler
   app.use((req: Request, res: Response<ApiErrorResponse>) => {

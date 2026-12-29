@@ -1,0 +1,262 @@
+{
+  "runTag": "g18_vsxds",
+  "total": 35,
+  "passed": 35,
+  "failed": 0,
+  "benchmarks": [
+    {
+      "clients": 2,
+      "dbAvgMs": 3.96,
+      "dbP95Ms": 5.83,
+      "chatAvgMs": 2.06,
+      "chatP95Ms": 2.32,
+      "rssMb": 93.12,
+      "heapUsedMb": 27.49,
+      "avgTickMs": 0.03,
+      "maxTickMs": 0.07,
+      "msgRatePerSec": 3.84,
+      "snapshotBytes": 641,
+      "trackedGuilds": 2
+    },
+    {
+      "clients": 5,
+      "dbAvgMs": 3.42,
+      "dbP95Ms": 7.13,
+      "chatAvgMs": 2.35,
+      "chatP95Ms": 4.15,
+      "rssMb": 94.96,
+      "heapUsedMb": 28.36,
+      "avgTickMs": 0.03,
+      "maxTickMs": 0.07,
+      "msgRatePerSec": 6.83,
+      "snapshotBytes": 1520,
+      "trackedGuilds": 3
+    },
+    {
+      "clients": 10,
+      "dbAvgMs": 3.84,
+      "dbP95Ms": 10.77,
+      "chatAvgMs": 2.8,
+      "chatP95Ms": 9.41,
+      "rssMb": 96.58,
+      "heapUsedMb": 27.82,
+      "avgTickMs": 0.08,
+      "maxTickMs": 0.47,
+      "msgRatePerSec": 6.67,
+      "snapshotBytes": 2398,
+      "trackedGuilds": 3
+    }
+  ],
+  "results": [
+    {
+      "id": "T01",
+      "name": "Create Guild (PostgreSQL persistent)",
+      "pass": true,
+      "detail": "status=201, guildId=b7fff784-8b8e-4eb1-8ee2-fe9b440e173c, members=1, latency=39.6ms"
+    },
+    {
+      "id": "T02",
+      "name": "Duplicate Guild Name rejected",
+      "pass": true,
+      "detail": "status=409, error=GUILD_NAME_TAKEN"
+    },
+    {
+      "id": "T03",
+      "name": "Create Guild while already in Guild rejected",
+      "pass": true,
+      "detail": "status=409, error=ALREADY_IN_GUILD"
+    },
+    {
+      "id": "T04",
+      "name": "Invite Player to Guild",
+      "pass": true,
+      "detail": "status=201, invitationId=9119df87-4268-48f5-9d09-c598a339ba15"
+    },
+    {
+      "id": "T05",
+      "name": "Invite Player already in Guild rejected",
+      "pass": true,
+      "detail": "status=409, error=TARGET_ALREADY_IN_GUILD"
+    },
+    {
+      "id": "T06",
+      "name": "Accept Guild Invitation",
+      "pass": true,
+      "detail": "status=200, memberCount=2, rank=MEMBER"
+    },
+    {
+      "id": "T07",
+      "name": "Decline Guild Invitation",
+      "pass": true,
+      "detail": "decline=200, acceptAfterDecline=409 (INVITATION_ALREADY_RESOLVED)"
+    },
+    {
+      "id": "T08",
+      "name": "Expired Guild Invitation rejected",
+      "pass": true,
+      "detail": "status=410, error=INVITATION_EXPIRED"
+    },
+    {
+      "id": "T09",
+      "name": "Cancel Guild Invitation",
+      "pass": true,
+      "detail": "cancel=200, acceptAfterCancel=409"
+    },
+    {
+      "id": "T10",
+      "name": "Promote Member -> Officer -> Vice Leader",
+      "pass": true,
+      "detail": "toOfficer=200, toVice=200, rank=VICE_LEADER"
+    },
+    {
+      "id": "T11",
+      "name": "Demote Officer -> Member",
+      "pass": true,
+      "detail": "status=200, rank=MEMBER"
+    },
+    {
+      "id": "T14",
+      "name": "Block kicking Leader & unauthorized rank escalation / self-promotion",
+      "pass": true,
+      "detail": "kickLeader=403, selfPromote=400, vicePromoteVice=403, memberKick=403"
+    },
+    {
+      "id": "T12",
+      "name": "Transfer Leadership (1 Leader invariant)",
+      "pass": true,
+      "detail": "leaderCount=1, transferredTo=fcc02445, restored=true"
+    },
+    {
+      "id": "T13",
+      "name": "Kick Member (Vice Leader kicks Member)",
+      "pass": true,
+      "detail": "status=200, memberCount=2, kickedGuild=null"
+    },
+    {
+      "id": "T15",
+      "name": "Leave Guild (Member succeeds; Leader blocked if members remain)",
+      "pass": true,
+      "detail": "leaderLeave=409 (LEADER_MUST_TRANSFER_OR_DISBAND), memberLeave=200"
+    },
+    {
+      "id": "T16",
+      "name": "Disband Guild (Leader only, cascades cleanly)",
+      "pass": true,
+      "detail": "nonLeader=403, leaderDisband=200, dbRowAfter=null"
+    },
+    {
+      "id": "T25",
+      "name": "Guild Announcement permissions & persistence",
+      "pass": true,
+      "detail": "viceUpdate=200, memberBlocked=403"
+    },
+    {
+      "id": "T26",
+      "name": "Guild EXP & Level Up (Server-Authoritative only; HTTP forged blocked)",
+      "pass": true,
+      "detail": "httpForged=403, afterQuestExp=50, afterBossGrant=LV2 (60 EXP)"
+    },
+    {
+      "id": "T27",
+      "name": "Guild Activity Log persistence in PostgreSQL",
+      "pass": true,
+      "detail": "count=23, types=[GUILD_LEVEL_UP, GUILD_EXP_GAINED, MEMBER_JOINED, MEMBER_INVITED, ANNOUNCEMENT_UPDATED, MEMBER_LEFT, MEMBER_KICKED, LEADERSHIP_TRANSFERRED, RANK_CHANGED, GUILD_CREATED]"
+    },
+    {
+      "id": "T33",
+      "name": "Public Guild Search exposes public fields only (zero private leak)",
+      "pass": true,
+      "detail": "found=true, leakedKeys=[]"
+    },
+    {
+      "id": "T28",
+      "name": "Concurrent Invitation Race (5 parallel -> strictly 1 created)",
+      "pass": true,
+      "detail": "succeeded=1/5, dbPendingRows=1"
+    },
+    {
+      "id": "T29",
+      "name": "Concurrent Membership Race (2 guilds accepted simultaneously -> strictly 1 membership)",
+      "pass": true,
+      "detail": "statuses=[200, 409], dbMemberships=1"
+    },
+    {
+      "id": "T30",
+      "name": "Transaction Rollback leaves zero orphan Guild/Member/Log rows",
+      "pass": true,
+      "detail": "status=409, deltas=(G:0, M:0, L:0)"
+    },
+    {
+      "id": "T20",
+      "name": "Guild Chat delivered to same Guild members with server-verified sender & rank",
+      "pass": true,
+      "detail": "sender=Gsxds_ldr, rank=GUILD_LEADER"
+    },
+    {
+      "id": "T21",
+      "name": "Guild Chat isolation (outsiders & other Guilds receive 0 messages)",
+      "pass": true,
+      "detail": "outsiderReceived=0, guild2Received=0"
+    },
+    {
+      "id": "T22",
+      "name": "Cross-Room Guild Chat (Sanctuary Plaza <-> Emerald Outskirts)",
+      "pass": true,
+      "detail": "roomA=K_LTQvXI5, roomB=8KQPI5Rbb, latency=6.36ms"
+    },
+    {
+      "id": "T23",
+      "name": "Guild Chat XSS sanitization, forged field block & rate limit",
+      "pass": true,
+      "detail": "sanitized=&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;, forgedCode=FORBIDDEN_CLIENT_FIELD, rateLimit=RATE_LIMITED"
+    },
+    {
+      "id": "T31",
+      "name": "Party & Guild coexistence / zero cross-channel leakage",
+      "pass": true,
+      "detail": "partyMembers=2, partyChatToOutsider=true, partyChatLeakToGuildmate=0, guildChatLeakToPartymate=0"
+    },
+    {
+      "id": "T32",
+      "name": "World Zone Transition preserves Guild membership & live Guild Chat",
+      "pass": true,
+      "detail": "transferReady=true, dest=inst_f1_sanctuary_plaza_01, postTransitionChat=true"
+    },
+    {
+      "id": "T24",
+      "name": "Guild Member Online/Offline Presence & Zone/Instance sync",
+      "pass": true,
+      "detail": "onlineZoneDetected=true, offlineDetected=true"
+    },
+    {
+      "id": "T17",
+      "name": "Guild persists after Client Disconnect",
+      "pass": true,
+      "detail": "guildId=b7fff784-8b8e-4eb1-8ee2-fe9b440e173c, level=2, members=4"
+    },
+    {
+      "id": "T18",
+      "name": "Guild persists across REAL API Server restart",
+      "pass": true,
+      "detail": "preRestart=Aether Order sxds LV2, postRestart=Aether Order sxds LV2"
+    },
+    {
+      "id": "T19",
+      "name": "Guild & Cross-Room Chat persist across REAL Realtime Server restart",
+      "pass": true,
+      "detail": "preRestartChat=true, postRestartChat=true"
+    },
+    {
+      "id": "T34",
+      "name": "No duplicate Guild events & stable memory across multi-client load",
+      "pass": true,
+      "detail": "duplicateEvents=0, heapDelta=1.46MB, leakedPlayers=0"
+    },
+    {
+      "id": "T35",
+      "name": "Chrome GPU E2E Guild UI (KeyG + Cross-Room Chat + 6 screenshots + 5/5 build + 0 errors)",
+      "pass": true,
+      "detail": "chatSyncedInUi=true, chromeFps=98, screenshots=6, distOk=true, consoleErrors=0, pageErrors=0"
+    }
+  ]
+}

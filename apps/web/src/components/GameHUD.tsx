@@ -12,6 +12,7 @@ import {
   ExitDungeonConfirmation,
 } from "./DungeonModals";
 import { EquipmentPanel } from "./EquipmentPanel";
+import { GuildPanel } from "./GuildPanel";
 import { InventoryPanel } from "./InventoryPanel";
 import { PartyChatBox } from "./PartyChatBox";
 import { PartyHUD } from "./PartyHUD";
@@ -49,6 +50,8 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
   const toggleEquipmentPanel = useGameStore((state) => state.toggleEquipmentPanel);
   const questPanelOpen = useGameStore((state) => state.questPanelOpen);
   const toggleQuestPanel = useGameStore((state) => state.toggleQuestPanel);
+  const guildPanelOpen = useGameStore((state) => state.guildPanelOpen);
+  const toggleGuildPanel = useGameStore((state) => state.toggleGuildPanel);
   const mouseSensitivity = useGameStore((state) => state.mouseSensitivity);
   const setMouseSensitivity = useGameStore((state) => state.setMouseSensitivity);
   const requestSpawnAtZone = useGameStore((state) => state.requestSpawnAtZone);
@@ -277,6 +280,9 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
       {/* Center Quest Journal Panel (KeyJ) */}
       <QuestJournalPanel />
 
+      {/* Center Persistent Guild Community Panel (KeyG) */}
+      <GuildPanel />
+
       {/* Top-Center Quest Notification Toast */}
       <QuestNotification />
 
@@ -333,7 +339,7 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
       ) : null}
 
       {/* Bottom-Center: Nearby NPC Interaction Prompt (Priority over Loot) */}
-      {!activeDialogue && !inventoryPanelOpen && !equipmentPanelOpen && !questPanelOpen && nearbyNpc ? (
+      {!activeDialogue && !inventoryPanelOpen && !equipmentPanelOpen && !questPanelOpen && !guildPanelOpen && nearbyNpc ? (
         <div
           className="hud-npc-prompt"
           data-testid="npc-interaction-prompt"
@@ -363,6 +369,7 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
       !inventoryPanelOpen &&
       !equipmentPanelOpen &&
       !questPanelOpen &&
+      !guildPanelOpen &&
       !nearbyNpc &&
       nearbyLoot ? (
         <div
@@ -403,6 +410,7 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
       !inventoryPanelOpen &&
       !equipmentPanelOpen &&
       !questPanelOpen &&
+      !guildPanelOpen &&
       inventory.feedbackMessage ? (
         <div
           className={`hud-loot-toast ${
@@ -420,6 +428,7 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
       !inventoryPanelOpen &&
       !equipmentPanelOpen &&
       !questPanelOpen &&
+      !guildPanelOpen &&
       !anyDungeonModalOpen &&
       !nearbyNpc &&
       !nearbyLoot &&
@@ -436,6 +445,7 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
       !inventoryPanelOpen &&
       !equipmentPanelOpen &&
       !questPanelOpen &&
+      !guildPanelOpen &&
       !anyDungeonModalOpen &&
       !nearbyNpc &&
       !nearbyLoot &&
@@ -459,6 +469,14 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
           >
             {telemetry.animationState}
           </span>
+          <button
+            type="button"
+            className={`hud-btn ${guildPanelOpen ? "hud-btn-active" : ""}`}
+            data-testid="toggle-guild-btn"
+            onClick={toggleGuildPanel}
+          >
+            Guild [G]
+          </button>
           <button
             type="button"
             className={`hud-btn ${questPanelOpen ? "hud-btn-active" : ""}`}
@@ -731,6 +749,10 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
           <div className="control-group">
             <kbd className="keycap">J</kbd>
             <span>Nhiệm vụ</span>
+          </div>
+          <div className="control-group">
+            <kbd className="keycap">G</kbd>
+            <span>Guild</span>
           </div>
           <div className="control-group">
             <kbd className="keycap keycap-wide">Mouse</kbd>
