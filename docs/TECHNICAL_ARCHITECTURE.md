@@ -1,7 +1,7 @@
 # TECHNICAL ARCHITECTURE — INFINITE REALM ONLINE
 
-- **Phiên bản:** 0.2 (Cập nhật Task 014 — Player Persistence & Database Foundation)
-- **Trạng thái:** PostgreSQL 17.12 + Prisma 6 đang vận hành thực tế trên `localhost:5432` (`infinite_realm`); hệ thống Auth, Character và Persistence API đã tích hợp hoàn chỉnh với Frontend và Monorepo.
+- **Phiên bản:** 0.3 (Cập nhật Task 015 — Server-Authoritative Multiplayer Foundation)
+- **Trạng thái:** PostgreSQL 17.12 + Prisma 6 đang vận hành thực tế (`localhost:5432`); Express API (`:3001`) đã siết quyền `READ`/`PLAYER_ACTION`/`SERVER_EVENT`; Colyseus Realtime Server (`:2567`) chạy mô phỏng gameplay authoritative `20 Hz` (Movement, Combat, 4 Skills, 7-state Enemy AI, Loot, Dungeon 3 waves + 3-Phase Boss) ghi bất đồng bộ qua `PersistenceQueue` (retry + idempotent) vào PostgreSQL 17 và đồng bộ prediction/reconciliation + remote players với `apps/web`.
 
 ---
 
@@ -81,16 +81,16 @@ INFINITE REALM ONLINE sử dụng kiến trúc **monorepo** tách biệt thành 
 
 | Hạng mục | Chi tiết |
 | --- | --- |
-| Công nghệ | Colyseus + WebSocket |
-| Cổng mặc định | `2567` |
-| Trạng thái | Chưa khởi tạo mã nguồn (mới có thư mục workspace) |
+| Công nghệ | Colyseus `0.18.12` + `@colyseus/schema` `5` + WebSocket + Prisma 6 |
+| Cổng mặc định | `2567` (`/health`, `/metrics`) |
+| Tick mô phỏng | Cố định **20 Hz** (`SimulationClock`, `50 ms/tick`) |
+| Trạng thái | **Hoạt động (Task 015 — Server-Authoritative)** |
 
-**Trách nhiệm dự kiến:**
-- Quản lý phòng chơi (Colyseus Rooms) theo khu vực/bản đồ/trận đấu.
-- Đồng bộ vị trí, hành động, trạng thái nhân vật theo thời gian thực.
-- Xác thực kết nối (token từ `apps/api`) trước khi vào phòng.
-- Sử dụng Redis (dự kiến) cho presence, pub/sub hoặc mở rộng nhiều node.
-- Định nghĩa schema trạng thái phòng và message protocol dùng chung trong `packages/shared`.
+**Trách nhiệm đã triển khai (Task 015):**
+- `rooms/WorldRoom.ts`: lớp mạng mỏng quản lý kết nối, xác thực JWT + `PlayerSession` + Character ownership (`AuthVerifier`), giữ 15s grace window cho reconnect, rate limiting & input validation.
+- `simulation/`: `GameSimulation`, `SimulationClock`, `ServerPhysicsWorld`, `MovementSimulation`, `CombatSimulation`, `SkillSimulation`, `EnemySimulation` (7 states), `DungeonSimulation` (3 waves + 2 gates + 3-Phase `ANCIENT RUIN GUARDIAN`).
+- `validation/`: `InputValidator` (Zod `.strict()` chặn mọi trường giả), `MovementValidator` (sequence đơn điệu), `CombatValidator` (range/facing/LOS/MP/cooldown), `MessageRateLimiter`.
+- `events/` & `persistence/`: `GameplayEventBus`, `AuthoritativeGameplaySink` (`TrustedServerContext` + `prisma.$transaction` + `FOR UPDATE`), `PersistenceQueue` (bất đồng bộ, retry exponential backoff, idempotent `eventId`).
 
 ---
 

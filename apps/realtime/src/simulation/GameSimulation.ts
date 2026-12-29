@@ -1,0 +1,494 @@
+import crypto from "node:crypto";
+import type {
+  ClientAttackIntentPayload,
+  ClientLootPickupPayload,
+  ClientMoveInputPayload,
+  ClientNpcInteractPayload,
+  ClientSkillIntentPayload,
+  FullCharacterSnapshotDTO,
+} from "@infinite-realm/shared";
+import {
+  computeSimFinalStats,
+  OVERWORLD_ENEMY_SPECS,
+  PROGRESSION_RULES,
+  resolveZoneAt,
+  SIM_NPC_LOCATIONS,
+} from "../config/WorldSimulationConfig.js";
+import type { GameplayEventBus } from "../events/GameplayEventBus.js";
+import { CombatValidator } from "../validation/CombatValidator.js";
+import { MovementValidator } from "../validation/MovementValidator.js";
+import { CombatSimulation, type AttackAttemptResult } from "./CombatSimulation.js";
+import { DungeonSimulation } from "./DungeonSimulation.js";
+import { EnemySimulation } from "./EnemySimulation.js";
+import { MovementSimulation } from "./MovementSimulation.js";
+import { ServerPhysicsWorld } from "./ServerPhysicsWorld.js";
+import type {
+  SimDungeonInstance,
+  SimEnemy,
+  SimLootDrop,
+  SimPlayer,
+  SimProjectile,
+} from "./SimEntities.js";
+import { SkillSimulation, type SkillCastResult } from "./SkillSimulation.js";
+
+/**
+ * Master Authoritative Game Simulation (100% decoupled from Colyseus networking).
+ * Runs at fixed 20 Hz ticks, owns all players, enemies, loot drops, projectiles,
+ * and dungeon instances, and emits uniquely-ID'd GameplayEvents for networking & persistence.
+ */
+export class GameSimulation {
+  public readonly eventBus: GameplayEventBus;
+  public readonly overworldPhysics: ServerPhysicsWorld;
+  public readonly players = new Map<string, SimPlayer>();
+  public readonly enemies = new Map<string, SimEnemy>();
+  public readonly lootDrops = new Map<string, SimLootDrop>();
+  public readonly projectiles: SimProjectile[] = [];
+
+  private readonly movementValidator = new MovementValidator();
+  private readonly combatValidator = new CombatValidator();
+  private readonly movementSim = new MovementSimulation();
+  private readonly combatSim: CombatSimulation;
+  private readonly skillSim: SkillSimulation;
+  private readonly enemySim: EnemySimulation;
+  public readonly dungeonSim: DungeonSimulation;
+
+  constructor(eventBus: GameplayEventBus) {
+    this.eventBus = eventBus;
+    this.overworldPhysics = ServerPhysicsWorld.createOverworldFloor1();
+    this.combatSim = new CombatSimulation(this.combatValidator, eventBus);
+    this.skillSim = new SkillSimulation(this.combatValidator, this.combatSim, eventBus);
+    this.enemySim = new EnemySimulation(this.combatSim);
+    this.dungeonSim = new DungeonSimulation(this.combatSim, eventBus);
+
+    this.spawnOverworldEnemies();
+  }
+
+  private spawnOverworldEnemies(): void {
+    for (const spec of OVERWORLD_ENEMY_SPECS) {
+      this.enemies.set(spec.id, {
+        id: spec.id,
+        spec,
+        dungeonInstanceId: "",
+        waveNumber: 0,
+        x: spec.x,
+        y: 0,
+        z: spec.z,
+        rotY: spec.rotY,
+        hp: spec.maxHp,
+        maxHp: spec.maxHp,
+        aiState: "IDLE",
+        targetSessionId: null,
+        attackCooldownRemaining: 0,
+        hurtTimer: 0,
+        respawnTimer: 0,
+        patrolTimer: 1.5,
+        patrolTargetX: spec.x,
+        patrolTargetZ: spec.z,
+        deathCycle: 0,
+        bossPhase: 1,
+        bossSkillCooldowns: {},
+        activeSkillId: "",
+      });
+    }
+  }
+
+  public getPhysicsForInstance(dungeonInstanceId: string): ServerPhysicsWorld {
+    if (!dungeonInstanceId) return this.overworldPhysics;
+    return this.dungeonSim.getInstance(dungeonInstanceId)?.physics ?? this.overworldPhysics;
+  }
+
+  public addAuthenticatedPlayer(
+    sessionId: string,
+    character: FullCharacterSnapshotDTO,
+  ): SimPlayer {
+    const equippedItemIds = character.equipment.map((e) => e.itemId);
+    const finalStats = computeSimFinalStats(character.baseStats, equippedItemIds);
+    const safeX = character.mapId === "dungeon_aethelgard_ruins" ? 0 : character.position.x;
+    const safeY = character.mapId === "dungeon_aethelgard_ruins" ? 0 : character.position.y;
+    const safeZ = character.mapId === "dungeon_aethelgard_ruins" ? -7 : character.position.z;
+
+    const player: SimPlayer = {
+      sessionId,
+      userId: character.userId,
+      characterId: character.id,
+      authenticated: true,
+      name: character.name,
+      mapId: "floor_01_aethelgard",
+      zoneId: resolveZoneAt("floor_01_aethelgard", safeX, safeZ),
+      dungeonInstanceId: "",
+      x: safeX,
+      y: safeY,
+      z: safeZ,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      rotY: character.position.rotationY,
+      grounded: true,
+      animState: "IDLE",
+      baseStats: { ...character.baseStats },
+      equippedItemIds,
+      finalStats,
+      hp: Math.min(finalStats.maxHp, Math.max(0, character.baseStats.currentHp)),
+      mp: Math.min(finalStats.maxMp, Math.max(0, character.baseStats.currentMp)),
+      level: character.progression.level,
+      exp: character.progression.exp,
+      attributePoints: character.progression.attributePoints,
+      gold: character.gold,
+      isDead: character.baseStats.currentHp <= 0,
+      attackCooldownRemaining: 0,
+      skillCooldowns: { 1: 0, 2: 0, 3: 0, 4: 0 },
+      battleFocusRemaining: 0,
+      lastProcessedSeq: 0,
+      pendingInput: null,
+      jumpQueued: false,
+      checkpointTimer: 0,
+      joinedAt: Date.now(),
+      disconnected: false,
+    };
+    this.players.set(sessionId, player);
+    return player;
+  }
+
+  /**
+   * Backward-compatible guest presence for legacy Task 003 multiplayer smoke tests.
+   * Guest players have ZERO database write/reward authority (`authenticated = false`).
+   */
+  public addGuestPlayer(sessionId: string, name: string): SimPlayer {
+    const baseStats = { str: 10, vit: 10, agi: 10, dex: 10, currentHp: 100, currentMp: 100 };
+    const finalStats = computeSimFinalStats(baseStats, []);
+    const player: SimPlayer = {
+      sessionId,
+      userId: "",
+      characterId: "",
+      authenticated: false,
+      name: name.trim() || `Adventurer-${sessionId.slice(0, 6)}`,
+      mapId: "floor_01_aethelgard",
+      zoneId: "STARTING_CITY",
+      dungeonInstanceId: "",
+      x: 0,
+      y: 0,
+      z: -7,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      rotY: 0,
+      grounded: true,
+      animState: "IDLE",
+      baseStats,
+      equippedItemIds: [],
+      finalStats,
+      hp: finalStats.maxHp,
+      mp: finalStats.maxMp,
+      level: 1,
+      exp: 0,
+      attributePoints: 0,
+      gold: 0,
+      isDead: false,
+      attackCooldownRemaining: 0,
+      skillCooldowns: { 1: 0, 2: 0, 3: 0, 4: 0 },
+      battleFocusRemaining: 0,
+      lastProcessedSeq: 0,
+      pendingInput: null,
+      jumpQueued: false,
+      checkpointTimer: 0,
+      joinedAt: Date.now(),
+      disconnected: false,
+    };
+    this.players.set(sessionId, player);
+    return player;
+  }
+
+  public removePlayer(sessionId: string): void {
+    const player = this.players.get(sessionId);
+    if (!player) return;
+
+    if (player.authenticated && !player.dungeonInstanceId) {
+      this.emitCheckpoint(player);
+    }
+    if (player.dungeonInstanceId) {
+      this.dungeonSim.exitInstance(player, this.enemies, this.lootDrops);
+    }
+
+    // Clear enemy aggro referencing removed player
+    for (const enemy of this.enemies.values()) {
+      if (enemy.targetSessionId === sessionId) {
+        enemy.targetSessionId = null;
+      }
+    }
+
+    this.players.delete(sessionId);
+  }
+
+  public applyMoveInput(
+    sessionId: string,
+    payload: ClientMoveInputPayload,
+  ): { readonly ok: true } | { readonly ok: false; readonly code: string; readonly message: string } {
+    const player = this.players.get(sessionId);
+    if (!player) {
+      return { ok: false, code: "PLAYER_NOT_FOUND", message: "Người chơi chưa tham gia phòng." };
+    }
+    const res = this.movementValidator.validateAndNormalize(payload, player.lastProcessedSeq);
+    if (!res.ok) return res;
+
+    player.lastProcessedSeq = res.input.seq;
+    player.pendingInput = res.input;
+    if (res.input.jump && player.grounded) {
+      player.jumpQueued = true;
+    }
+    return { ok: true };
+  }
+
+  public handleAttackIntent(
+    sessionId: string,
+    payload: ClientAttackIntentPayload,
+    rng?: () => number,
+  ): AttackAttemptResult {
+    const player = this.players.get(sessionId);
+    if (!player) {
+      return { ok: false, code: "PLAYER_NOT_FOUND", message: "Người chơi không tồn tại." };
+    }
+    return this.combatSim.executeNormalAttack({
+      player,
+      facingYaw: payload.facingYaw,
+      targetEnemyId: payload.targetEnemyId,
+      enemies: this.enemies.values(),
+      physics: this.getPhysicsForInstance(player.dungeonInstanceId),
+      lootDrops: this.lootDrops,
+      onEnemyDeath: (enemy) => this.dungeonSim.onEnemyKilled(enemy, this.enemies),
+      rng,
+    });
+  }
+
+  public handleSkillIntent(
+    sessionId: string,
+    payload: ClientSkillIntentPayload,
+    rng?: () => number,
+  ): SkillCastResult {
+    const player = this.players.get(sessionId);
+    if (!player) {
+      return { ok: false, code: "PLAYER_NOT_FOUND", message: "Người chơi không tồn tại." };
+    }
+    return this.skillSim.executeSkill({
+      player,
+      slot: payload.slot,
+      facingYaw: payload.facingYaw,
+      targetEnemyId: payload.targetEnemyId,
+      enemies: this.enemies.values(),
+      projectiles: this.projectiles,
+      physics: this.getPhysicsForInstance(player.dungeonInstanceId),
+      lootDrops: this.lootDrops,
+      onEnemyDeath: (enemy) => this.dungeonSim.onEnemyKilled(enemy, this.enemies),
+      rng,
+    });
+  }
+
+  public handleLootPickup(
+    sessionId: string,
+    payload: ClientLootPickupPayload,
+  ): { readonly ok: true; readonly drop: SimLootDrop } | { readonly ok: false; readonly code: string; readonly message: string } {
+    const player = this.players.get(sessionId);
+    if (!player || player.isDead) {
+      return { ok: false, code: "PLAYER_CANNOT_PICKUP", message: "Không thể nhặt vật phẩm lúc này." };
+    }
+    const drop = this.lootDrops.get(payload.dropId);
+    if (!drop || drop.claimed) {
+      return { ok: false, code: "LOOT_UNAVAILABLE", message: "Vật phẩm đã được nhặt hoặc không tồn tại." };
+    }
+    if (drop.dungeonInstanceId !== player.dungeonInstanceId) {
+      return { ok: false, code: "LOOT_WRONG_INSTANCE", message: "Vật phẩm không nằm trong khu vực hiện tại." };
+    }
+
+    const now = Date.now();
+    if (now > drop.expiresAt) {
+      this.lootDrops.delete(drop.dropId);
+      return { ok: false, code: "LOOT_EXPIRED", message: "Vật phẩm đã biến mất." };
+    }
+
+    // Loot ownership lock: killer has exclusive rights for 15s (prevents ninja-loot race)
+    if (
+      drop.ownerCharacterId &&
+      now < drop.ownerLockUntil &&
+      player.characterId !== drop.ownerCharacterId
+    ) {
+      return {
+        ok: false,
+        code: "LOOT_OWNED_BY_OTHER",
+        message: "Vật phẩm đang thuộc quyền ưu tiên của người hạ quái.",
+      };
+    }
+
+    const dist = Math.hypot(player.x - drop.x, player.z - drop.z);
+    if (dist > PROGRESSION_RULES.lootPickupRange) {
+      return { ok: false, code: "LOOT_OUT_OF_RANGE", message: "Bạn đứng quá xa vật phẩm để nhặt." };
+    }
+
+    // Atomic single-thread simulation claim (guarantees zero race duplication across 2 clients!)
+    drop.claimed = true;
+    this.lootDrops.delete(drop.dropId);
+
+    this.eventBus.emit({
+      type: "LOOT_CLAIMED",
+      eventId: `lclaim_${drop.dropId}`,
+      dropId: drop.dropId,
+      claimerSessionId: player.sessionId,
+      claimerCharacterId: player.characterId,
+      claimerAuthenticated: player.authenticated,
+      itemId: drop.itemId,
+      itemName: drop.itemName,
+      quantity: drop.quantity,
+      dungeonInstanceId: drop.dungeonInstanceId,
+      timestamp: now,
+    });
+
+    return { ok: true, drop };
+  }
+
+  public handleNpcInteract(
+    sessionId: string,
+    payload: ClientNpcInteractPayload,
+  ): { readonly ok: true } | { readonly ok: false; readonly code: string; readonly message: string } {
+    const player = this.players.get(sessionId);
+    if (!player || player.isDead || player.dungeonInstanceId) {
+      return { ok: false, code: "CANNOT_INTERACT_NPC", message: "Không thể nói chuyện với NPC lúc này." };
+    }
+    const npc = SIM_NPC_LOCATIONS[payload.npcId];
+    if (!npc) {
+      return { ok: false, code: "NPC_NOT_FOUND", message: "NPC không tồn tại." };
+    }
+    const dist = Math.hypot(player.x - npc.x, player.z - npc.z);
+    if (dist > PROGRESSION_RULES.npcInteractRange) {
+      return { ok: false, code: "NPC_OUT_OF_RANGE", message: "Bạn đứng quá xa NPC." };
+    }
+    if (!this.overworldPhysics.hasLineOfSightXZ(player.x, player.z, npc.x, npc.z)) {
+      return { ok: false, code: "NPC_LOS_BLOCKED", message: "Không thể tương tác NPC xuyên tường." };
+    }
+
+    this.eventBus.emit({
+      type: "NPC_INTERACT",
+      eventId: `npc_${player.characterId || player.sessionId}_${npc.id}_${crypto.randomBytes(4).toString("hex")}`,
+      sessionId: player.sessionId,
+      characterId: player.characterId,
+      authenticated: player.authenticated,
+      npcId: npc.id,
+      timestamp: Date.now(),
+    });
+    return { ok: true };
+  }
+
+  public handleDungeonEnter(
+    sessionId: string,
+    dungeonId: string,
+    recovered?: { readonly instanceId: string; readonly wavesCleared: number },
+  ): { readonly ok: true; readonly instance: SimDungeonInstance } | { readonly ok: false; readonly code: string; readonly message: string } {
+    const player = this.players.get(sessionId);
+    if (!player || player.isDead) {
+      return { ok: false, code: "CANNOT_ENTER_DUNGEON", message: "Không thể vào Dungeon lúc này." };
+    }
+    if (dungeonId !== "dungeon_aethelgard_ancient_ruins") {
+      return { ok: false, code: "DUNGEON_NOT_FOUND", message: `Dungeon "${dungeonId}" không tồn tại.` };
+    }
+    const instance = this.dungeonSim.startInstance({
+      player,
+      dungeonId,
+      enemies: this.enemies,
+      recoveredInstanceId: recovered?.instanceId,
+      recoveredWavesCleared: recovered?.wavesCleared,
+    });
+    return { ok: true, instance };
+  }
+
+  public handleDungeonExit(sessionId: string): boolean {
+    const player = this.players.get(sessionId);
+    if (!player) return false;
+    return this.dungeonSim.exitInstance(player, this.enemies, this.lootDrops);
+  }
+
+  public handlePlayerRespawn(sessionId: string): boolean {
+    const player = this.players.get(sessionId);
+    if (!player || !player.isDead) return false;
+    if (player.dungeonInstanceId) {
+      this.dungeonSim.exitInstance(player, this.enemies, this.lootDrops);
+    }
+    player.isDead = false;
+    player.hp = player.finalStats.maxHp;
+    player.mp = player.finalStats.maxMp;
+    player.x = 0;
+    player.y = 0;
+    player.z = -7;
+    player.vx = 0;
+    player.vy = 0;
+    player.vz = 0;
+    player.mapId = "floor_01_aethelgard";
+    player.zoneId = "STARTING_CITY";
+    return true;
+  }
+
+  /**
+   * Executes one fixed-timestep authoritative simulation tick (default 50ms / 20 Hz).
+   * Strictly synchronous — ZERO database I/O ever blocks this tick!
+   */
+  public step(dt: number): void {
+    const now = Date.now();
+
+    // 1. Step all players (movement, gravity, collisions, resources, periodic checkpoints)
+    for (const player of this.players.values()) {
+      const physics = this.getPhysicsForInstance(player.dungeonInstanceId);
+      this.movementSim.stepPlayer(player, physics, dt);
+      this.skillSim.tickPlayerResources(player, dt);
+
+      if (player.authenticated && !player.disconnected && !player.dungeonInstanceId) {
+        player.checkpointTimer += dt;
+        if (player.checkpointTimer >= 8.0) {
+          player.checkpointTimer = 0;
+          this.emitCheckpoint(player);
+        }
+      }
+    }
+
+    // 2. Step projectiles (Arcane Bolt movement + wall collision + enemy hit)
+    this.skillSim.stepProjectiles({
+      projectiles: this.projectiles,
+      players: this.players,
+      enemies: this.enemies,
+      getPhysics: (instId) => this.getPhysicsForInstance(instId),
+      lootDrops: this.lootDrops,
+      onEnemyDeath: (enemy) => this.dungeonSim.onEnemyKilled(enemy, this.enemies),
+      dt,
+    });
+
+    // 3. Step all non-boss enemies (7-state AI FSM + aggro + melee + respawn)
+    for (const enemy of this.enemies.values()) {
+      if (enemy.spec.isBoss) continue;
+      const physics = this.getPhysicsForInstance(enemy.dungeonInstanceId);
+      this.enemySim.stepEnemy(enemy, this.players.values(), physics, dt);
+    }
+
+    // 4. Step Dungeon bosses & telegraph AoE impacts
+    this.dungeonSim.stepBossesAndTelegraphs(this.enemies, this.players, dt);
+
+    // 5. Expire old unclaimed ground loot drops
+    for (const [dropId, drop] of this.lootDrops.entries()) {
+      if (now >= drop.expiresAt) {
+        this.lootDrops.delete(dropId);
+      }
+    }
+  }
+
+  private emitCheckpoint(player: SimPlayer): void {
+    this.eventBus.emit({
+      type: "PLAYER_CHECKPOINT",
+      eventId: `ckpt_${player.characterId}_${Date.now()}`,
+      characterId: player.characterId,
+      authenticated: player.authenticated,
+      mapId: player.mapId,
+      zoneId: player.zoneId,
+      x: Number(player.x.toFixed(3)),
+      y: Number(player.y.toFixed(3)),
+      z: Number(player.z.toFixed(3)),
+      rotY: Number(player.rotY.toFixed(4)),
+      currentHp: Math.round(player.hp),
+      currentMp: Math.floor(player.mp),
+      timestamp: Date.now(),
+    });
+  }
+}

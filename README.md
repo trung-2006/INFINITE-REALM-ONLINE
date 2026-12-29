@@ -2,7 +2,7 @@
 
 Dự án MMORPG 3D Anime Fantasy chạy trực tiếp trên trình duyệt, xây dựng theo kiến trúc monorepo với frontend 3D (Babylon.js 9), backend API (Express 5), máy chủ realtime (Colyseus 0.18) và định hướng hạ tầng dữ liệu (PostgreSQL + Prisma, Redis).
 
-> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 014** (Monorepo 5 workspaces, Third-Person Character Controller, World Environment Floor 1, NPC **Aeliana**, Enemy & Combat, Progression, Active Skills `1–4`, Inventory `[B]`, Equipment `[V]`, Quest `[J]`, Dungeon **AETHELGARD ANCIENT RUINS** + Boss 3 Phase **ANCIENT RUIN GUARDIAN**, và **Task 014 — Player Persistence & Database Foundation** trên **PostgreSQL 17.12 + Prisma 6** thật với 13 bảng, Auth bcrypt/JWT/Session, Character CRUD, 5 Repositories, `PlayerLoadService`/`PlayerSaveService`, Login/Register/Character Select/Loading UI — kiểm thử **31/31 PASS** + Chrome GPU E2E reload persistence `127 FPS`, `0` lỗi console).
+> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 015** (Monorepo 5 workspaces, Third-Person Character Controller, World Environment Floor 1, NPC **Aeliana**, Enemy & Combat, Progression, Active Skills `1–4`, Inventory `[B]`, Equipment `[V]`, Quest `[J]`, Dungeon **AETHELGARD ANCIENT RUINS** + Boss 3 Phase **ANCIENT RUIN GUARDIAN**, **Task 014 / 014-A — Player Persistence & Security Hardening** trên **PostgreSQL 17.12 + Prisma 6** thật, và **Task 015 — Server-Authoritative Multiplayer Foundation** trên **Colyseus 0.18 (20 Hz)** với Movement/Combat/Skills/Enemy AI/Loot/Dungeon/Boss authoritative, `PersistenceQueue` bất đồng bộ retry + idempotent, Prediction/Reconciliation & Remote Player 3D sync — **25/25** test Task 015 + **14/14** regression Task 014-A + **5/5** build/typecheck PASS, benchmark 10 live clients `avgTick = 0.131 ms`).
 
 ---
 
@@ -62,7 +62,12 @@ INFINITE-REALM-ONLINE/
 │   ├── TASK_014_DESIGN.md
 │   ├── SECURITY_NOTES.md
 │   ├── TASK_014_REPORT.md
-│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 014)
+│   ├── TASK_014A_SECURITY_AUDIT.md
+│   ├── TASK_014A_REPORT.md
+│   ├── TASK_015_AUDIT.md
+│   ├── TASK_015_DESIGN.md
+│   ├── TASK_015_REPORT.md
+│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 015)
 ├── scripts/
 ├── .gitignore
 ├── .env.example

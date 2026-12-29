@@ -1,8 +1,8 @@
-# SECURITY NOTES — INFINITE REALM ONLINE (TASK 014 & TASK 014-A)
+# SECURITY NOTES — INFINITE REALM ONLINE (TASK 014, 014-A & TASK 015)
 
 - **Dự án:** INFINITE REALM ONLINE (`C:\Projects\INFINITE-REALM-ONLINE`)
-- **Phạm vi:** Account System, Authentication, Authorization, Gameplay Authority Boundary (`READ` / `PLAYER_ACTION` / `SERVER_EVENT`), Concurrency Locking & PostgreSQL/Prisma
-- **Ngày cập nhật:** 2026-12-29 (cập nhật sau Task 014-A Hardening)
+- **Phạm vi:** Account System, Authentication, Authorization, REST Authority Boundary (`READ` / `PLAYER_ACTION` / `SERVER_EVENT`), Colyseus Server-Authoritative Multiplayer (`20 Hz`), Concurrency Locking & PostgreSQL/Prisma
+- **Ngày cập nhật:** 2026-12-29 (cập nhật sau Task 015)
 
 ---
 
@@ -26,12 +26,15 @@
 | 14 | **Unforgeable `TrustedServerContext` (Task 014-A)** | `ServerGameplayAuthorityService` (`IAuthoritativeGameplaySink`) bắt buộc ngữ cảnh `TrustedServerContext` gắn private `unique symbol` (`TRUSTED_SERVER_BRAND`). Tuyệt đối **không nhúng secret tĩnh trong `apps/web`** để giả lập trusted server. | **VERIFIED** |
 | 15 | **Concurrency & Row-Level Locking (Task 014-A)** | Mọi mutation nhân vật đều thực thi trong `prisma.$transaction(...)` kèm `SELECT id FROM characters WHERE id = $1::uuid AND deleted_at IS NULL FOR UPDATE` + `updateMany` có điều kiện nguyên tử. Đã kiểm chứng thực tế với 10 request song song nhận thưởng Quest, 10 request song song nhận thưởng Dungeon, 19 request song song cộng điểm thuộc tính và 5 request song song dùng Potion: **0 double-claim, 0 số âm, 0 race exploit**. | **VERIFIED** |
 | 16 | **HP Self-Heal Prevention (Task 014-A)** | `PATCH /api/characters/:id` chỉ cho phép đồng bộ giảm `currentHp` (`<= persisted currentHp`), chặn triệt để client tự hồi đầy HP miễn phí không qua Health Potion. | **VERIFIED** |
+| 17 | **Realtime WebSocket Auth & Ownership (Task 015)** | `WorldRoom.onJoin` xác thực JWT + `PlayerSession` chưa thu hồi trên PostgreSQL + đối chiếu `character.userId === jwt.sub`. Mọi nỗ lực join bằng `characterId` của tài khoản khác bị từ chối ngay (`FORBIDDEN`). | **VERIFIED** |
+| 18 | **Input-Only Strict Realtime Protocol & Anti-Replay (Task 015)** | Toàn bộ message client dùng Zod `.strict()` + chặn trường cấm (`x/y/z/damage/enemyHp/enemyDead/exp/gold/itemId/quest/dungeon`) + wildcard `"*"` chặn message lạ + `seq` tăng đơn điệu chống replay + `MessageRateLimiter` trượt. | **VERIFIED** |
+| 19 | **Server Combat/Skill/Loot/Dungeon Authority & Idempotent Async DB Queue (Task 015)** | Sát thương, tầm đánh, góc hướng, LOS xuyên tường, MP, cooldown, Enemy AI, Loot owner-lock (15s) + claim nguyên tử, Dungeon 3 waves & 3-Phase Boss đều do máy chủ quyết định và ghi PostgreSQL qua `PersistenceQueue` (retry + idempotent `eventId` + `FOR UPDATE`). | **VERIFIED** |
 
 ---
 
-## 2. Khuyến nghị & Giới hạn Trung thực (Sau Task 014-A)
+## 2. Khuyến nghị & Giới hạn Trung thực (Sau Task 015)
 
-1. **HTTPS & HttpOnly Secure Cookie:** Khi triển khai lên môi trường Internet, chuyển lưu token từ `sessionStorage` sang `HttpOnly + Secure + SameSite=Strict` cookie kết hợp cơ chế Refresh Token xoay vòng.
-2. **Redis-backed Rate Limiting & Distributed Dungeon State:** Khi mở rộng nhiều node API/Realtime, chuyển store của `express-rate-limit` và `ServerDungeonStateRegistry` sang Redis.
-3. **Server-Authoritative Combat & Movement (Colyseus — Chưa triển khai trong Task 014-A):** Vì chưa có máy chủ chiến đấu Colyseus, **chưa thể tuyên bố Dungeon hay Combat đã chống gian lận hoàn chỉnh end-to-end**; tuy nhiên bề mặt gian lận REST HTTP đã bị đóng triệt để và interface `IAuthoritativeGameplaySink` đã sẵn sàng để Colyseus đẩy sự kiện thật ở task tiếp theo.
+1. **HTTPS / WSS & HttpOnly Secure Cookie:** Khi triển khai lên Internet, dùng `HTTPS`/`WSS` và chuyển lưu token từ `sessionStorage` sang `HttpOnly + Secure + SameSite=Strict` cookie kết hợp Refresh Token xoay vòng.
+2. **Redis-backed Rate Limiting & Distributed State:** Khi mở rộng nhiều node API/Realtime, chuyển store rate limit và trạng thái phòng sang Redis.
+3. **Đồng bộ hoàn toàn Visual Enemy/Loot trên Client:** Ở Task 015, toàn bộ kết quả bền vững (EXP, Loot, Quest, Dungeon) đã hoàn toàn authoritative trên server; bước tiếp theo có thể cắt bỏ hoàn toàn local combat preview trên client để 100% visual entity chỉ phản chiếu `WorldState`.
 4. **Database Least-Privilege Role:** Tạo riêng PostgreSQL role không phải superuser (`iro_app`) chỉ có quyền `SELECT/INSERT/UPDATE/DELETE` trên schema `public` cho môi trường production.

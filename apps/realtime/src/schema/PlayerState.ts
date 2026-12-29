@@ -1,0 +1,35 @@
+import { schema, t, type SchemaType } from "@colyseus/schema";
+
+export const PlayerState = schema(
+  {
+    id: t.string(),
+    characterId: t.string(),
+    name: t.string(),
+    mapId: t.string(),
+    zoneId: t.string(),
+    dungeonInstanceId: t.string(),
+    x: t.number(),
+    y: t.number(),
+    z: t.number(),
+    vx: t.number(),
+    vy: t.number(),
+    vz: t.number(),
+    rotY: t.number(),
+    grounded: t.boolean(),
+    animState: t.string(),
+    hp: t.number(),
+    maxHp: t.number(),
+    mp: t.number(),
+    maxMp: t.number(),
+    level: t.number(),
+    exp: t.number(),
+    attributePoints: t.number(),
+    gold: t.number(),
+    isDead: t.boolean(),
+    battleFocusRemaining: t.number(),
+    lastProcessedSeq: t.number(),
+    joinedAt: t.number(),
+  },
+  "PlayerState",
+);
+export type PlayerState = SchemaType<typeof PlayerState>;

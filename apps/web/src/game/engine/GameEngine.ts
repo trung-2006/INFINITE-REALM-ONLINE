@@ -43,6 +43,9 @@ import type { SkillHUDState, SkillSlotNumber } from "../skills/types/Skill.types
 import { DEFAULT_WORLD_CONFIG, type WorldConfig } from "../world/config/WorldConfig";
 import type { ZoneId } from "../world/config/ZoneConfig";
 import { WorldManager } from "../world/WorldManager";
+import { PredictionReconciler } from "../network/PredictionReconciler";
+import { RealtimeClient } from "../network/RealtimeClient";
+import { RemotePlayerManager } from "../network/RemotePlayerManager";
 
 export interface GameEngineCallbacks {
   readonly onReady?: (
@@ -110,12 +113,16 @@ export class GameEngine {
   private readonly character: PlayerCharacter;
   private readonly camera: ThirdPersonCamera;
   private readonly controller: CharacterController;
+  private readonly realtimeClient: RealtimeClient;
+  private readonly predictionReconciler: PredictionReconciler;
+  private readonly remotePlayerManager: RemotePlayerManager;
   private readonly callbacks: GameEngineCallbacks;
   private readonly persistedCharacterId: string | null;
   private readonly authToken: string | null;
 
   private isDisposed = false;
   private autoSaveAccumulator = 0;
+  private networkSendAccumulator = 0;
   private inventoryOpen = false;
   private equipmentOpen = false;
   private questOpen = false;
@@ -211,6 +218,36 @@ export class GameEngine {
       this.physics,
       new CharacterAnimator(),
     );
+
+    // Task 015 — Authoritative Colyseus Realtime Client + Prediction Reconciler + Remote Players
+    this.predictionReconciler = new PredictionReconciler();
+    this.remotePlayerManager = new RemotePlayerManager(this.scene);
+    this.realtimeClient = new RealtimeClient({
+      onConnectionChange: (connected, _sid, count) => {
+        if (!this.isDisposed && connected) {
+          this.combatManager.pushSystemEvent(
+            `Đã kết nối Server Authoritative (${count} người chơi trực tuyến · 20 Hz)`,
+          );
+        }
+      },
+      onCombatHit: (ev) => {
+        if (this.isDisposed) return;
+        if (ev.attackerType === "PLAYER" && ev.attackerId === this.realtimeClient.getSessionId()) {
+          this.combatManager.pushSystemEvent(
+            `[Server] Gây ${ev.damage} sát thương${ev.isCritical ? " (CHÍ MẠNG!)" : ""}`,
+          );
+        }
+      },
+      onServerReject: (ev) => {
+        if (this.isDisposed) return;
+        if (ev.code !== "STALE_OR_REPLAYED_INPUT_SEQ") {
+          this.combatManager.pushSystemEvent(`[Server] ${ev.message}`);
+        }
+      },
+    });
+    if (this.authToken && this.persistedCharacterId) {
+      void this.realtimeClient.connect(this.authToken, this.persistedCharacterId);
+    }
 
     this.inventoryManager = new InventoryManager();
     if (!options.initialCharacter) {
@@ -528,6 +565,9 @@ export class GameEngine {
                 type: "NPC_INTERACT",
                 npcId: nearestEntity.config.id,
               });
+              if (this.realtimeClient.isConnected()) {
+                this.realtimeClient.sendNpcInteract(nearestEntity.config.id);
+              }
             }
             nearbyNpc = this.npcInteractionManager.update(
               preMovePos.x,
@@ -575,6 +615,9 @@ export class GameEngine {
         this.playerHealth.isDead();
 
       if (this.input.consumeAttackPress()) {
+        if (this.realtimeClient.isConnected() && !isActionBlocked) {
+          this.realtimeClient.sendAttackIntent(this.character.getRotationY());
+        }
         const outcome = this.combatManager.tryPlayerAttack(
           preMovePos,
           this.character.getRotationY(),
@@ -587,6 +630,9 @@ export class GameEngine {
 
       const skillSlot = this.input.consumeSkillSlotPress();
       if (skillSlot !== null) {
+        if (this.realtimeClient.isConnected() && !isActionBlocked) {
+          this.realtimeClient.sendSkillIntent(skillSlot, this.character.getRotationY());
+        }
         this.skillManager.tryUseSkillBySlot(
           skillSlot,
           preMovePos,
@@ -603,6 +649,61 @@ export class GameEngine {
       );
       const snapshot = this.controller.update(dt);
       const charPos = this.character.getPosition();
+
+      // Task 015 — Send input-only packets at 20 Hz, reconcile local prediction, interpolate remote players
+      if (this.realtimeClient.isConnected()) {
+        this.networkSendAccumulator += dt;
+        if (this.networkSendAccumulator >= 0.05) {
+          this.networkSendAccumulator = 0;
+          const camForward = this.camera.getHorizontalForward();
+          const camRight = this.camera.getHorizontalRight();
+          const mx =
+            camForward.x * snapshot.input.forward + camRight.x * snapshot.input.right;
+          const mz =
+            camForward.z * snapshot.input.forward + camRight.z * snapshot.input.right;
+          const len = Math.hypot(mx, mz);
+          const sent = this.realtimeClient.sendMoveInput({
+            moveX: len > 1e-4 ? mx / len : 0,
+            moveZ: len > 1e-4 ? mz / len : 0,
+            sprint: snapshot.input.isRunning,
+            jump: snapshot.input.keys.jump,
+            facingYaw: this.character.getRotationY(),
+          });
+          if (sent) {
+            this.predictionReconciler.recordSentInput(sent);
+          }
+        }
+
+        const srvLocal = this.realtimeClient.getLocalPlayerSnapshot();
+        if (srvLocal && !this.dungeonManager.isInDungeon()) {
+          const rec = this.predictionReconciler.reconcile(
+            charPos.x,
+            charPos.y,
+            charPos.z,
+            srvLocal.x,
+            srvLocal.y,
+            srvLocal.z,
+            srvLocal.lastProcessedSeq,
+          );
+          if (rec.action === "SNAP") {
+            this.character.setPosition(rec.targetX, rec.targetY, rec.targetZ);
+          } else if (rec.action === "LERP") {
+            const blend = Math.min(1, 10 * dt);
+            this.character.setPosition(
+              charPos.x + (rec.targetX - charPos.x) * blend,
+              charPos.y + (rec.targetY - charPos.y) * blend,
+              charPos.z + (rec.targetZ - charPos.z) * blend,
+            );
+          }
+        }
+
+        this.remotePlayerManager.syncPlayers(
+          this.realtimeClient.getRemotePlayers(),
+          this.realtimeClient.getSessionId(),
+          srvLocal?.dungeonInstanceId ?? "",
+        );
+        this.remotePlayerManager.update(dt);
+      }
 
       if (this.skillManager.update(dt, charPos)) {
         combatStateDirty = true;
@@ -835,6 +936,9 @@ export class GameEngine {
     }
     const ok = this.dungeonManager.enterDungeon(dungeonId);
     if (ok) {
+      if (this.realtimeClient.isConnected()) {
+        this.realtimeClient.sendDungeonEnter(dungeonId ?? "dungeon_aethelgard_ancient_ruins");
+      }
       this.emitSceneInfoSnapshot(false);
       this.emitEquipmentAndCombatSnapshots();
     }
@@ -875,6 +979,9 @@ export class GameEngine {
     }
     const ok = this.dungeonManager.exitDungeon();
     if (ok) {
+      if (this.realtimeClient.isConnected()) {
+        this.realtimeClient.sendDungeonExit();
+      }
       this.emitSceneInfoSnapshot(false);
       this.emitEquipmentAndCombatSnapshots();
     }
@@ -1131,6 +1238,9 @@ export class GameEngine {
     this.unsubscribeDungeon?.();
     this.unsubscribeDungeon = null;
     this.dungeonManager.dispose();
+    this.remotePlayerManager.dispose();
+    this.realtimeClient.dispose();
+    this.predictionReconciler.reset();
     this.questManager.dispose();
     this.equipmentManager.dispose();
     this.equipmentVisualManager.dispose();

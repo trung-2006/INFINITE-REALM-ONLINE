@@ -1,0 +1,57 @@
+export interface RateLimitRule {
+  readonly maxRequests: number;
+  readonly windowMs: number;
+}
+
+export const DEFAULT_MESSAGE_RATE_LIMITS: Readonly<Record<string, RateLimitRule>> = {
+  player_input: { maxRequests: 45, windowMs: 1000 },
+  player_attack: { maxRequests: 8, windowMs: 1000 },
+  player_skill: { maxRequests: 6, windowMs: 1000 },
+  loot_pickup: { maxRequests: 10, windowMs: 1000 },
+  npc_interact: { maxRequests: 5, windowMs: 1000 },
+  dungeon_enter: { maxRequests: 4, windowMs: 5000 },
+  dungeon_exit: { maxRequests: 4, windowMs: 5000 },
+  player_respawn: { maxRequests: 3, windowMs: 5000 },
+  default: { maxRequests: 25, windowMs: 1000 },
+};
+
+/**
+ * Per-client sliding-window message rate limiter protecting Colyseus simulation from spam/DoS.
+ */
+export class MessageRateLimiter {
+  private readonly buckets = new Map<string, number[]>();
+
+  public allow(sessionId: string, messageType: string, nowMs = Date.now()): boolean {
+    const rule = DEFAULT_MESSAGE_RATE_LIMITS[messageType] ?? DEFAULT_MESSAGE_RATE_LIMITS.default!;
+    const key = `${sessionId}:${messageType}`;
+    const timestamps = this.buckets.get(key) ?? [];
+    const cutoff = nowMs - rule.windowMs;
+
+    let writeIdx = 0;
+    for (let i = 0; i < timestamps.length; i++) {
+      const ts = timestamps[i]!;
+      if (ts > cutoff) {
+        timestamps[writeIdx++] = ts;
+      }
+    }
+    timestamps.length = writeIdx;
+
+    if (timestamps.length >= rule.maxRequests) {
+      this.buckets.set(key, timestamps);
+      return false;
+    }
+
+    timestamps.push(nowMs);
+    this.buckets.set(key, timestamps);
+    return true;
+  }
+
+  public clearSession(sessionId: string): void {
+    const prefix = `${sessionId}:`;
+    for (const key of this.buckets.keys()) {
+      if (key.startsWith(prefix)) {
+        this.buckets.delete(key);
+      }
+    }
+  }
+}

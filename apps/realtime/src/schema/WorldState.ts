@@ -1,21 +1,20 @@
 import { schema, t, type SchemaType } from "@colyseus/schema";
+import { DungeonInstanceState } from "./DungeonInstanceState.js";
+import { EnemyState } from "./EnemyState.js";
+import { LootDropState } from "./LootDropState.js";
+import { PlayerState } from "./PlayerState.js";
 
-export const PlayerState = schema(
-  {
-    id: t.string(),
-    name: t.string(),
-    x: t.number(),
-    y: t.number(),
-    z: t.number(),
-    joinedAt: t.number(),
-  },
-  "PlayerState",
-);
-export type PlayerState = SchemaType<typeof PlayerState>;
+export { DungeonInstanceState, EnemyState, LootDropState, PlayerState };
 
 export const WorldState = schema(
   {
+    serverTick: t.number(),
+    serverTime: t.number(),
+    mapId: t.string(),
     players: t.map(PlayerState),
+    enemies: t.map(EnemyState),
+    lootDrops: t.map(LootDropState),
+    dungeons: t.map(DungeonInstanceState),
   },
   "WorldState",
 );

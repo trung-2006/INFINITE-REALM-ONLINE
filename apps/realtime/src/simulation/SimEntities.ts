@@ -1,0 +1,138 @@
+import type {
+  ComputedFinalStatsDTO,
+  EnemyAIStateDTO,
+  MovementAnimState,
+  PersistedBaseStatsDTO,
+} from "@infinite-realm/shared";
+import type { SimEnemySpec } from "../config/WorldSimulationConfig.js";
+import type { NormalizedMoveInput } from "../validation/MovementValidator.js";
+import type { ServerPhysicsWorld } from "./ServerPhysicsWorld.js";
+
+export interface SimPlayer {
+  readonly sessionId: string;
+  readonly userId: string;
+  readonly characterId: string;
+  readonly authenticated: boolean;
+  name: string;
+  mapId: string;
+  zoneId: string;
+  dungeonInstanceId: string;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  rotY: number;
+  grounded: boolean;
+  animState: MovementAnimState;
+  baseStats: PersistedBaseStatsDTO;
+  equippedItemIds: string[];
+  finalStats: ComputedFinalStatsDTO;
+  hp: number;
+  mp: number;
+  level: number;
+  exp: number;
+  attributePoints: number;
+  gold: number;
+  isDead: boolean;
+  attackCooldownRemaining: number;
+  skillCooldowns: Record<1 | 2 | 3 | 4, number>;
+  battleFocusRemaining: number;
+  lastProcessedSeq: number;
+  pendingInput: NormalizedMoveInput | null;
+  jumpQueued: boolean;
+  checkpointTimer: number;
+  joinedAt: number;
+  disconnected: boolean;
+}
+
+export interface SimEnemy {
+  readonly id: string;
+  readonly spec: SimEnemySpec;
+  readonly dungeonInstanceId: string;
+  readonly waveNumber: number;
+  x: number;
+  y: number;
+  z: number;
+  rotY: number;
+  hp: number;
+  maxHp: number;
+  aiState: EnemyAIStateDTO;
+  targetSessionId: string | null;
+  attackCooldownRemaining: number;
+  hurtTimer: number;
+  respawnTimer: number;
+  patrolTimer: number;
+  patrolTargetX: number;
+  patrolTargetZ: number;
+  deathCycle: number;
+  bossPhase: 1 | 2 | 3;
+  bossSkillCooldowns: Record<string, number>;
+  activeSkillId: string;
+}
+
+export interface SimLootDrop {
+  readonly dropId: string;
+  readonly itemId: string;
+  readonly itemName: string;
+  readonly quantity: number;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly ownerCharacterId: string;
+  readonly dungeonInstanceId: string;
+  readonly createdAt: number;
+  readonly ownerLockUntil: number;
+  readonly expiresAt: number;
+  claimed: boolean;
+}
+
+export interface SimProjectile {
+  readonly id: string;
+  readonly casterSessionId: string;
+  readonly skillId: string;
+  readonly dungeonInstanceId: string;
+  x: number;
+  y: number;
+  z: number;
+  readonly dirX: number;
+  readonly dirZ: number;
+  readonly speed: number;
+  readonly maxRange: number;
+  traveled: number;
+  readonly damageMultiplier: number;
+  readonly targetEnemyId?: string;
+}
+
+export interface SimBossTelegraph {
+  readonly id: string;
+  readonly dungeonInstanceId: string;
+  readonly bossId: string;
+  readonly skillId: string;
+  readonly skillName: string;
+  readonly damage: number;
+  readonly radius: number;
+  readonly zones: readonly { readonly x: number; readonly z: number }[];
+  remainingSeconds: number;
+}
+
+export interface SimDungeonInstance {
+  readonly instanceId: string;
+  readonly dungeonId: string;
+  readonly ownerCharacterId: string;
+  readonly ownerSessionId: string;
+  readonly ownerAuthenticated: boolean;
+  readonly participantSessionIds: Set<string>;
+  readonly physics: ServerPhysicsWorld;
+  state: "ACTIVE" | "COMPLETED" | "FAILED";
+  currentWave: number;
+  wavesCleared: number;
+  readonly totalWaves: number;
+  gateSanctuaryOpen: boolean;
+  gateBossOpen: boolean;
+  bossSpawned: boolean;
+  bossDefeated: boolean;
+  rewardClaimed: boolean;
+  readonly startedAt: number;
+}
