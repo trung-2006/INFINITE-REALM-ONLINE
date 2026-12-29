@@ -32,6 +32,8 @@ import type { ActiveDialogueSnapshot, NearbyNPCInfo } from "../npc/types/NPC.typ
 import { GroundPhysics } from "../physics/GroundPhysics";
 import { ProgressionManager } from "../progression/ProgressionManager";
 import type { AttributeKey, ProgressionSnapshot } from "../progression/types/Progression.types";
+import { QuestManager } from "../quest/QuestManager";
+import type { QuestHUDState } from "../quest/types/Quest.types";
 import { SkillManager } from "../skills/SkillManager";
 import type { SkillHUDState, SkillSlotNumber } from "../skills/types/Skill.types";
 import { DEFAULT_WORLD_CONFIG, type WorldConfig } from "../world/config/WorldConfig";
@@ -52,9 +54,11 @@ export interface GameEngineCallbacks {
   readonly onSkillsChange?: (skills: SkillHUDState) => void;
   readonly onInventoryChange?: (inventory: InventoryHUDState) => void;
   readonly onEquipmentChange?: (equipment: EquipmentHUDState) => void;
+  readonly onQuestChange?: (quest: QuestHUDState) => void;
   readonly onToggleStatusPanel?: () => void;
   readonly onInventoryOpenChange?: (open: boolean) => void;
   readonly onEquipmentOpenChange?: (open: boolean) => void;
+  readonly onQuestOpenChange?: (open: boolean) => void;
   readonly onNearbyNpcChange?: (nearbyNpc: NearbyNPCInfo | null) => void;
   readonly onNearbyLootChange?: (nearbyLoot: NearbyLootInfo | null) => void;
   readonly onDialogueChange?: (dialogue: ActiveDialogueSnapshot | null) => void;
@@ -88,6 +92,7 @@ export class GameEngine {
   private readonly lootDropManager: LootDropManager;
   private readonly equipmentVisualManager: EquipmentVisualManager;
   private readonly equipmentManager: EquipmentManager;
+  private readonly questManager: QuestManager;
   private readonly character: PlayerCharacter;
   private readonly camera: ThirdPersonCamera;
   private readonly controller: CharacterController;
@@ -96,15 +101,18 @@ export class GameEngine {
   private isDisposed = false;
   private inventoryOpen = false;
   private equipmentOpen = false;
+  private questOpen = false;
   private elapsedSeconds = 0;
   private telemetryAccumulator = 0;
   private lastTelemetry: GameplayTelemetry | null = null;
   private lastNearbyNpcId: string | null = null;
   private lastNearbyLootKey: string | null = null;
+  private lastZoneId: string | null = null;
   private unsubscribeDialogue: (() => void) | null = null;
   private unsubscribeProgression: (() => void) | null = null;
   private unsubscribeInventory: (() => void) | null = null;
   private unsubscribeEquipment: (() => void) | null = null;
+  private unsubscribeQuest: (() => void) | null = null;
 
   private readonly handleResize = (): void => {
     if (!this.isDisposed) {
@@ -186,10 +194,10 @@ export class GameEngine {
 
     this.inventoryManager = new InventoryManager();
     for (const starter of STARTER_CONSUMABLES) {
-      this.inventoryManager.addItem(starter.itemId, starter.quantity, true);
+      this.inventoryManager.addItem(starter.itemId, starter.quantity, true, false);
     }
     for (const equipId of STARTER_EQUIPMENT_ITEMS) {
-      this.inventoryManager.addItem(equipId, 1, true);
+      this.inventoryManager.addItem(equipId, 1, true, false);
     }
     this.lootDropManager = new LootDropManager(this.scene, this.physics, this.inventoryManager);
 
@@ -202,6 +210,25 @@ export class GameEngine {
       onVisualSlotChanged: (slot, equipment) => {
         this.equipmentVisualManager.updateSlotVisual(slot, equipment);
       },
+    });
+
+    this.questManager = new QuestManager(this.progressionManager, this.inventoryManager, {
+      equipment: this.equipmentManager,
+      onLevelUpFromQuest: (newLevel, pointsGained) => {
+        this.combatEffects.spawnLevelUpBurst(this.character.getPosition());
+        this.combatManager.pushSystemEvent(
+          `LÊN CẤP! Đạt Level ${newLevel} (+${pointsGained} điểm thuộc tính từ nhiệm vụ)`,
+        );
+      },
+    });
+
+    // Event-driven item collection -> only fires AFTER InventoryManager.addItem succeeds (added > 0)
+    this.inventoryManager.setOnItemAddedListener((itemId, quantityAdded) => {
+      this.questManager.eventBus.emit({
+        type: "ITEM_COLLECTED",
+        itemId,
+        quantityAdded,
+      });
     });
 
     this.combatManager = new CombatManager(this.enemyManager, this.playerHealth, this.physics, {
@@ -222,9 +249,19 @@ export class GameEngine {
           if (this.equipmentOpen) {
             this.setEquipmentOpen(false);
           }
+          if (this.questOpen) {
+            this.setQuestOpen(false);
+          }
           this.input.resetAll();
         },
         onEnemyKilled: (enemy) => {
+          this.questManager.eventBus.emit({
+            type: "ENEMY_KILLED",
+            enemyInstanceId: enemy.getId(),
+            enemyPreset: enemy.config.visual.preset,
+            enemyName: enemy.config.name,
+            deathCycleId: enemy.getDeathCycleCount(),
+          });
           const drops = this.lootDropManager.spawnLootForEnemy(enemy);
           if (drops.length > 0) {
             const label = drops.map((d) => `${d.item.name} ×${d.getQuantity()}`).join(", ");
@@ -263,6 +300,10 @@ export class GameEngine {
       this.callbacks.onCombatChange?.(this.combatManager.getHUDState(this.character.getPosition()));
     });
 
+    this.unsubscribeQuest = this.questManager.subscribe((snapshot) => {
+      this.callbacks.onQuestChange?.(snapshot);
+    });
+
     this.unsubscribeProgression = this.progressionManager.subscribe((snapshot) => {
       const finalStats = this.equipmentManager.getFinalStats(snapshot.attributes);
       this.playerHealth.setMaxHp(finalStats.maxHp);
@@ -280,8 +321,11 @@ export class GameEngine {
       if (isOpen && this.equipmentOpen) {
         this.setEquipmentOpen(false);
       }
+      if (isOpen && this.questOpen) {
+        this.setQuestOpen(false);
+      }
       const wasLocked = this.controller.isControlLocked();
-      const shouldLock = isOpen || this.inventoryOpen || this.equipmentOpen;
+      const shouldLock = isOpen || this.inventoryOpen || this.equipmentOpen || this.questOpen;
       this.controller.setControlLocked(shouldLock);
       if (wasLocked && !shouldLock) {
         // Reset held movement/action keys when leaving dialogue so no key can ever stick
@@ -302,10 +346,12 @@ export class GameEngine {
       const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
       this.elapsedSeconds += dt;
 
-      // 1. Handle Escape (Dialogue -> Equipment -> Inventory), KeyC (Status), KeyB (Inventory), KeyV (Equipment)
+      // 1. Handle Escape (Dialogue -> Quest -> Equipment -> Inventory), KeyC/B/V/J
       if (this.input.consumeCancelPress()) {
         if (this.npcDialogueManager.isDialogueOpen()) {
           this.npcDialogueManager.closeDialogue();
+        } else if (this.questOpen) {
+          this.setQuestOpen(false);
         } else if (this.equipmentOpen) {
           this.setEquipmentOpen(false);
         } else if (this.inventoryOpen) {
@@ -325,6 +371,11 @@ export class GameEngine {
           this.setEquipmentOpen(!this.equipmentOpen);
         }
       }
+      if (this.input.consumeQuestTogglePress()) {
+        if (!this.npcDialogueManager.isDialogueOpen()) {
+          this.setQuestOpen(!this.questOpen);
+        }
+      }
 
       // 2. Update NPC idle animations, ground loot drops, and proximity detection
       this.npcManager.update(dt, this.elapsedSeconds);
@@ -338,11 +389,11 @@ export class GameEngine {
 
       let combatStateDirty = false;
       let skillStateDirty = false;
-      const anyModalPanelOpen = this.inventoryOpen || this.equipmentOpen;
+      const anyModalPanelOpen = this.inventoryOpen || this.equipmentOpen || this.questOpen;
 
       // 3. Handle E key with strict single-target priority:
       //    Priority 1: Open Dialogue -> continue/close dialogue
-      //    Priority 2: Nearest valid NPC -> open NPC dialogue
+      //    Priority 2: Nearest valid NPC -> open NPC dialogue + emit NPC_INTERACT quest event
       //    Priority 3: Nearest valid Loot -> pick up loot into Inventory
       if (this.input.consumeInteractPress()) {
         if (this.npcDialogueManager.isDialogueOpen()) {
@@ -355,7 +406,12 @@ export class GameEngine {
         } else if (!this.playerHealth.isDead() && !anyModalPanelOpen) {
           const nearestEntity = this.npcInteractionManager.getNearestInteractableEntity();
           if (nearestEntity) {
-            this.npcDialogueManager.openDialogue(nearestEntity);
+            if (this.npcDialogueManager.openDialogue(nearestEntity)) {
+              this.questManager.eventBus.emit({
+                type: "NPC_INTERACT",
+                npcId: nearestEntity.config.id,
+              });
+            }
             nearbyNpc = this.npcInteractionManager.update(
               preMovePos.x,
               preMovePos.z,
@@ -449,6 +505,11 @@ export class GameEngine {
       this.combatEffects.update(dt);
 
       const worldSnapshot = this.worldManager.update(charPos.x, charPos.z, this.elapsedSeconds);
+      const currentZoneId = worldSnapshot.zone?.id ?? null;
+      if (currentZoneId && currentZoneId !== this.lastZoneId) {
+        this.lastZoneId = currentZoneId;
+        this.questManager.eventBus.emit({ type: "ZONE_ENTERED", zoneId: currentZoneId });
+      }
       this.camera.update(charPos, dt);
       this.scene.render();
 
@@ -496,6 +557,7 @@ export class GameEngine {
         this.callbacks.onSkillsChange?.(this.skillManager.getHUDState());
         this.callbacks.onInventoryChange?.(this.inventoryManager.getInventorySnapshot());
         this.callbacks.onEquipmentChange?.(this.equipmentManager.getEquipmentSnapshot());
+        this.callbacks.onQuestChange?.(this.questManager.getHUDState());
       }
     });
 
@@ -511,6 +573,7 @@ export class GameEngine {
     this.callbacks.onSkillsChange?.(this.skillManager.getHUDState());
     this.callbacks.onInventoryChange?.(this.inventoryManager.getInventorySnapshot());
     this.callbacks.onEquipmentChange?.(this.equipmentManager.getEquipmentSnapshot());
+    this.callbacks.onQuestChange?.(this.questManager.getHUDState());
     this.callbacks.onCombatChange?.(this.combatManager.getHUDState(this.character.getPosition()));
   }
 
@@ -525,6 +588,10 @@ export class GameEngine {
     if (nextOpen && this.equipmentOpen) {
       this.equipmentOpen = false;
       this.callbacks.onEquipmentOpenChange?.(false);
+    }
+    if (nextOpen && this.questOpen) {
+      this.questOpen = false;
+      this.callbacks.onQuestOpenChange?.(false);
     }
     this.inventoryOpen = nextOpen;
     this.syncModalControlLock();
@@ -543,14 +610,75 @@ export class GameEngine {
       this.inventoryOpen = false;
       this.callbacks.onInventoryOpenChange?.(false);
     }
+    if (nextOpen && this.questOpen) {
+      this.questOpen = false;
+      this.callbacks.onQuestOpenChange?.(false);
+    }
     this.equipmentOpen = nextOpen;
     this.syncModalControlLock();
     this.callbacks.onEquipmentOpenChange?.(this.equipmentOpen);
   }
 
+  public setQuestOpen(open: boolean): void {
+    if (this.isDisposed) {
+      return;
+    }
+    const nextOpen = open && !this.npcDialogueManager.isDialogueOpen();
+    if (this.questOpen === nextOpen) {
+      return;
+    }
+    if (nextOpen && this.inventoryOpen) {
+      this.inventoryOpen = false;
+      this.callbacks.onInventoryOpenChange?.(false);
+    }
+    if (nextOpen && this.equipmentOpen) {
+      this.equipmentOpen = false;
+      this.callbacks.onEquipmentOpenChange?.(false);
+    }
+    this.questOpen = nextOpen;
+    this.syncModalControlLock();
+    this.callbacks.onQuestOpenChange?.(this.questOpen);
+  }
+
+  public acceptQuest(questId: string): boolean {
+    if (this.isDisposed) {
+      return false;
+    }
+    const result = this.questManager.acceptQuest(questId, this.playerHealth.isDead());
+    if (result.ok) {
+      this.combatManager.pushSystemEvent(result.message);
+      this.callbacks.onCombatChange?.(this.combatManager.getHUDState(this.character.getPosition()));
+    }
+    this.callbacks.onQuestChange?.(this.questManager.getHUDState());
+    return result.ok;
+  }
+
+  public claimQuestReward(questId: string): boolean {
+    if (this.isDisposed) {
+      return false;
+    }
+    const result = this.questManager.claimReward(questId, this.playerHealth.isDead());
+    if (result.ok) {
+      this.combatManager.pushSystemEvent(result.message);
+    }
+    this.callbacks.onQuestChange?.(this.questManager.getHUDState());
+    this.emitEquipmentAndCombatSnapshots();
+    return result.ok;
+  }
+
+  public trackQuest(questId: string): void {
+    if (this.isDisposed) {
+      return;
+    }
+    this.questManager.setTrackedQuest(questId);
+  }
+
   private syncModalControlLock(): void {
     const shouldLock =
-      this.npcDialogueManager.isDialogueOpen() || this.inventoryOpen || this.equipmentOpen;
+      this.npcDialogueManager.isDialogueOpen() ||
+      this.inventoryOpen ||
+      this.equipmentOpen ||
+      this.questOpen;
     this.controller.setControlLocked(shouldLock);
     this.input.resetAll();
   }
@@ -638,6 +766,7 @@ export class GameEngine {
       this.npcDialogueManager.isDialogueOpen() ||
       this.inventoryOpen ||
       this.equipmentOpen ||
+      this.questOpen ||
       this.playerHealth.isDead();
     const charPos = this.character.getPosition();
     const result = this.skillManager.tryUseSkillBySlot(
@@ -722,6 +851,9 @@ export class GameEngine {
     this.unsubscribeInventory = null;
     this.unsubscribeEquipment?.();
     this.unsubscribeEquipment = null;
+    this.unsubscribeQuest?.();
+    this.unsubscribeQuest = null;
+    this.questManager.dispose();
     this.equipmentManager.dispose();
     this.equipmentVisualManager.dispose();
     this.lootDropManager.dispose();

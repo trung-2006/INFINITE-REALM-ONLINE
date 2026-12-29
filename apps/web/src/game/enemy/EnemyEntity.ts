@@ -21,6 +21,7 @@ export class EnemyEntity {
   private deathFadeTimer = 0;
   private rewardGranted = false;
   private lootClaimed = false;
+  private deathCycleCount = 0;
   private disposed = false;
 
   constructor(
@@ -104,10 +105,15 @@ export class EnemyEntity {
     this.ai.notifyDamaged(killed);
 
     if (killed) {
+      this.deathCycleCount += 1;
       this.deathFadeTimer = 0;
     }
 
     return { applied, killed };
+  }
+
+  public getDeathCycleCount(): number {
+    return this.deathCycleCount;
   }
 
   /**

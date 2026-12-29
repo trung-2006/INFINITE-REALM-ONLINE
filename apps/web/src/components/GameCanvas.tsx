@@ -14,11 +14,14 @@ export function GameCanvas() {
   const setSkills = useGameStore((state) => state.setSkills);
   const setInventory = useGameStore((state) => state.setInventory);
   const setEquipment = useGameStore((state) => state.setEquipment);
+  const setQuest = useGameStore((state) => state.setQuest);
   const toggleStatusPanel = useGameStore((state) => state.toggleStatusPanel);
   const inventoryPanelOpen = useGameStore((state) => state.inventoryPanelOpen);
   const setInventoryPanelOpen = useGameStore((state) => state.setInventoryPanelOpen);
   const equipmentPanelOpen = useGameStore((state) => state.equipmentPanelOpen);
   const setEquipmentPanelOpen = useGameStore((state) => state.setEquipmentPanelOpen);
+  const questPanelOpen = useGameStore((state) => state.questPanelOpen);
+  const setQuestPanelOpen = useGameStore((state) => state.setQuestPanelOpen);
   const setNearbyNpc = useGameStore((state) => state.setNearbyNpc);
   const setNearbyLoot = useGameStore((state) => state.setNearbyLoot);
   const setActiveDialogue = useGameStore((state) => state.setActiveDialogue);
@@ -46,6 +49,12 @@ export function GameCanvas() {
   const clearPendingEquipById = useGameStore((state) => state.clearPendingEquipById);
   const pendingUnequipSlot = useGameStore((state) => state.pendingUnequipSlot);
   const clearPendingUnequipSlot = useGameStore((state) => state.clearPendingUnequipSlot);
+  const pendingQuestAccept = useGameStore((state) => state.pendingQuestAccept);
+  const clearPendingQuestAccept = useGameStore((state) => state.clearPendingQuestAccept);
+  const pendingQuestClaim = useGameStore((state) => state.pendingQuestClaim);
+  const clearPendingQuestClaim = useGameStore((state) => state.clearPendingQuestClaim);
+  const pendingQuestTrack = useGameStore((state) => state.pendingQuestTrack);
+  const clearPendingQuestTrack = useGameStore((state) => state.clearPendingQuestTrack);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -84,6 +93,9 @@ export function GameCanvas() {
           onEquipmentChange: (equipment) => {
             setEquipment(equipment);
           },
+          onQuestChange: (quest) => {
+            setQuest(quest);
+          },
           onToggleStatusPanel: () => {
             toggleStatusPanel();
           },
@@ -95,6 +107,12 @@ export function GameCanvas() {
           },
           onEquipmentOpenChange: (open) => {
             setEquipmentPanelOpen(open);
+            if (!open && document.activeElement instanceof HTMLButtonElement) {
+              document.activeElement.blur();
+            }
+          },
+          onQuestOpenChange: (open) => {
+            setQuestPanelOpen(open);
             if (!open && document.activeElement instanceof HTMLButtonElement) {
               document.activeElement.blur();
             }
@@ -129,6 +147,7 @@ export function GameCanvas() {
       setActiveDialogue(null);
       setInventoryPanelOpen(false);
       setEquipmentPanelOpen(false);
+      setQuestPanelOpen(false);
       instance?.dispose();
       if (engineRef.current === instance) {
         engineRef.current = null;
@@ -143,9 +162,11 @@ export function GameCanvas() {
     setSkills,
     setInventory,
     setEquipment,
+    setQuest,
     toggleStatusPanel,
     setInventoryPanelOpen,
     setEquipmentPanelOpen,
+    setQuestPanelOpen,
     setNearbyNpc,
     setNearbyLoot,
     setActiveDialogue,
@@ -158,6 +179,10 @@ export function GameCanvas() {
   useEffect(() => {
     engineRef.current?.setEquipmentOpen(equipmentPanelOpen);
   }, [equipmentPanelOpen]);
+
+  useEffect(() => {
+    engineRef.current?.setQuestOpen(questPanelOpen);
+  }, [questPanelOpen]);
 
   useEffect(() => {
     engineRef.current?.setMouseSensitivity(mouseSensitivity);
@@ -244,6 +269,30 @@ export function GameCanvas() {
     engineRef.current?.unequipSlot(pendingUnequipSlot.slot);
     clearPendingUnequipSlot();
   }, [pendingUnequipSlot, clearPendingUnequipSlot]);
+
+  useEffect(() => {
+    if (!pendingQuestAccept) {
+      return;
+    }
+    engineRef.current?.acceptQuest(pendingQuestAccept.questId);
+    clearPendingQuestAccept();
+  }, [pendingQuestAccept, clearPendingQuestAccept]);
+
+  useEffect(() => {
+    if (!pendingQuestClaim) {
+      return;
+    }
+    engineRef.current?.claimQuestReward(pendingQuestClaim.questId);
+    clearPendingQuestClaim();
+  }, [pendingQuestClaim, clearPendingQuestClaim]);
+
+  useEffect(() => {
+    if (!pendingQuestTrack) {
+      return;
+    }
+    engineRef.current?.trackQuest(pendingQuestTrack.questId);
+    clearPendingQuestTrack();
+  }, [pendingQuestTrack, clearPendingQuestTrack]);
 
   return (
     <canvas

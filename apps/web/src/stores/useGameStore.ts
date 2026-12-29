@@ -9,6 +9,7 @@ import type { ActiveDialogueSnapshot, NearbyNPCInfo } from "../game/npc/types/NP
 import { DEFAULT_PROGRESSION_CONFIG } from "../game/progression/config/ProgressionConfig";
 import { calculateDerivedStats } from "../game/progression/DerivedStatsCalculator";
 import type { AttributeKey, ProgressionSnapshot } from "../game/progression/types/Progression.types";
+import type { QuestHUDState } from "../game/quest/types/Quest.types";
 import { PLAYER_MP_CONFIG, SKILL_CONFIGS } from "../game/skills/config/SkillConfig";
 import type { SkillHUDState, SkillSlotNumber } from "../game/skills/types/Skill.types";
 import type { ZoneId } from "../game/world/config/ZoneConfig";
@@ -208,6 +209,16 @@ const DEFAULT_EQUIPMENT_STATE: EquipmentHUDState = {
   feedbackTimestamp: null,
 };
 
+const DEFAULT_QUEST_STATE: QuestHUDState = {
+  quests: [],
+  activeQuests: [],
+  completedQuests: [],
+  claimedQuests: [],
+  availableQuests: [],
+  trackedQuestId: null,
+  notification: null,
+};
+
 export interface PendingDialogueChoice {
   readonly choiceId: string;
   readonly seq: number;
@@ -250,6 +261,11 @@ export interface PendingUnequipSlot {
   readonly seq: number;
 }
 
+export interface PendingQuestAction {
+  readonly questId: string;
+  readonly seq: number;
+}
+
 interface GameStore {
   engineStatus: EngineStatus;
   engineError: string | null;
@@ -258,8 +274,10 @@ interface GameStore {
   statusPanelOpen: boolean;
   inventoryPanelOpen: boolean;
   equipmentPanelOpen: boolean;
+  questPanelOpen: boolean;
   selectedInventorySlot: number | null;
   selectedEquipmentSlot: EquipmentSlotType | null;
+  selectedQuestId: string | null;
   mouseSensitivity: number;
   telemetry: GameplayTelemetry;
   combat: CombatHUDState;
@@ -267,6 +285,7 @@ interface GameStore {
   skills: SkillHUDState;
   inventory: InventoryHUDState;
   equipment: EquipmentHUDState;
+  quest: QuestHUDState;
   nearbyNpc: NearbyNPCInfo | null;
   nearbyLoot: NearbyLootInfo | null;
   activeDialogue: ActiveDialogueSnapshot | null;
@@ -280,6 +299,9 @@ interface GameStore {
   pendingEquipFromInventory: PendingEquipFromInventory | null;
   pendingEquipById: PendingEquipById | null;
   pendingUnequipSlot: PendingUnequipSlot | null;
+  pendingQuestAccept: PendingQuestAction | null;
+  pendingQuestClaim: PendingQuestAction | null;
+  pendingQuestTrack: PendingQuestAction | null;
   setEngineStatus: (status: EngineStatus, error?: string) => void;
   setSceneInfo: (info: SceneInfo) => void;
   toggleDebug: () => void;
@@ -290,8 +312,11 @@ interface GameStore {
   setInventoryPanelOpen: (open: boolean) => void;
   toggleEquipmentPanel: () => void;
   setEquipmentPanelOpen: (open: boolean) => void;
+  toggleQuestPanel: () => void;
+  setQuestPanelOpen: (open: boolean) => void;
   setSelectedInventorySlot: (slotIndex: number | null) => void;
   setSelectedEquipmentSlot: (slot: EquipmentSlotType | null) => void;
+  setSelectedQuestId: (questId: string | null) => void;
   setMouseSensitivity: (sensitivity: number) => void;
   setTelemetry: (telemetry: GameplayTelemetry) => void;
   setCombat: (combat: CombatHUDState) => void;
@@ -299,6 +324,7 @@ interface GameStore {
   setSkills: (skills: SkillHUDState) => void;
   setInventory: (inventory: InventoryHUDState) => void;
   setEquipment: (equipment: EquipmentHUDState) => void;
+  setQuest: (quest: QuestHUDState) => void;
   setNearbyNpc: (nearbyNpc: NearbyNPCInfo | null) => void;
   setNearbyLoot: (nearbyLoot: NearbyLootInfo | null) => void;
   setActiveDialogue: (dialogue: ActiveDialogueSnapshot | null) => void;
@@ -321,6 +347,12 @@ interface GameStore {
   clearPendingEquipById: () => void;
   requestUnequipSlot: (slot: EquipmentSlotType) => void;
   clearPendingUnequipSlot: () => void;
+  requestAcceptQuest: (questId: string) => void;
+  clearPendingQuestAccept: () => void;
+  requestClaimQuestReward: (questId: string) => void;
+  clearPendingQuestClaim: () => void;
+  requestTrackQuest: (questId: string) => void;
+  clearPendingQuestTrack: () => void;
 }
 
 export const useGameStore = create<GameStore>((set) => ({
@@ -331,8 +363,10 @@ export const useGameStore = create<GameStore>((set) => ({
   statusPanelOpen: false,
   inventoryPanelOpen: false,
   equipmentPanelOpen: false,
+  questPanelOpen: false,
   selectedInventorySlot: null,
   selectedEquipmentSlot: "WEAPON",
+  selectedQuestId: null,
   mouseSensitivity: 1.0,
   telemetry: DEFAULT_TELEMETRY,
   combat: DEFAULT_COMBAT_STATE,
@@ -340,6 +374,7 @@ export const useGameStore = create<GameStore>((set) => ({
   skills: DEFAULT_SKILLS_STATE,
   inventory: DEFAULT_INVENTORY_STATE,
   equipment: DEFAULT_EQUIPMENT_STATE,
+  quest: DEFAULT_QUEST_STATE,
   nearbyNpc: null,
   nearbyLoot: null,
   activeDialogue: null,
@@ -353,6 +388,9 @@ export const useGameStore = create<GameStore>((set) => ({
   pendingEquipFromInventory: null,
   pendingEquipById: null,
   pendingUnequipSlot: null,
+  pendingQuestAccept: null,
+  pendingQuestClaim: null,
+  pendingQuestTrack: null,
   setEngineStatus: (status, error) =>
     set({
       engineStatus: status,
@@ -372,12 +410,14 @@ export const useGameStore = create<GameStore>((set) => ({
       return {
         inventoryPanelOpen: next,
         equipmentPanelOpen: next ? false : state.equipmentPanelOpen,
+        questPanelOpen: next ? false : state.questPanelOpen,
       };
     }),
   setInventoryPanelOpen: (open) =>
     set((state) => ({
       inventoryPanelOpen: open,
       equipmentPanelOpen: open ? false : state.equipmentPanelOpen,
+      questPanelOpen: open ? false : state.questPanelOpen,
     })),
   toggleEquipmentPanel: () =>
     set((state) => {
@@ -388,15 +428,36 @@ export const useGameStore = create<GameStore>((set) => ({
       return {
         equipmentPanelOpen: next,
         inventoryPanelOpen: next ? false : state.inventoryPanelOpen,
+        questPanelOpen: next ? false : state.questPanelOpen,
       };
     }),
   setEquipmentPanelOpen: (open) =>
     set((state) => ({
       equipmentPanelOpen: open,
       inventoryPanelOpen: open ? false : state.inventoryPanelOpen,
+      questPanelOpen: open ? false : state.questPanelOpen,
+    })),
+  toggleQuestPanel: () =>
+    set((state) => {
+      if (state.activeDialogue) {
+        return { questPanelOpen: false };
+      }
+      const next = !state.questPanelOpen;
+      return {
+        questPanelOpen: next,
+        inventoryPanelOpen: next ? false : state.inventoryPanelOpen,
+        equipmentPanelOpen: next ? false : state.equipmentPanelOpen,
+      };
+    }),
+  setQuestPanelOpen: (open) =>
+    set((state) => ({
+      questPanelOpen: open,
+      inventoryPanelOpen: open ? false : state.inventoryPanelOpen,
+      equipmentPanelOpen: open ? false : state.equipmentPanelOpen,
     })),
   setSelectedInventorySlot: (slotIndex) => set({ selectedInventorySlot: slotIndex }),
   setSelectedEquipmentSlot: (slot) => set({ selectedEquipmentSlot: slot }),
+  setSelectedQuestId: (questId) => set({ selectedQuestId: questId }),
   setMouseSensitivity: (sensitivity) =>
     set({ mouseSensitivity: Math.min(2.5, Math.max(0.4, sensitivity)) }),
   setTelemetry: (telemetry) => set({ telemetry }),
@@ -405,6 +466,7 @@ export const useGameStore = create<GameStore>((set) => ({
   setSkills: (skills) => set({ skills }),
   setInventory: (inventory) => set({ inventory }),
   setEquipment: (equipment) => set({ equipment }),
+  setQuest: (quest) => set({ quest }),
   setNearbyNpc: (nearbyNpc) => set({ nearbyNpc }),
   setNearbyLoot: (nearbyLoot) => set({ nearbyLoot }),
   setActiveDialogue: (activeDialogue) => set({ activeDialogue }),
@@ -480,4 +542,28 @@ export const useGameStore = create<GameStore>((set) => ({
       },
     })),
   clearPendingUnequipSlot: () => set({ pendingUnequipSlot: null }),
+  requestAcceptQuest: (questId) =>
+    set((state) => ({
+      pendingQuestAccept: {
+        questId,
+        seq: (state.pendingQuestAccept?.seq ?? 0) + 1,
+      },
+    })),
+  clearPendingQuestAccept: () => set({ pendingQuestAccept: null }),
+  requestClaimQuestReward: (questId) =>
+    set((state) => ({
+      pendingQuestClaim: {
+        questId,
+        seq: (state.pendingQuestClaim?.seq ?? 0) + 1,
+      },
+    })),
+  clearPendingQuestClaim: () => set({ pendingQuestClaim: null }),
+  requestTrackQuest: (questId) =>
+    set((state) => ({
+      pendingQuestTrack: {
+        questId,
+        seq: (state.pendingQuestTrack?.seq ?? 0) + 1,
+      },
+    })),
+  clearPendingQuestTrack: () => set({ pendingQuestTrack: null }),
 }));

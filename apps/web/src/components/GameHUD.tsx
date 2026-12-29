@@ -5,6 +5,9 @@ import { CharacterStatusPanel } from "./CharacterStatusPanel";
 import { DialogueBox } from "./DialogueBox";
 import { EquipmentPanel } from "./EquipmentPanel";
 import { InventoryPanel } from "./InventoryPanel";
+import { QuestJournalPanel } from "./QuestJournalPanel";
+import { QuestNotification } from "./QuestNotification";
+import { QuestTrackerHUD } from "./QuestTrackerHUD";
 import { SkillHotbar } from "./SkillHotbar";
 import { RARITY_COLORS } from "../game/inventory/config/ItemConfig";
 
@@ -34,6 +37,8 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
   const toggleInventoryPanel = useGameStore((state) => state.toggleInventoryPanel);
   const equipmentPanelOpen = useGameStore((state) => state.equipmentPanelOpen);
   const toggleEquipmentPanel = useGameStore((state) => state.toggleEquipmentPanel);
+  const questPanelOpen = useGameStore((state) => state.questPanelOpen);
+  const toggleQuestPanel = useGameStore((state) => state.toggleQuestPanel);
   const mouseSensitivity = useGameStore((state) => state.mouseSensitivity);
   const setMouseSensitivity = useGameStore((state) => state.setMouseSensitivity);
   const requestSpawnAtZone = useGameStore((state) => state.requestSpawnAtZone);
@@ -43,6 +48,7 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
   const skills = useGameStore((state) => state.skills);
   const inventory = useGameStore((state) => state.inventory);
   const equipment = useGameStore((state) => state.equipment);
+  const quest = useGameStore((state) => state.quest);
   const nearbyNpc = useGameStore((state) => state.nearbyNpc);
   const nearbyLoot = useGameStore((state) => state.nearbyLoot);
   const activeDialogue = useGameStore((state) => state.activeDialogue);
@@ -151,11 +157,20 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
       {/* Character Status Panel (Left-Side Non-Blocking Drawer) */}
       <CharacterStatusPanel />
 
+      {/* Left-Side Compact Quest Tracker HUD (hidden when Status/Dialogue open) */}
+      <QuestTrackerHUD />
+
       {/* Center Inventory Panel (30 Slots + Gold + Item Inspector) */}
       <InventoryPanel />
 
       {/* Center Equipment Panel (6 Gear Slots + Character Preview + Final Stats) */}
       <EquipmentPanel />
+
+      {/* Center Quest Journal Panel (KeyJ) */}
+      <QuestJournalPanel />
+
+      {/* Top-Center Quest Notification Toast */}
+      <QuestNotification />
 
       {/* Critical Hit Pop Notification */}
       {combat.lastCriticalText ? (
@@ -210,7 +225,7 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
       ) : null}
 
       {/* Bottom-Center: Nearby NPC Interaction Prompt (Priority over Loot) */}
-      {!activeDialogue && !inventoryPanelOpen && !equipmentPanelOpen && nearbyNpc ? (
+      {!activeDialogue && !inventoryPanelOpen && !equipmentPanelOpen && !questPanelOpen && nearbyNpc ? (
         <div
           className="hud-npc-prompt"
           data-testid="npc-interaction-prompt"
@@ -236,7 +251,12 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
       ) : null}
 
       {/* Bottom-Center: Nearby Ground Loot Pickup Prompt */}
-      {!activeDialogue && !inventoryPanelOpen && !equipmentPanelOpen && !nearbyNpc && nearbyLoot ? (
+      {!activeDialogue &&
+      !inventoryPanelOpen &&
+      !equipmentPanelOpen &&
+      !questPanelOpen &&
+      !nearbyNpc &&
+      nearbyLoot ? (
         <div
           className="hud-npc-prompt hud-loot-prompt"
           data-testid="loot-interaction-prompt"
@@ -270,8 +290,12 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
         </div>
       ) : null}
 
-      {/* Floating Inventory / Loot Toast when Inventory & Equipment Panels are closed */}
-      {!activeDialogue && !inventoryPanelOpen && !equipmentPanelOpen && inventory.feedbackMessage ? (
+      {/* Floating Inventory / Loot Toast when modal panels are closed */}
+      {!activeDialogue &&
+      !inventoryPanelOpen &&
+      !equipmentPanelOpen &&
+      !questPanelOpen &&
+      inventory.feedbackMessage ? (
         <div
           className={`hud-loot-toast ${
             inventory.feedbackIsError ? "skill-feedback-error" : "skill-feedback-ok"
@@ -287,6 +311,7 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
       {!activeDialogue &&
       !inventoryPanelOpen &&
       !equipmentPanelOpen &&
+      !questPanelOpen &&
       !nearbyNpc &&
       !nearbyLoot &&
       telemetry.nearbyInteraction ? (
@@ -308,6 +333,17 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
           >
             {telemetry.animationState}
           </span>
+          <button
+            type="button"
+            className={`hud-btn ${questPanelOpen ? "hud-btn-active" : ""}`}
+            data-testid="toggle-quest-btn"
+            onClick={toggleQuestPanel}
+          >
+            Quest [J]
+            <span className="hud-btn-count" data-testid="hud-quest-count">
+              {quest.activeQuests.length + quest.completedQuests.length}
+            </span>
+          </button>
           <button
             type="button"
             className={`hud-btn ${equipmentPanelOpen ? "hud-btn-active" : ""}`}
@@ -515,9 +551,9 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
             <kbd
               className={`keycap keycap-wide ${combat.attackCooldownRemaining > 0 ? "keycap-active" : ""}`}
             >
-              LMB / J
+              LMB / F
             </kbd>
-            <span>Tấn công</span>
+            <span>Đánh</span>
           </div>
           <div className="control-group">
             <kbd className="keycap keycap-wide">1–4</kbd>
@@ -529,15 +565,19 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
           </div>
           <div className="control-group">
             <kbd className="keycap">B</kbd>
-            <span>Túi đồ</span>
+            <span>Túi</span>
           </div>
           <div className="control-group">
             <kbd className="keycap">V</kbd>
             <span>Trang bị</span>
           </div>
           <div className="control-group">
+            <kbd className="keycap">J</kbd>
+            <span>Nhiệm vụ</span>
+          </div>
+          <div className="control-group">
             <kbd className="keycap keycap-wide">Mouse</kbd>
-            <span>Kéo xoay camera · Cuộn thu phóng</span>
+            <span>Camera</span>
           </div>
         </footer>
       ) : null}

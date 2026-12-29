@@ -17,6 +17,7 @@ export interface InventoryManagerOptions {
   readonly itemDatabase?: ItemDatabase;
   readonly itemUseManager?: ItemUseManager;
   readonly persistenceAdapter?: IInventoryPersistenceAdapter;
+  readonly onItemAdded?: (itemId: string, quantityAdded: number) => void;
 }
 
 export type InventoryListener = (snapshot: InventoryHUDState) => void;
@@ -34,6 +35,7 @@ export class InventoryManager {
   public readonly itemDb: ItemDatabase;
   private readonly slots: InventorySlot[];
   private itemUseManager?: ItemUseManager;
+  private onItemAdded?: (itemId: string, quantityAdded: number) => void;
   private readonly persistenceAdapter: IInventoryPersistenceAdapter;
   private readonly listeners = new Set<InventoryListener>();
 
@@ -48,6 +50,7 @@ export class InventoryManager {
     this.capacity = Math.max(1, Math.floor(options.capacity ?? INVENTORY_CAPACITY));
     this.itemDb = options.itemDatabase ?? DEFAULT_ITEM_DATABASE;
     this.itemUseManager = options.itemUseManager;
+    this.onItemAdded = options.onItemAdded;
     this.persistenceAdapter = options.persistenceAdapter ?? { mode: "client-prototype" };
 
     this.slots = Array.from({ length: this.capacity }, (_, i) => new InventorySlot(i));
@@ -55,6 +58,10 @@ export class InventoryManager {
 
   public setItemUseManager(useManager: ItemUseManager): void {
     this.itemUseManager = useManager;
+  }
+
+  public setOnItemAddedListener(listener: ((itemId: string, quantityAdded: number) => void) | undefined): void {
+    this.onItemAdded = listener;
   }
 
   public setActiveDropCount(count: number): void {
@@ -116,7 +123,12 @@ export class InventoryManager {
     return check.maxAddable;
   }
 
-  public addItem(itemId: string, quantity = 1, silent = false): InventoryAddResult {
+  public addItem(
+    itemId: string,
+    quantity = 1,
+    silent = false,
+    emitCollectEvent = true,
+  ): InventoryAddResult {
     const check = InventoryValidator.validateAdd(this.slots, itemId, quantity, this.itemDb);
     if (!check.valid || !check.item) {
       if (!silent) {
@@ -175,6 +187,10 @@ export class InventoryManager {
       this.feedbackTimestamp = Date.now();
     }
     this.emit();
+
+    if (added > 0 && emitCollectEvent) {
+      this.onItemAdded?.(item.id, added);
+    }
 
     return {
       added,

@@ -22,7 +22,8 @@
 | Task 008 | Character Stats & Progression System | **Completed / Accepted** | Game Director đã nghiệm thu; triển khai `ProgressionConfig`, `CharacterAttributes`, `LevelProgression`, `DerivedStatsCalculator`, `ProgressionManager`, EXP reward Forest Wolf (`25 EXP`), Level Up `+5` điểm, STR/VIT/AGI/DEX -> Derived Stats & `CharacterStatusPanel` (`KeyC`) (`docs/TASK_008_REPORT.md`) |
 | Task 009 | Skill System & Active Abilities | **Completed / Accepted** | Game Director đã nghiệm thu; triển khai `SkillConfig`, `SkillResource` (MP `100/100`, `5 MP/s`), `SkillCooldownManager`, `SkillTargeting` + LOS, `SkillProjectile` `18 m/s`, `SkillEffectFactory`, `SkillManager` + `ISkillExecutionAuthority`, 4 kỹ năng (`1–4`), MP Bar & `SkillHotbar` (`docs/TASK_009_REPORT.md`) |
 | Task 010 | Inventory & Loot System | **Completed / Accepted** | Game Director đã nghiệm thu; triển khai 30-slot `InventoryManager`, ví Gold, `ItemDatabase`, `ItemUseManager` (HP/MP Potion), `LootManager` (seeded RNG), `LootDropEntity` 3D, `LootDropManager`, `InventoryPanel` (`KeyB`) & ưu tiên `E` (`docs/TASK_010_REPORT.md`) |
-| Task 011 | Equipment & Character Gear System | **Chờ nghiệm thu** | Triển khai `apps/web/src/game/equipment/` (`EquipmentConfig`, `EquipmentDatabase` 6 trang bị mẫu, `EquipmentValidator`, `EquipmentStatsCalculator`, `EquipmentManager` 6 slot với atomic swap, `EquipmentVisualManager` + 8 socket 3D trên `PlayerCharacter`), `EquipmentPanel` (`KeyV`), mở rộng `InventoryPanel` (Equip/Compare/Unequip), tích hợp Final Stats & Defense mitigation vào `CombatManager`/`DamageCalculator`; **35/35** test PASS, `typecheck` & `build` 4/4 workspace PASS, `552` meshes, `133.6 FPS` avg (`94–146 FPS`), `0` console error (`docs/TASK_011_REPORT.md`) |
+| Task 011 | Equipment & Character Gear System | **Completed / Accepted** | Game Director đã nghiệm thu; triển khai `EquipmentConfig`, `EquipmentDatabase` (6 món mẫu), `EquipmentValidator`, `EquipmentStatsCalculator`, `EquipmentManager` (6 slot + atomic swap), `EquipmentVisualManager` (8 socket 3D), `EquipmentPanel` (`KeyV`), mở rộng `InventoryPanel` & Defense mitigation (`docs/TASK_011_REPORT.md`) |
+| Task 012 | Quest & Mission System | **Chờ nghiệm thu** | Triển khai `apps/web/src/game/quest/` (`QuestConfig` 4 quest Floor 1, `QuestDatabase`, `QuestEventBus` khử trùng kill cycle, `QuestValidator`, `QuestObjectiveTracker` 5 loại objective, `QuestRewardManager` atomic reward + pre-flight túi đầy, `QuestManager`), tích hợp Aeliana trong `DialogueBox`, `QuestJournalPanel` (`KeyJ`), `QuestTrackerHUD`, `QuestNotification`; **34/34** test PASS, `typecheck` & `build` 4/4 workspace PASS, `552` meshes, `125.4 FPS` avg (`110–138 FPS`), `0` console error (`docs/TASK_012_REPORT.md`) |
 
 ---
 
@@ -42,13 +43,14 @@
 | Frontend (`apps/web`) — Character Stats & Progression | Hoàn thành (Task 008 — Accepted) | `ProgressionManager`, `LevelProgression`, `CharacterAttributes`, `DerivedStatsCalculator`, `ProgressionConfig`, `CharacterStatusPanel` (`KeyC`); Level/EXP, STR/VIT/AGI/DEX, EXP kill reward, Level Up banner |
 | Frontend (`apps/web`) — Skill System & Active Abilities | Hoàn thành (Task 009 — Accepted) | `SkillManager`, `SkillResource` (MP `100/100`, `5 MP/s`), `SkillCooldownManager`, `SkillTargeting`, `SkillProjectile`, `SkillEffectFactory`, `SkillHotbar` (`1–4`), MP Bar; 4 kỹ năng active (`Crescent Slash`, `Arcane Bolt`, `Whirlwind`, `Battle Focus`) |
 | Frontend (`apps/web`) — Inventory & Loot System | Hoàn thành (Task 010 — Accepted) | `InventoryManager` (30 slots + Gold), `ItemDatabase`, `InventoryValidator`, `ItemUseManager` (Health/Mana Potion), `LootManager`, `LootDropManager`, `LootDropEntity` (3D ground drops), `InventoryPanel` (`KeyB`), ưu tiên `E` (Dialogue → NPC → Loot) |
-| Frontend (`apps/web`) — Equipment & Character Gear | Đã triển khai (Task 011 — chờ nghiệm thu) | `EquipmentManager` (6 slots), `EquipmentDatabase` (6 món mẫu), `EquipmentStatsCalculator` (Base + Bonus = Final + Defense), `EquipmentVisualManager` (8 socket 3D), `EquipmentPanel` (`KeyV`), mở rộng `InventoryPanel` (Equip/Compare/Unequip) |
-| Multiplayer sync (movement / NPC / combat / stats / skills / inventory / equipment) | Chưa triển khai | Đã có seams `INPCNetworkSyncAdapter`, `IEnemyNetworkSyncAdapter`, `ICombatAuthority`, `IProgressionPersistenceAdapter`, `ISkillExecutionAuthority`, `IInventoryPersistenceAdapter`, `ILootAuthority`, `IEquipmentSyncAdapter`; ngoài phạm vi Task 011 |
+| Frontend (`apps/web`) — Equipment & Character Gear | Hoàn thành (Task 011 — Accepted) | `EquipmentManager` (6 slots), `EquipmentDatabase` (6 món mẫu), `EquipmentStatsCalculator` (Base + Bonus = Final + Defense), `EquipmentVisualManager` (8 socket 3D), `EquipmentPanel` (`KeyV`), mở rộng `InventoryPanel` (Equip/Compare/Unequip) |
+| Frontend (`apps/web`) — Quest & Mission System | Đã triển khai (Task 012 — chờ nghiệm thu) | `QuestManager`, `QuestDatabase` (4 quest Floor 1), `QuestEventBus`, `QuestObjectiveTracker` (5 loại objective), `QuestRewardManager` (atomic EXP/Gold/Item), `QuestJournalPanel` (`KeyJ`), `QuestTrackerHUD`, `QuestNotification` & tích hợp Aeliana |
+| Multiplayer sync (movement / NPC / combat / stats / skills / inventory / equipment / quest) | Chưa triển khai | Đã có seams `INPCNetworkSyncAdapter`, `IEnemyNetworkSyncAdapter`, `ICombatAuthority`, `IProgressionPersistenceAdapter`, `ISkillExecutionAuthority`, `IInventoryPersistenceAdapter`, `ILootAuthority`, `IEquipmentSyncAdapter`, `IQuestSyncAdapter`; ngoài phạm vi Task 012 |
 | Dungeon gameplay & Boss | Chưa triển khai | Mới có cổng & vị trí tương tác dự kiến |
 | Database (PostgreSQL + Prisma) | Chưa triển khai | PostgreSQL thiếu `bin` + service (xem `docs/PROJECT_AUDIT.md`) |
 | Redis & Docker | Chưa triển khai | Chưa cài Redis và Docker |
 | Authentication (JWT) | Chưa triển khai | — |
-| Quest / Shop / Crafting / Enhancement / Skill Tree / Trading / Party / Guild | Chưa triển khai | Ngoài phạm vi Task 011 |
+| Shop / Crafting / Enhancement / Skill Tree / Trading / Party / Guild / Daily Quest | Chưa triển khai | Ngoài phạm vi Task 012 |
 
 ---
 
@@ -68,5 +70,5 @@
 
 ## 4. Bước tiếp theo dự kiến (chờ Game Director phê duyệt)
 
-1. Game Director kiểm tra và nghiệm thu Task 011 (`docs/TASK_011_REPORT.md` và ảnh bằng chứng tại `docs/evidence/task011/`).
-2. Chờ chỉ đạo chính thức cho Task 012.
+1. Game Director kiểm tra và nghiệm thu Task 012 (`docs/TASK_012_REPORT.md` và ảnh bằng chứng tại `docs/evidence/task012/`).
+2. Chờ chỉ đạo chính thức cho Task 013.

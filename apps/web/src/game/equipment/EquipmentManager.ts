@@ -214,7 +214,7 @@ export class EquipmentManager {
     }
 
     const current = validation.equipment;
-    const addRes = this.inventory.addItem(current.id, 1, true);
+    const addRes = this.inventory.addItem(current.id, 1, true, false);
     if (!addRes.fullyAdded) {
       return this.fail(
         slot,
@@ -312,10 +312,10 @@ export class EquipmentManager {
     // Because EQUIPMENT items are non-stackable (maxStack=1), Step 1 freed a slot even in a 30/30 bag.
     // Defensive rollback guarantees zero item loss or duplication if Inventory still cannot accept `previous`.
     if (previous) {
-      const returnRes = this.inventory.addItem(previous.id, 1, true);
+      const returnRes = this.inventory.addItem(previous.id, 1, true, false);
       if (!returnRes.fullyAdded) {
         // Atomic rollback: restore removed item back to Inventory and keep `previous` equipped
-        this.inventory.addItem(equipment.id, 1, true);
+        this.inventory.addItem(equipment.id, 1, true, false);
         return this.fail(
           slot,
           equipment.id,
