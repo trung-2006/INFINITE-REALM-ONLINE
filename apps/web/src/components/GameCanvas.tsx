@@ -10,6 +10,8 @@ export function GameCanvas() {
   const setSceneInfo = useGameStore((state) => state.setSceneInfo);
   const setTelemetry = useGameStore((state) => state.setTelemetry);
   const mouseSensitivity = useGameStore((state) => state.mouseSensitivity);
+  const pendingZoneSpawn = useGameStore((state) => state.pendingZoneSpawn);
+  const clearPendingZoneSpawn = useGameStore((state) => state.clearPendingZoneSpawn);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -23,8 +25,8 @@ export function GameCanvas() {
       instance = new GameEngine(canvas, {
         initialMouseSensitivity: initialSensitivity,
         callbacks: {
-          onReady: (meshCount) => {
-            setSceneInfo({ meshCount });
+          onReady: (meshCount, colliderCount) => {
+            setSceneInfo({ meshCount, colliderCount });
             setEngineStatus("ready");
           },
           onError: (message) => {
@@ -56,6 +58,14 @@ export function GameCanvas() {
   useEffect(() => {
     engineRef.current?.setMouseSensitivity(mouseSensitivity);
   }, [mouseSensitivity]);
+
+  useEffect(() => {
+    if (!pendingZoneSpawn) {
+      return;
+    }
+    engineRef.current?.spawnAtZone(pendingZoneSpawn);
+    clearPendingZoneSpawn();
+  }, [pendingZoneSpawn, clearPendingZoneSpawn]);
 
   return (
     <canvas

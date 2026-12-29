@@ -80,8 +80,21 @@ export class ThirdPersonCamera {
     );
     const lerpFactor = 1 - Math.exp(-this.config.followLerpSpeed * dt);
     Vector3.LerpToRef(this.currentTarget, desiredTarget, lerpFactor, this.currentTarget);
-    this.camera.setTarget(this.currentTarget);
+    this.camera.target.copyFrom(this.currentTarget);
 
+    this.enforceGroundClearance();
+  }
+
+  public snapToTarget(characterPosition: Vector3): void {
+    if (this.isDisposed) {
+      return;
+    }
+    this.currentTarget.set(
+      characterPosition.x,
+      characterPosition.y + this.targetOffsetY,
+      characterPosition.z,
+    );
+    this.camera.target.copyFrom(this.currentTarget);
     this.enforceGroundClearance();
   }
 

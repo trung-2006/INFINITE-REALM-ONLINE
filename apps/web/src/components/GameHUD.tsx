@@ -1,34 +1,80 @@
-import { GAME_NAME, PROTOCOL_VERSION } from "@infinite-realm/shared";
+import { GAME_NAME } from "@infinite-realm/shared";
+import type { ZoneId } from "../game/world/config/ZoneConfig";
 import { useGameStore } from "../stores/useGameStore";
 
 interface GameHUDProps {
   readonly onOpenMultiplayerTest: () => void;
 }
 
+const ZONE_QUICK_SPAWNS: readonly { id: ZoneId; shortLabel: string }[] = [
+  { id: "STARTING_CITY", shortLabel: "City" },
+  { id: "OUTSKIRTS", shortLabel: "Outskirts" },
+  { id: "MYSTIC_FOREST", shortLabel: "Forest" },
+  { id: "DUNGEON_GATE", shortLabel: "Dungeon" },
+];
+
 export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
   const engineStatus = useGameStore((state) => state.engineStatus);
   const engineError = useGameStore((state) => state.engineError);
   const meshCount = useGameStore((state) => state.sceneInfo.meshCount);
+  const colliderCount = useGameStore((state) => state.sceneInfo.colliderCount ?? 0);
   const debugEnabled = useGameStore((state) => state.debugEnabled);
   const toggleDebug = useGameStore((state) => state.toggleDebug);
   const mouseSensitivity = useGameStore((state) => state.mouseSensitivity);
   const setMouseSensitivity = useGameStore((state) => state.setMouseSensitivity);
+  const requestSpawnAtZone = useGameStore((state) => state.requestSpawnAtZone);
   const telemetry = useGameStore((state) => state.telemetry);
 
   const keys = telemetry.activeKeys;
 
   return (
     <div className="hud-layer" aria-label="Game HUD">
-      {/* Top-Left: Anime Fantasy Game Title Crest */}
+      {/* Top-Left: Anime Fantasy Game Crest, Current Zone Name & Coordinates */}
       <header className="hud-crest">
-        <div className="crest-accent" aria-hidden="true" />
-        <div>
-          <p className="crest-eyebrow">Sanctuary Plaza · v{PROTOCOL_VERSION}</p>
+        <div
+          className="crest-accent"
+          style={{ background: `linear-gradient(180deg, #ffd782, ${telemetry.zone.accentColor})` }}
+          aria-hidden="true"
+        />
+        <div className="crest-body">
+          <div className="crest-top-row">
+            <span className="crest-eyebrow" data-testid="hud-map-name">
+              {telemetry.mapName}
+            </span>
+            <span className="crest-zone-tag" data-testid="hud-zone-id">
+              {telemetry.zone.id}
+            </span>
+          </div>
           <h1 className="crest-title">{GAME_NAME}</h1>
+          <div className="crest-zone-row">
+            <strong className="crest-zone-name" data-testid="hud-zone-name">
+              {telemetry.zone.name}
+            </strong>
+            <span className="crest-zone-sub">{telemetry.zone.subtitle}</span>
+          </div>
+          <div className="crest-coords" data-testid="hud-coords">
+            <span>
+              X <code>{telemetry.position.x.toFixed(1)}</code>
+            </span>
+            <span>
+              Y <code>{telemetry.position.y.toFixed(1)}</code>
+            </span>
+            <span>
+              Z <code>{telemetry.position.z.toFixed(1)}</code>
+            </span>
+          </div>
         </div>
       </header>
 
-      {/* Top-Right: Live FPS, Debug Toggle & Optional Internal MP Test */}
+      {/* Top-Center: Contextual Landmark / Future Dungeon Interaction Prompt */}
+      {telemetry.nearbyInteraction ? (
+        <div className="hud-interaction-banner" data-testid="hud-interaction-prompt">
+          <strong>{telemetry.nearbyInteraction.label}</strong>
+          <span>{telemetry.nearbyInteraction.description}</span>
+        </div>
+      ) : null}
+
+      {/* Top-Right: Live FPS, Animation State, Debug Toggle & Optional Internal MP Test */}
       <div className="hud-top-right">
         <div className="hud-toolbar">
           <span className="hud-pill hud-fps" data-testid="hud-fps">
@@ -67,13 +113,19 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
         {debugEnabled ? (
           <aside className="hud-debug" data-testid="debug-panel" aria-label="Debug Telemetry">
             <div className="debug-header">
-              <span>Character &amp; Engine Telemetry</span>
-              <span className={`debug-dot debug-dot-${engineStatus}`} data-testid="debug-engine-status">
+              <span>World &amp; Character Telemetry</span>
+              <span
+                className={`debug-dot debug-dot-${engineStatus}`}
+                data-testid="debug-engine-status"
+              >
                 {engineStatus.toUpperCase()}
               </span>
             </div>
 
             <div className="debug-grid">
+              <span>Zone</span>
+              <code data-testid="debug-zone">{telemetry.zone.id}</code>
+
               <span>Position</span>
               <code data-testid="debug-position">
                 {telemetry.position.x.toFixed(2)}, {telemetry.position.y.toFixed(2)},{" "}
@@ -104,8 +156,27 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
                 {telemetry.camera.radius.toFixed(1)}
               </code>
 
-              <span>Meshes</span>
-              <code data-testid="debug-meshes">{meshCount}</code>
+              <span>Meshes / Col</span>
+              <code data-testid="debug-meshes">
+                {meshCount} / {colliderCount}
+              </code>
+            </div>
+
+            <div className="debug-zones">
+              <span className="debug-zones-label">Zone Spawn Points</span>
+              <div className="debug-zone-buttons">
+                {ZONE_QUICK_SPAWNS.map((z) => (
+                  <button
+                    key={z.id}
+                    type="button"
+                    data-testid={`spawn-zone-${z.id}`}
+                    className={`debug-zone-btn ${telemetry.zone.id === z.id ? "debug-zone-btn-active" : ""}`}
+                    onClick={() => requestSpawnAtZone(z.id)}
+                  >
+                    {z.shortLabel}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <label className="debug-slider" htmlFor="mouse-sensitivity">

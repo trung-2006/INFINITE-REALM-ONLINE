@@ -53,12 +53,12 @@ export const DEFAULT_CHARACTER_CONFIG: CharacterConfig = {
 
 export const DEFAULT_CAMERA_CONFIG: ThirdPersonCameraConfig = {
   initialAlpha: -Math.PI / 2,
-  initialBeta: 1.15,
-  initialRadius: 7.2,
+  initialBeta: 1.32,
+  initialRadius: 8.2,
   lowerBetaLimit: 0.28,
   upperBetaLimit: Math.PI / 2 - 0.04,
   lowerRadiusLimit: 3.2,
-  upperRadiusLimit: 14.0,
+  upperRadiusLimit: 15.0,
   baseAngularSensibility: 550,
   wheelPrecision: 24,
   followLerpSpeed: 14.0,

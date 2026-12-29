@@ -75,28 +75,110 @@ body {
 
 .crest-accent {
   width: 4px;
-  height: 36px;
+  align-self: stretch;
+  min-height: 62px;
   border-radius: 999px;
   background: linear-gradient(180deg, #ffd782, #7ad3ff);
   box-shadow: 0 0 12px rgba(122, 211, 255, 0.7);
 }
 
+.crest-body {
+  display: grid;
+  gap: 3px;
+}
+
+.crest-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
 .crest-eyebrow {
   margin: 0;
-  font-size: 0.68rem;
-  letter-spacing: 0.16em;
+  font-size: 0.67rem;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: #9dc8ff;
 }
 
+.crest-zone-tag {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 0.62rem;
+  padding: 2px 6px;
+  border-radius: 999px;
+  color: #fde68a;
+  background: rgba(235, 198, 110, 0.16);
+  border: 1px solid rgba(235, 198, 110, 0.35);
+}
+
 .crest-title {
-  margin: 2px 0 0;
-  font-size: 1.2rem;
+  margin: 0;
+  font-size: 1.12rem;
   letter-spacing: 0.1em;
   background: linear-gradient(90deg, #fff4d2 0%, #98dcff 58%, #d2b6ff 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+
+.crest-zone-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.crest-zone-name {
+  font-size: 0.86rem;
+  color: #eef6ff;
+}
+
+.crest-zone-sub {
+  font-size: 0.72rem;
+  color: #9fb4dc;
+}
+
+.crest-coords {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+  font-size: 0.72rem;
+  color: #8fa6d4;
+}
+
+.crest-coords code {
+  font-size: 0.74rem;
+  color: #bde6ff;
+}
+
+.hud-interaction-banner {
+  pointer-events: auto;
+  position: absolute;
+  bottom: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(520px, calc(100vw - 44px));
+  padding: 10px 20px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(22, 16, 52, 0.9), rgba(14, 28, 64, 0.88));
+  border: 1px solid rgba(167, 139, 250, 0.7);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(10px);
+  display: grid;
+  gap: 3px;
+  text-align: center;
+}
+
+.hud-interaction-banner strong {
+  font-size: 0.86rem;
+  color: #e9d5ff;
+}
+
+.hud-interaction-banner span {
+  font-size: 0.74rem;
+  color: #b7c8eb;
 }
 
 /* Top-Right Toolbar & Collapsible Debug Overlay */
@@ -255,6 +337,47 @@ body {
   font-family: "Cascadia Code", Consolas, monospace;
   font-size: 0.75rem;
   color: #bfe4ff;
+}
+
+.debug-zones {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(135, 175, 255, 0.16);
+  display: grid;
+  gap: 6px;
+}
+
+.debug-zones-label {
+  font-size: 0.72rem;
+  color: #94a7cf;
+}
+
+.debug-zone-buttons {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.debug-zone-btn {
+  padding: 5px 4px;
+  border-radius: 7px;
+  border: 1px solid rgba(145, 185, 255, 0.28);
+  background: rgba(20, 32, 66, 0.78);
+  color: #cfe0ff;
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.debug-zone-btn:hover {
+  border-color: rgba(147, 197, 253, 0.75);
+  background: rgba(34, 52, 102, 0.9);
+}
+
+.debug-zone-btn-active {
+  background: linear-gradient(90deg, rgba(37, 99, 235, 0.85), rgba(79, 70, 229, 0.85));
+  border-color: rgba(253, 230, 138, 0.75);
+  color: #ffffff;
 }
 
 .debug-slider {

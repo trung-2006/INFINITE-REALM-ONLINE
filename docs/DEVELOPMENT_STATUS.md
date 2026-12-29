@@ -13,7 +13,8 @@
 | Task 001 | Kiểm tra project và môi trường | **Hoàn thành** | Báo cáo tại `docs/PROJECT_AUDIT.md` |
 | Task 002 | Khởi tạo project và cấu trúc kiến trúc | **Hoàn thành** | Đã phê duyệt; monorepo, Git, cấu hình gốc và tài liệu |
 | Task 003 / 003-A | Khởi tạo & nghiệm thu nền tảng kỹ thuật | **Hoàn thành** | Game Director đã nghiệm thu; báo cáo tại `docs/TASK_003_REPORT.md` |
-| Task 004 | Third-Person Character Controller | **Chờ phê duyệt** | Đã triển khai nhân vật 3D prototype, điều khiển WASD/Shift/Space, camera góc nhìn thứ ba, animation 5 trạng thái, HUD game và hoàn thành kiểm thử (chi tiết tại `docs/TASK_004_REPORT.md`) |
+| Task 004 | Third-Person Character Controller | **Hoàn thành** | Game Director đã nghiệm thu; báo cáo tại `docs/TASK_004_REPORT.md` |
+| Task 005 | World Environment & Map System | **Chờ phê duyệt** | Đã triển khai kiến trúc World/Map/Zone/Spawn, bản đồ Floor 1 gồm 4 zone (`STARTING_CITY`, `OUTSKIRTS`, `MYSTIC_FOREST`, `DUNGEON_GATE`), 105 colliders + world bounds, HUD tên zone & tọa độ và hoàn thành kiểm thử (chi tiết tại `docs/TASK_005_REPORT.md`) |
 
 ---
 
@@ -26,12 +27,14 @@
 | Shared package (`packages/shared`) | Hoàn thành (nền tảng) | `@infinite-realm/shared`: constants, DTOs, types dùng chung |
 | Backend API (`apps/api`) | Hoàn thành (nền tảng) | Express 5 + TS; `GET /api/health`, `GET /api/info`; xử lý 404/400/500 |
 | Realtime server (`apps/realtime`) | Hoàn thành (nền tảng) | Colyseus 0.18; Room `world`, state `players`, `GET /health` |
-| Frontend (`apps/web`) — Third-Person Controller | Đã triển khai (Task 004 — chờ duyệt) | `GameEngine`, `WorldScene`, `ThirdPersonCamera`, `PlayerCharacter` (procedural prototype sẵn swap GLB), `CharacterController`, `CharacterAnimator` (IDLE/WALK/RUN/JUMP/FALL), `InputManager`, `GroundPhysics`, Anime Fantasy HUD + Debug panel |
-| Multiplayer sync movement | Chưa triển khai | Ngoài phạm vi Task 004 |
+| Frontend (`apps/web`) — Character Controller | Hoàn thành (Task 004) | `GameEngine`, `ThirdPersonCamera`, `PlayerCharacter`, `CharacterController`, `CharacterAnimator`, `InputManager`, `GroundPhysics` |
+| Frontend (`apps/web`) — World & Map System | Đã triển khai (Task 005 — chờ duyệt) | `WorldManager`, `MapManager`, `ZoneManager`, `SpawnManager`, `WorldConfig`, `MapConfig`, `ZoneConfig`; Floor 1 với 4 zone, instancing, 105 colliders + world bounds, HUD zone & tọa độ |
+| Multiplayer sync movement | Chưa triển khai | Ngoài phạm vi Task 005 |
+| Dungeon gameplay | Chưa triển khai | Mới có cổng & vị trí tương tác dự kiến |
 | Database (PostgreSQL + Prisma) | Chưa triển khai | PostgreSQL thiếu `bin` + service (xem `docs/PROJECT_AUDIT.md`) |
 | Redis & Docker | Chưa triển khai | Chưa cài Redis và Docker |
 | Authentication (JWT) | Chưa triển khai | — |
-| Inventory / Skill / Combat / Quest | Chưa triển khai | Ngoài phạm vi Task 004 |
+| Inventory / Skill / Combat / Quest / NPC | Chưa triển khai | Ngoài phạm vi Task 005 |
 
 ---
 
@@ -51,5 +54,5 @@
 
 ## 4. Bước tiếp theo dự kiến (chờ Game Director phê duyệt)
 
-1. Game Director nghiệm thu Task 004 (`docs/TASK_004_REPORT.md`).
-2. Chờ chỉ đạo chính thức cho Task 005 (không tự ý chuyển task).
+1. Game Director nghiệm thu Task 005 (`docs/TASK_005_REPORT.md`).
+2. Chờ chỉ đạo chính thức cho nhiệm vụ tiếp theo.

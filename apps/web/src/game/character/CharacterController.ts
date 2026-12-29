@@ -53,6 +53,17 @@ export class CharacterController {
     this.config = character.config;
   }
 
+  public teleportTo(x: number, y: number, z: number, rotationY?: number): void {
+    this.character.setPosition(x, y, z);
+    if (rotationY !== undefined) {
+      this.character.setRotationY(rotationY);
+    }
+    this.horizontalVelocity.set(0, 0, 0);
+    this.verticalVelocity = 0;
+    this.isGrounded = true;
+    this.isRunning = false;
+  }
+
   public update(dt: number): CharacterControllerSnapshot {
     const moveInput = this.input.getMovementState();
     const wantsJump = this.input.consumeJumpPress();
@@ -100,11 +111,13 @@ export class CharacterController {
       this.isGrounded = false;
     }
 
-    // 4. Integrate horizontal position & clamp inside world bounds
+    // 4. Integrate horizontal position, resolve obstacle collisions & clamp inside world bounds
     const pos = this.character.getPosition();
     pos.x += this.horizontalVelocity.x * dt;
     pos.z += this.horizontalVelocity.z * dt;
+    this.physics.resolveHorizontalCollisions(pos, this.config.colliderRadius);
     this.physics.clampToWorldBounds(pos, this.config.worldBoundsRadius);
+    this.physics.resolveHorizontalCollisions(pos, this.config.colliderRadius);
 
     // 5. Integrate vertical physics (gravity + ground check, prevents falling through ground)
     const verticalResult = this.physics.stepVertical(
