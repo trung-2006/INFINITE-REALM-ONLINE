@@ -2,7 +2,7 @@
 
 Dự án MMORPG 3D Anime Fantasy chạy trực tiếp trên trình duyệt, xây dựng theo kiến trúc monorepo với frontend 3D (Babylon.js 9), backend API (Express 5), máy chủ realtime (Colyseus 0.18) và định hướng hạ tầng dữ liệu (PostgreSQL + Prisma, Redis).
 
-> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 006** (Audit môi trường, Khởi tạo Monorepo, Nền tảng Web/API/Realtime/Shared, Third-Person Character Controller + 5 Animation, World Environment & Map System Floor 1 với 4 khu vực, Bugfix/Polish Task 005-B, và NPC & Interaction Framework với **Aeliana** + 3D Billboard Nameplate + chặn tương tác xuyên tường + hội thoại MMORPG đa nhánh, kiểm thử **31/31 PASS** trên GPU Chrome `140.8–147 FPS`, `0` lỗi console).
+> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 007** (Audit môi trường, Khởi tạo Monorepo, Nền tảng Web/API/Realtime/Shared, Third-Person Character Controller + 5 Animation, World Environment & Map System Floor 1 với 4 khu vực, Bugfix/Polish Task 005-B, NPC & Interaction Framework với **Aeliana** + 3D Nameplate, và **Enemy & Combat Framework** với 3 Forest Wolf tại `OUTSKIRTS`, AI 7 trạng thái, đánh thường `LMB / J`, HP bar 3D/HUD & hồi sinh 8s — kiểm thử **32/32 PASS** trên GPU Chrome `137.8–147 FPS`, `0` lỗi console).
 
 ---
 
@@ -48,7 +48,8 @@ INFINITE-REALM-ONLINE/
 │   ├── TASK_005A_VALIDATION_REPORT.md
 │   ├── TASK_005B_REPORT.md
 │   ├── TASK_006_REPORT.md
-│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 006)
+│   ├── TASK_007_REPORT.md
+│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 007)
 ├── scripts/
 ├── .gitignore
 ├── .env.example
@@ -89,15 +90,16 @@ npm run build
 - `Space`: Nhảy
 - `E`: Tương tác mở hội thoại với NPC trong phạm vi
 - `Escape`: Đóng hộp thoại NPC
+- `Chuột trái (LMB)` hoặc `J`: Đánh thường cận chiến (có cooldown, kiểm tra tầm & hướng đánh)
 - `Mouse Drag` / `Scroll`: Xoay camera / thu phóng
 - Nút `Debug: ON/OFF`: Bật/tắt bảng telemetry & điểm spawn nhanh 4 zone
 - Nút `MP Test` (`/#mp-test`): Trang kiểm thử kết nối 2 client Colyseus vào room `world`
 
 ---
 
-## 5. Gallery ảnh chụp từng lượt chạy (Task 002 → Task 006)
+## 5. Gallery ảnh chụp từng lượt chạy (Task 002 → Task 007)
 
-Toàn bộ ảnh gốc (40 file PNG) được lưu trong thư mục [`docs/evidence/`](docs/evidence/).
+Toàn bộ ảnh gốc (46 file PNG) được lưu trong thư mục [`docs/evidence/`](docs/evidence/).
 
 ### Task 002 — Khởi tạo cấu trúc Monorepo
 ![VS Code Project Structure](docs/evidence/task002-vscode-structure.png)
@@ -138,6 +140,13 @@ Toàn bộ ảnh gốc (40 file PNG) được lưu trong thư mục [`docs/evide
 | Phản hồi lựa chọn 1 (`Đây là nơi nào?`) | Blacksmith + 3D Nameplate (`144 FPS`) |
 | ![Aeliana Choice 1](docs/evidence/task006/04_aeliana_choice_where.png) | ![Blacksmith Nameplate](docs/evidence/task006/07_blacksmith_nameplate.png) |
 
+### Task 007 — Enemy & Combat Framework (3 Forest Wolf + AI 7 Trạng Thái + Combat — 32/32 PASS)
+| Forest Wolf phát hiện & truy đuổi (`CHASE` — `145 FPS`) | Đánh thường (`LMB`) -> Quái `HURT` (`25/100 HP`) |
+| :---: | :---: |
+| ![Outskirts Wolf Spotted](docs/evidence/task007/01_outskirts_wolf_spotted.png) | ![Player Attack Wolf](docs/evidence/task007/03_player_attack_wolf_hp_drop.png) |
+| Quái vật tử vong (`DEAD` — `0/100 HP` + VFX) | Người chơi `DEAD` (`0/100 HP`) & Quái `RETURN` |
+| ![Wolf Defeated](docs/evidence/task007/04_wolf_defeated.png) | ![Player Dead State](docs/evidence/task007/06_player_dead_state.png) |
+
 ---
 
 ## 6. Tài liệu & Báo cáo dự án
@@ -152,3 +161,4 @@ Toàn bộ ảnh gốc (40 file PNG) được lưu trong thư mục [`docs/evide
 - [docs/TASK_005A_VALIDATION_REPORT.md](docs/TASK_005A_VALIDATION_REPORT.md) — Task 005-A: Kiểm thử bổ sung World System
 - [docs/TASK_005B_REPORT.md](docs/TASK_005B_REPORT.md) — Task 005-B: World System Bugfix & Polish
 - [docs/TASK_006_REPORT.md](docs/TASK_006_REPORT.md) — Task 006: NPC & Interaction Framework
+- [docs/TASK_007_REPORT.md](docs/TASK_007_REPORT.md) — Task 007: Enemy & Combat Framework

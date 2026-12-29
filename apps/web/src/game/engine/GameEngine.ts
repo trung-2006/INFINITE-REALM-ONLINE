@@ -10,6 +10,11 @@ import {
 } from "../character/CharacterConfig";
 import { CharacterController } from "../character/CharacterController";
 import { PlayerCharacter } from "../character/PlayerCharacter";
+import type { CombatHUDState } from "../combat/Combat.types";
+import { CombatEffects } from "../combat/CombatEffects";
+import { CombatManager } from "../combat/CombatManager";
+import { PlayerHealth } from "../combat/PlayerHealth";
+import { EnemyManager } from "../enemy/EnemyManager";
 import { InputManager } from "../input/InputManager";
 import { NPCDialogueManager } from "../npc/NPCDialogueManager";
 import { NPCInteractionManager } from "../npc/NPCInteractionManager";
@@ -21,9 +26,15 @@ import type { ZoneId } from "../world/config/ZoneConfig";
 import { WorldManager } from "../world/WorldManager";
 
 export interface GameEngineCallbacks {
-  readonly onReady?: (meshCount: number, colliderCount: number, npcCount: number) => void;
+  readonly onReady?: (
+    meshCount: number,
+    colliderCount: number,
+    npcCount: number,
+    enemyCount: number,
+  ) => void;
   readonly onError?: (message: string) => void;
   readonly onTelemetry?: (telemetry: GameplayTelemetry) => void;
+  readonly onCombatChange?: (combat: CombatHUDState) => void;
   readonly onNearbyNpcChange?: (nearbyNpc: NearbyNPCInfo | null) => void;
   readonly onDialogueChange?: (dialogue: ActiveDialogueSnapshot | null) => void;
 }
@@ -45,6 +56,10 @@ export class GameEngine {
   private readonly npcManager: NPCManager;
   private readonly npcInteractionManager: NPCInteractionManager;
   private readonly npcDialogueManager: NPCDialogueManager;
+  private readonly enemyManager: EnemyManager;
+  private readonly playerHealth: PlayerHealth;
+  private readonly combatEffects: CombatEffects;
+  private readonly combatManager: CombatManager;
   private readonly character: PlayerCharacter;
   private readonly camera: ThirdPersonCamera;
   private readonly controller: CharacterController;
@@ -88,6 +103,15 @@ export class GameEngine {
     this.npcInteractionManager = new NPCInteractionManager(this.npcManager, this.physics);
     this.npcDialogueManager = new NPCDialogueManager();
 
+    this.enemyManager = new EnemyManager(
+      this.scene,
+      this.physics,
+      this.worldManager.getShadowGenerator(),
+    );
+    this.enemyManager.loadEnemiesForMap(worldConfig.defaultMapId);
+    this.playerHealth = new PlayerHealth(100);
+    this.combatEffects = new CombatEffects(this.scene);
+
     const defaultSpawn = this.worldManager.getDefaultSpawn();
     const charConfig: CharacterConfig = {
       ...baseCharConfig,
@@ -115,7 +139,7 @@ export class GameEngine {
     }
 
     this.input = new InputManager();
-    this.input.attach();
+    this.input.attach(canvas);
 
     this.controller = new CharacterController(
       this.character,
@@ -124,6 +148,21 @@ export class GameEngine {
       this.physics,
       new CharacterAnimator(),
     );
+
+    this.combatManager = new CombatManager(this.enemyManager, this.playerHealth, this.physics, {
+      effects: this.combatEffects,
+      callbacks: {
+        onPlayerAttackAnim: () => this.controller.triggerAttackAnim(),
+        onPlayerHurtAnim: () => this.controller.triggerHurtAnim(),
+        onPlayerDeath: () => {
+          this.controller.setDead(true);
+          if (this.npcDialogueManager.isDialogueOpen()) {
+            this.npcDialogueManager.closeDialogue();
+          }
+          this.input.resetAll();
+        },
+      },
+    });
 
     this.unsubscribeDialogue = this.npcDialogueManager.subscribe((dialogue) => {
       const isOpen = dialogue !== null;
@@ -164,23 +203,25 @@ export class GameEngine {
 
       // 3. Handle E key (edge-triggered, non-repeating): open nearest NPC dialogue or advance single-choice node
       if (this.input.consumeInteractPress()) {
-        if (!this.npcDialogueManager.isDialogueOpen()) {
-          const nearestEntity = this.npcInteractionManager.getNearestInteractableEntity();
-          if (nearestEntity) {
-            this.npcDialogueManager.openDialogue(nearestEntity);
+        if (!this.playerHealth.isDead()) {
+          if (!this.npcDialogueManager.isDialogueOpen()) {
+            const nearestEntity = this.npcInteractionManager.getNearestInteractableEntity();
+            if (nearestEntity) {
+              this.npcDialogueManager.openDialogue(nearestEntity);
+              nearbyNpc = this.npcInteractionManager.update(
+                preMovePos.x,
+                preMovePos.z,
+                this.npcDialogueManager.getActiveNPCId(),
+              );
+            }
+          } else {
+            this.npcDialogueManager.continueWithKey();
             nearbyNpc = this.npcInteractionManager.update(
               preMovePos.x,
               preMovePos.z,
               this.npcDialogueManager.getActiveNPCId(),
             );
           }
-        } else {
-          this.npcDialogueManager.continueWithKey();
-          nearbyNpc = this.npcInteractionManager.update(
-            preMovePos.x,
-            preMovePos.z,
-            this.npcDialogueManager.getActiveNPCId(),
-          );
         }
       }
 
@@ -190,13 +231,52 @@ export class GameEngine {
         this.callbacks.onNearbyNpcChange?.(nearbyNpc);
       }
 
-      // 4. Keep controller lock synced with dialogue state, then step player & world
+      // 4. Handle Player Normal Attack (Left Click / J) & Combat Cooldown
+      this.combatManager.update(dt);
+      const isActionBlocked =
+        this.npcDialogueManager.isDialogueOpen() || this.playerHealth.isDead();
+      let combatStateDirty = false;
+      if (this.input.consumeAttackPress()) {
+        const outcome = this.combatManager.tryPlayerAttack(
+          preMovePos,
+          this.character.getRotationY(),
+          isActionBlocked,
+        );
+        if (outcome.performed) {
+          combatStateDirty = true;
+        }
+      }
+
+      // 5. Keep controller lock synced with dialogue & life state, then step player, enemies, VFX & world
       this.controller.setControlLocked(this.npcDialogueManager.isDialogueOpen());
       const snapshot = this.controller.update(dt);
       const charPos = this.character.getPosition();
+
+      this.enemyManager.update(
+        dt,
+        this.elapsedSeconds,
+        charPos,
+        !this.playerHealth.isDead(),
+        (enemy) => {
+          const dealt = this.combatManager.applyEnemyAttackOnPlayer(enemy, charPos);
+          if (dealt > 0) {
+            combatStateDirty = true;
+          }
+        },
+        (respawned) => {
+          this.combatManager.notifyEnemyRespawned(respawned);
+          combatStateDirty = true;
+        },
+      );
+      this.combatEffects.update(dt);
+
       const worldSnapshot = this.worldManager.update(charPos.x, charPos.z, this.elapsedSeconds);
       this.camera.update(charPos, dt);
       this.scene.render();
+
+      if (combatStateDirty) {
+        this.callbacks.onCombatChange?.(this.combatManager.getHUDState(charPos));
+      }
 
       this.telemetryAccumulator += dt;
       if (this.telemetryAccumulator >= 0.05) {
@@ -231,6 +311,7 @@ export class GameEngine {
         };
         this.lastTelemetry = telemetry;
         this.callbacks.onTelemetry?.(telemetry);
+        this.callbacks.onCombatChange?.(this.combatManager.getHUDState(charPos));
       }
     });
 
@@ -240,7 +321,9 @@ export class GameEngine {
       this.scene.meshes.length,
       totalColliders,
       this.npcManager.getNPCCount(),
+      this.enemyManager.getEnemyCount(),
     );
+    this.callbacks.onCombatChange?.(this.combatManager.getHUDState(this.character.getPosition()));
   }
 
   public spawnAtZone(zoneId: ZoneId): void {
@@ -300,6 +383,8 @@ export class GameEngine {
     this.npcDialogueManager.dispose();
     this.npcInteractionManager.reset();
     this.npcManager.dispose();
+    this.combatEffects.dispose();
+    this.enemyManager.dispose();
     this.input.dispose();
     this.camera.dispose();
     this.character.dispose();

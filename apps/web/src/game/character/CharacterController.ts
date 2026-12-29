@@ -37,7 +37,12 @@ export class CharacterController {
   private verticalVelocity = 0;
   private isGrounded = true;
   private isRunning = false;
-  private controlLocked = false;
+  private dialogueLocked = false;
+  private deadLocked = false;
+  private attackAnimTimer = 0;
+  private readonly attackAnimDuration = 0.34;
+  private hurtAnimTimer = 0;
+  private readonly hurtAnimDuration = 0.28;
 
   constructor(
     character: PlayerCharacter,
@@ -55,10 +60,10 @@ export class CharacterController {
   }
 
   public setControlLocked(locked: boolean): void {
-    if (this.controlLocked === locked) {
+    if (this.dialogueLocked === locked) {
       return;
     }
-    this.controlLocked = locked;
+    this.dialogueLocked = locked;
     if (locked) {
       this.horizontalVelocity.set(0, 0, 0);
       this.isRunning = false;
@@ -66,8 +71,34 @@ export class CharacterController {
     }
   }
 
+  public setDead(dead: boolean): void {
+    if (this.deadLocked === dead) {
+      return;
+    }
+    this.deadLocked = dead;
+    if (dead) {
+      this.horizontalVelocity.set(0, 0, 0);
+      this.isRunning = false;
+      this.attackAnimTimer = 0;
+      this.hurtAnimTimer = 0;
+      this.input.consumeJumpPress();
+    }
+  }
+
+  public triggerAttackAnim(): void {
+    if (!this.deadLocked) {
+      this.attackAnimTimer = this.attackAnimDuration;
+    }
+  }
+
+  public triggerHurtAnim(): void {
+    if (!this.deadLocked) {
+      this.hurtAnimTimer = this.hurtAnimDuration;
+    }
+  }
+
   public isControlLocked(): boolean {
-    return this.controlLocked;
+    return this.dialogueLocked || this.deadLocked;
   }
 
   public teleportTo(x: number, y: number, z: number, rotationY?: number): void {
@@ -82,9 +113,17 @@ export class CharacterController {
   }
 
   public update(dt: number): CharacterControllerSnapshot {
+    if (this.attackAnimTimer > 0) {
+      this.attackAnimTimer = Math.max(0, this.attackAnimTimer - dt);
+    }
+    if (this.hurtAnimTimer > 0) {
+      this.hurtAnimTimer = Math.max(0, this.hurtAnimTimer - dt);
+    }
+
+    const locked = this.isControlLocked();
     const rawInput = this.input.getMovementState();
     const rawJump = this.input.consumeJumpPress();
-    const moveInput: MovementInputState = this.controlLocked
+    const moveInput: MovementInputState = locked
       ? {
           forward: 0,
           right: 0,
@@ -100,7 +139,7 @@ export class CharacterController {
           },
         }
       : rawInput;
-    const wantsJump = this.controlLocked ? false : rawJump;
+    const wantsJump = locked ? false : rawJump;
 
     // 1. Compute camera-relative horizontal movement direction
     const camForward = this.camera.getHorizontalForward();
@@ -176,8 +215,22 @@ export class CharacterController {
       this.character.setRotationY(currentYaw + delta * rotLerp);
     }
 
-    // 7. Update animation state machine
+    // 7. Update animation state machine (preserving all 5 movement states + combat overlays)
     const horizontalSpeed = Math.hypot(this.horizontalVelocity.x, this.horizontalVelocity.z);
+    const combatOverlay = this.deadLocked
+      ? "DEAD"
+      : this.attackAnimTimer > 0
+        ? "ATTACK"
+        : this.hurtAnimTimer > 0
+          ? "HURT"
+          : null;
+    const combatProgress =
+      combatOverlay === "ATTACK"
+        ? 1 - this.attackAnimTimer / this.attackAnimDuration
+        : combatOverlay === "HURT"
+          ? 1 - this.hurtAnimTimer / this.hurtAnimDuration
+          : 1;
+
     const animationState = this.animator.update(
       this.character.getModel(),
       {
@@ -186,6 +239,8 @@ export class CharacterController {
         isGrounded: this.isGrounded,
         isRunning: this.isRunning,
         walkSpeed: this.config.walkSpeed,
+        combatOverlay,
+        combatProgress,
       },
       dt,
     );

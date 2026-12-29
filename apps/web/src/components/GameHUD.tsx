@@ -20,55 +20,127 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
   const meshCount = useGameStore((state) => state.sceneInfo.meshCount);
   const colliderCount = useGameStore((state) => state.sceneInfo.colliderCount ?? 0);
   const npcCount = useGameStore((state) => state.sceneInfo.npcCount ?? 0);
+  const enemyCount = useGameStore((state) => state.sceneInfo.enemyCount ?? 0);
   const debugEnabled = useGameStore((state) => state.debugEnabled);
   const toggleDebug = useGameStore((state) => state.toggleDebug);
   const mouseSensitivity = useGameStore((state) => state.mouseSensitivity);
   const setMouseSensitivity = useGameStore((state) => state.setMouseSensitivity);
   const requestSpawnAtZone = useGameStore((state) => state.requestSpawnAtZone);
   const telemetry = useGameStore((state) => state.telemetry);
+  const combat = useGameStore((state) => state.combat);
   const nearbyNpc = useGameStore((state) => state.nearbyNpc);
   const activeDialogue = useGameStore((state) => state.activeDialogue);
 
   const keys = telemetry.activeKeys;
+  const playerHpPct = Math.max(
+    0,
+    Math.min(100, (combat.playerHealth.currentHp / Math.max(1, combat.playerHealth.maxHp)) * 100),
+  );
+  const targetEnemy = combat.targetEnemy;
+  const enemyHpPct = targetEnemy
+    ? Math.max(0, Math.min(100, (targetEnemy.currentHp / Math.max(1, targetEnemy.maxHp)) * 100))
+    : 0;
 
   return (
     <div className="hud-layer" aria-label="Game HUD">
-      {/* Top-Left: Anime Fantasy Game Crest, Current Zone Name & Coordinates */}
-      <header className="hud-crest">
+      {/* Top-Left: Anime Fantasy Game Crest, Current Zone Name, Coordinates & Player HP Bar */}
+      <div className="hud-top-left">
+        <header className="hud-crest">
+          <div
+            className="crest-accent"
+            style={{ background: `linear-gradient(180deg, #ffd782, ${telemetry.zone.accentColor})` }}
+            aria-hidden="true"
+          />
+          <div className="crest-body">
+            <div className="crest-top-row">
+              <span className="crest-eyebrow" data-testid="hud-map-name">
+                {telemetry.mapName}
+              </span>
+              <span className="crest-zone-tag" data-testid="hud-zone-id">
+                {telemetry.zone.id}
+              </span>
+            </div>
+            <h1 className="crest-title">{GAME_NAME}</h1>
+            <div className="crest-zone-row">
+              <strong className="crest-zone-name" data-testid="hud-zone-name">
+                {telemetry.zone.name}
+              </strong>
+              <span className="crest-zone-sub">{telemetry.zone.subtitle}</span>
+            </div>
+            <div className="crest-coords" data-testid="hud-coords">
+              <span>
+                X <code>{telemetry.position.x.toFixed(1)}</code>
+              </span>
+              <span>
+                Y <code>{telemetry.position.y.toFixed(1)}</code>
+              </span>
+              <span>
+                Z <code>{telemetry.position.z.toFixed(1)}</code>
+              </span>
+            </div>
+          </div>
+        </header>
+
+        {/* Player HP Bar */}
         <div
-          className="crest-accent"
-          style={{ background: `linear-gradient(180deg, #ffd782, ${telemetry.zone.accentColor})` }}
-          aria-hidden="true"
-        />
-        <div className="crest-body">
-          <div className="crest-top-row">
-            <span className="crest-eyebrow" data-testid="hud-map-name">
-              {telemetry.mapName}
-            </span>
-            <span className="crest-zone-tag" data-testid="hud-zone-id">
-              {telemetry.zone.id}
+          className={`hud-player-hp ${combat.playerHealth.isDead ? "hud-player-hp-dead" : ""}`}
+          data-testid="player-hp-bar"
+          aria-label="Player Health"
+        >
+          <div className="hud-hp-header">
+            <span className="hud-hp-label">PLAYER HP</span>
+            <span className="hud-hp-values">
+              <code data-testid="player-hp-text">
+                {combat.playerHealth.currentHp} / {combat.playerHealth.maxHp}
+              </code>
+              <span
+                className={`hud-life-badge ${combat.playerHealth.isDead ? "hud-life-dead" : "hud-life-alive"}`}
+                data-testid="player-life-state"
+              >
+                {combat.playerHealth.lifeState}
+              </span>
             </span>
           </div>
-          <h1 className="crest-title">{GAME_NAME}</h1>
-          <div className="crest-zone-row">
-            <strong className="crest-zone-name" data-testid="hud-zone-name">
-              {telemetry.zone.name}
-            </strong>
-            <span className="crest-zone-sub">{telemetry.zone.subtitle}</span>
-          </div>
-          <div className="crest-coords" data-testid="hud-coords">
-            <span>
-              X <code>{telemetry.position.x.toFixed(1)}</code>
-            </span>
-            <span>
-              Y <code>{telemetry.position.y.toFixed(1)}</code>
-            </span>
-            <span>
-              Z <code>{telemetry.position.z.toFixed(1)}</code>
-            </span>
+          <div className="hud-hp-track">
+            <div className="hud-hp-fill hud-hp-fill-player" style={{ width: `${playerHpPct}%` }} />
           </div>
         </div>
-      </header>
+      </div>
+
+      {/* Top-Center: Enemy Target Frame */}
+      {targetEnemy ? (
+        <div className="hud-enemy-target" data-testid="enemy-target-hud" aria-label="Enemy Target">
+          <div className="hud-enemy-target-top">
+            <div className="hud-enemy-name-group">
+              <strong data-testid="enemy-target-name">{targetEnemy.name}</strong>
+              <span className="hud-enemy-type">{targetEnemy.type}</span>
+            </div>
+            <span
+              className={`hud-enemy-ai hud-enemy-ai-${targetEnemy.aiState.toLowerCase()}`}
+              data-testid="enemy-target-state"
+            >
+              {targetEnemy.aiState}
+            </span>
+          </div>
+          <div className="hud-hp-track hud-hp-track-enemy">
+            <div className="hud-hp-fill hud-hp-fill-enemy" style={{ width: `${enemyHpPct}%` }} />
+          </div>
+          <div className="hud-enemy-target-meta">
+            <code data-testid="enemy-target-hp">
+              {targetEnemy.currentHp} / {targetEnemy.maxHp} HP
+            </code>
+            <span>{targetEnemy.distance.toFixed(1)}m</span>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Center Dead Banner (no auto-respawn in Task 007) */}
+      {combat.playerHealth.isDead ? (
+        <div className="hud-dead-banner" data-testid="player-dead-banner" role="status">
+          <strong>BẠN ĐÃ BỊ HẠ GỤC (DEAD)</strong>
+          <span>HP đã về 0 — Hệ thống hồi sinh nhân vật chưa mở ở Task 007.</span>
+        </div>
+      ) : null}
 
       {/* Bottom-Center: Nearby NPC Interaction Prompt */}
       {!activeDialogue && nearbyNpc ? (
@@ -193,6 +265,14 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
 
               <span>Active NPCs</span>
               <code data-testid="debug-npcs">{npcCount}</code>
+
+              <span>Enemies</span>
+              <code data-testid="debug-enemies">{enemyCount}</code>
+
+              <span>Player HP</span>
+              <code data-testid="debug-player-hp">
+                {combat.playerHealth.currentHp}/{combat.playerHealth.maxHp}
+              </code>
             </div>
 
             <div className="debug-zones">
@@ -231,6 +311,21 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
         ) : null}
       </div>
 
+      {/* Bottom-Right: Compact Combat Feedback Feed (hidden during NPC dialogue) */}
+      {!activeDialogue && combat.recentEvents.length > 0 ? (
+        <aside
+          className="hud-combat-log"
+          data-testid="combat-feedback-log"
+          aria-label="Combat Feedback"
+        >
+          {combat.recentEvents.slice(0, 4).map((ev) => (
+            <div key={ev.id} className={`combat-log-item combat-log-${ev.source}`}>
+              {ev.text}
+            </div>
+          ))}
+        </aside>
+      ) : null}
+
       {/* Bottom-Center: MMORPG NPC Dialogue Overlay */}
       <DialogueBox />
 
@@ -257,6 +352,14 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
           <div className="control-group">
             <kbd className={`keycap ${keys.interact ? "keycap-active" : ""}`}>E</kbd>
             <span>Tương tác</span>
+          </div>
+          <div className="control-group">
+            <kbd
+              className={`keycap keycap-wide ${combat.attackCooldownRemaining > 0 ? "keycap-active" : ""}`}
+            >
+              LMB / J
+            </kbd>
+            <span>Tấn công</span>
           </div>
           <div className="control-group">
             <kbd className="keycap keycap-wide">Mouse</kbd>

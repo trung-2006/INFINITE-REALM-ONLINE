@@ -12,7 +12,10 @@ export class InputManager {
   private jumpQueued = false;
   private interactQueued = false;
   private cancelQueued = false;
+  private attackQueued = false;
   private isAttached = false;
+  private attachedCanvas: HTMLCanvasElement | null = null;
+  private pointerDownPos: { x: number; y: number; time: number } | null = null;
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
     if (this.shouldIgnoreTarget(event.target)) {
@@ -33,9 +36,39 @@ export class InputManager {
       if (!event.repeat && !this.pressedCodes.has("Escape")) {
         this.cancelQueued = true;
       }
+    } else if (code === "KeyJ") {
+      if (!event.repeat && !this.pressedCodes.has("KeyJ")) {
+        this.attackQueued = true;
+      }
     }
 
     this.pressedCodes.add(code);
+  };
+
+  private readonly onCanvasPointerDown = (event: PointerEvent): void => {
+    if (event.button !== 0) {
+      return;
+    }
+    this.pointerDownPos = {
+      x: event.clientX,
+      y: event.clientY,
+      time: performance.now(),
+    };
+  };
+
+  private readonly onCanvasPointerUp = (event: PointerEvent): void => {
+    if (event.button !== 0 || !this.pointerDownPos) {
+      return;
+    }
+    const dx = event.clientX - this.pointerDownPos.x;
+    const dy = event.clientY - this.pointerDownPos.y;
+    const elapsed = performance.now() - this.pointerDownPos.time;
+    this.pointerDownPos = null;
+
+    // Distinguish quick left-click (attack) from camera orbit drag (movement >= 6px)
+    if (Math.hypot(dx, dy) < 6 && elapsed < 380) {
+      this.attackQueued = true;
+    }
   };
 
   private readonly onKeyUp = (event: KeyboardEvent): void => {
@@ -58,7 +91,7 @@ export class InputManager {
     }
   };
 
-  public attach(): void {
+  public attach(canvas?: HTMLCanvasElement): void {
     if (this.isAttached) {
       return;
     }
@@ -68,6 +101,12 @@ export class InputManager {
     window.addEventListener("blur", this.onWindowBlur);
     document.addEventListener("visibilitychange", this.onVisibilityChange);
     window.addEventListener("focusin", this.onFocusIn);
+
+    if (canvas) {
+      this.attachedCanvas = canvas;
+      canvas.addEventListener("pointerdown", this.onCanvasPointerDown);
+      canvas.addEventListener("pointerup", this.onCanvasPointerUp);
+    }
     this.isAttached = true;
   }
 
@@ -81,6 +120,12 @@ export class InputManager {
     window.removeEventListener("blur", this.onWindowBlur);
     document.removeEventListener("visibilitychange", this.onVisibilityChange);
     window.removeEventListener("focusin", this.onFocusIn);
+
+    if (this.attachedCanvas) {
+      this.attachedCanvas.removeEventListener("pointerdown", this.onCanvasPointerDown);
+      this.attachedCanvas.removeEventListener("pointerup", this.onCanvasPointerUp);
+      this.attachedCanvas = null;
+    }
     this.resetAll();
     this.isAttached = false;
   }
@@ -90,6 +135,8 @@ export class InputManager {
     this.jumpQueued = false;
     this.interactQueued = false;
     this.cancelQueued = false;
+    this.attackQueued = false;
+    this.pointerDownPos = null;
   }
 
   public consumeJumpPress(): boolean {
@@ -113,6 +160,14 @@ export class InputManager {
       return false;
     }
     this.cancelQueued = false;
+    return true;
+  }
+
+  public consumeAttackPress(): boolean {
+    if (!this.attackQueued) {
+      return false;
+    }
+    this.attackQueued = false;
     return true;
   }
 

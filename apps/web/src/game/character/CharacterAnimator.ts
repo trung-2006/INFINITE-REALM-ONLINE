@@ -1,12 +1,16 @@
 import type { CharacterAnimationState } from "../../stores/useGameStore";
 import type { ICharacterModel, ProceduralCharacterRig } from "./PlayerCharacter";
 
+export type CombatAnimOverlay = "ATTACK" | "HURT" | "DEAD";
+
 export interface AnimatorContext {
   readonly horizontalSpeed: number;
   readonly verticalVelocity: number;
   readonly isGrounded: boolean;
   readonly isRunning: boolean;
   readonly walkSpeed: number;
+  readonly combatOverlay?: CombatAnimOverlay | null;
+  readonly combatProgress?: number;
 }
 
 function damp(current: number, target: number, speed: number, dt: number): number {
@@ -206,7 +210,43 @@ export class CharacterAnimator {
       capePitch = 0.95 + Math.sin(this.cycleTime) * 0.12;
     }
 
+    // Combat procedural overlays (Attack slash, Hurt recoil, Dead collapse)
+    const overlay = ctx.combatOverlay ?? null;
+    const progress = Math.max(0, Math.min(1, ctx.combatProgress ?? 0));
+    let pelvisRoll = 0;
+
+    if (overlay === "DEAD") {
+      pelvisY = 0.24;
+      pelvisRoll = Math.PI / 2;
+      torsoPitch = 0.15;
+      headPitch = 0.25;
+      leftArmX = -0.3;
+      rightArmX = 0.35;
+      leftArmZ = 0.65;
+      rightArmZ = -0.65;
+      leftLegX = 0.18;
+      rightLegX = -0.15;
+      capePitch = 0.15;
+    } else if (overlay === "ATTACK") {
+      const swing = Math.sin(progress * Math.PI);
+      const sweep = (progress - 0.5) * 2;
+      torsoTwist += -0.62 * sweep;
+      torsoPitch += 0.16 * swing;
+      rightArmX = -1.45 * swing + 0.35 * sweep;
+      rightArmZ = -0.32 - 0.52 * swing;
+      rightForearmX = -0.45 * (1 - swing * 0.5);
+      leftArmX += 0.3 * swing;
+      capePitch += 0.22 * swing;
+    } else if (overlay === "HURT") {
+      const recoil = Math.sin(progress * Math.PI);
+      torsoPitch -= 0.28 * recoil;
+      headPitch -= 0.22 * recoil;
+      leftArmZ += 0.25 * recoil;
+      rightArmZ -= 0.25 * recoil;
+    }
+
     rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, pelvisY, blend, dt);
+    rig.pelvisPivot.rotation.z = damp(rig.pelvisPivot.rotation.z, pelvisRoll, 10, dt);
     rig.torsoPivot.rotation.x = damp(rig.torsoPivot.rotation.x, torsoPitch, blend, dt);
     rig.torsoPivot.rotation.y = damp(rig.torsoPivot.rotation.y, torsoTwist, blend, dt);
     rig.headPivot.rotation.x = damp(rig.headPivot.rotation.x, headPitch, blend, dt);

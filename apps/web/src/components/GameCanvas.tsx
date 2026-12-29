@@ -9,6 +9,7 @@ export function GameCanvas() {
   const setEngineStatus = useGameStore((state) => state.setEngineStatus);
   const setSceneInfo = useGameStore((state) => state.setSceneInfo);
   const setTelemetry = useGameStore((state) => state.setTelemetry);
+  const setCombat = useGameStore((state) => state.setCombat);
   const setNearbyNpc = useGameStore((state) => state.setNearbyNpc);
   const setActiveDialogue = useGameStore((state) => state.setActiveDialogue);
   const mouseSensitivity = useGameStore((state) => state.mouseSensitivity);
@@ -30,8 +31,8 @@ export function GameCanvas() {
       instance = new GameEngine(canvas, {
         initialMouseSensitivity: initialSensitivity,
         callbacks: {
-          onReady: (meshCount, colliderCount, npcCount) => {
-            setSceneInfo({ meshCount, colliderCount, npcCount });
+          onReady: (meshCount, colliderCount, npcCount, enemyCount) => {
+            setSceneInfo({ meshCount, colliderCount, npcCount, enemyCount });
             setEngineStatus("ready");
           },
           onError: (message) => {
@@ -39,6 +40,9 @@ export function GameCanvas() {
           },
           onTelemetry: (telemetry) => {
             setTelemetry(telemetry);
+          },
+          onCombatChange: (combat) => {
+            setCombat(combat);
           },
           onNearbyNpcChange: (nearbyNpc) => {
             setNearbyNpc(nearbyNpc);
@@ -69,7 +73,7 @@ export function GameCanvas() {
         engineRef.current = null;
       }
     };
-  }, [setEngineStatus, setSceneInfo, setTelemetry, setNearbyNpc, setActiveDialogue]);
+  }, [setEngineStatus, setSceneInfo, setTelemetry, setCombat, setNearbyNpc, setActiveDialogue]);
 
   useEffect(() => {
     engineRef.current?.setMouseSensitivity(mouseSensitivity);

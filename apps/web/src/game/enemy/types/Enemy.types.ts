@@ -1,0 +1,92 @@
+import type { AbstractMesh, AnimationGroup, TransformNode } from "@babylonjs/core";
+import type { ZoneBounds, ZoneId } from "../../world/config/ZoneConfig";
+
+export type EnemyType = "BEAST" | "UNDEAD" | "CONSTRUCT" | "SPIRIT";
+
+export type EnemyAIState =
+  | "IDLE"
+  | "PATROL"
+  | "CHASE"
+  | "ATTACK"
+  | "HURT"
+  | "DEAD"
+  | "RETURN";
+
+export interface EnemyVisualConfig {
+  readonly preset: "forest_wolf";
+  readonly scale: number;
+  readonly healthBarHeight: number;
+  /** Optional future GLB/GLTF asset path when production models replace procedural meshes. */
+  readonly gltfAssetPath?: string;
+}
+
+export interface EnemyConfig {
+  readonly id: string;
+  readonly mapId: string;
+  readonly zoneId: ZoneId;
+  readonly name: string;
+  readonly type: EnemyType;
+  readonly spawnPosition: {
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
+  };
+  readonly rotationY: number;
+  readonly maxHp: number;
+  readonly damage: number;
+  readonly walkSpeed: number;
+  readonly runSpeed: number;
+  readonly detectionRange: number;
+  readonly attackRange: number;
+  readonly attackCooldown: number;
+  readonly returnDistance: number;
+  readonly patrolRadius: number;
+  readonly respawnSeconds: number;
+  readonly colliderRadius: number;
+  /** Restricts enemy movement inside valid outdoor bounds so enemies never enter safe city walls. */
+  readonly territoryBounds: ZoneBounds;
+  readonly visual: EnemyVisualConfig;
+}
+
+/**
+ * Visual abstraction for Enemy 3D models.
+ * Allows swapping procedural geometry for rigged GLB/GLTF models without touching EnemyManager or AI.
+ */
+export interface IEnemyModel {
+  readonly modelType: "procedural" | "gltf";
+  readonly visualRoot: TransformNode;
+  readonly animationGroups?: Map<string, AnimationGroup>;
+  updateAnimation(
+    state: EnemyAIState,
+    dt: number,
+    elapsedSeconds: number,
+    moveSpeed: number,
+    stateTimer: number,
+  ): void;
+  setHitFlash(active: boolean): void;
+  setVisible(visible: boolean): void;
+  getShadowCasterMeshes(): AbstractMesh[];
+  dispose(): void;
+}
+
+export interface EnemyTargetSnapshot {
+  readonly id: string;
+  readonly name: string;
+  readonly type: EnemyType;
+  readonly currentHp: number;
+  readonly maxHp: number;
+  readonly aiState: EnemyAIState;
+  readonly distance: number;
+  readonly position: { readonly x: number; readonly y: number; readonly z: number };
+}
+
+/**
+ * Client-side seam ready for future server-authoritative Colyseus enemy synchronization.
+ * In Task 007 enemies execute strictly client-side.
+ */
+export interface IEnemyNetworkSyncAdapter {
+  readonly mode: "client-prototype" | "server-authoritative";
+  onEnemyDamaged?(enemyId: string, damage: number, remainingHp: number): void;
+  onEnemyDied?(enemyId: string): void;
+  onEnemyRespawned?(enemyId: string): void;
+}

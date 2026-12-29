@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { CombatHUDState } from "../game/combat/Combat.types";
 import type { ActiveDialogueSnapshot, NearbyNPCInfo } from "../game/npc/types/NPC.types";
 import type { ZoneId } from "../game/world/config/ZoneConfig";
 
@@ -10,6 +11,7 @@ export interface SceneInfo {
   meshCount: number;
   colliderCount?: number;
   npcCount?: number;
+  enemyCount?: number;
 }
 
 export interface Vector3Snapshot {
@@ -94,6 +96,19 @@ const DEFAULT_TELEMETRY: GameplayTelemetry = {
   },
 };
 
+const DEFAULT_COMBAT_STATE: CombatHUDState = {
+  playerHealth: {
+    currentHp: 100,
+    maxHp: 100,
+    isDead: false,
+    lifeState: "ALIVE",
+  },
+  targetEnemy: null,
+  attackCooldownRemaining: 0,
+  attackCooldownTotal: 0.55,
+  recentEvents: [],
+};
+
 export interface PendingDialogueChoice {
   readonly choiceId: string;
   readonly seq: number;
@@ -106,6 +121,7 @@ interface GameStore {
   debugEnabled: boolean;
   mouseSensitivity: number;
   telemetry: GameplayTelemetry;
+  combat: CombatHUDState;
   nearbyNpc: NearbyNPCInfo | null;
   activeDialogue: ActiveDialogueSnapshot | null;
   pendingZoneSpawn: ZoneId | null;
@@ -117,6 +133,7 @@ interface GameStore {
   setDebugEnabled: (enabled: boolean) => void;
   setMouseSensitivity: (sensitivity: number) => void;
   setTelemetry: (telemetry: GameplayTelemetry) => void;
+  setCombat: (combat: CombatHUDState) => void;
   setNearbyNpc: (nearbyNpc: NearbyNPCInfo | null) => void;
   setActiveDialogue: (dialogue: ActiveDialogueSnapshot | null) => void;
   requestSpawnAtZone: (zoneId: ZoneId) => void;
@@ -129,10 +146,11 @@ interface GameStore {
 export const useGameStore = create<GameStore>((set) => ({
   engineStatus: "idle",
   engineError: null,
-  sceneInfo: { meshCount: 0, colliderCount: 0, npcCount: 0 },
+  sceneInfo: { meshCount: 0, colliderCount: 0, npcCount: 0, enemyCount: 0 },
   debugEnabled: true,
   mouseSensitivity: 1.0,
   telemetry: DEFAULT_TELEMETRY,
+  combat: DEFAULT_COMBAT_STATE,
   nearbyNpc: null,
   activeDialogue: null,
   pendingZoneSpawn: null,
@@ -149,6 +167,7 @@ export const useGameStore = create<GameStore>((set) => ({
   setMouseSensitivity: (sensitivity) =>
     set({ mouseSensitivity: Math.min(2.5, Math.max(0.4, sensitivity)) }),
   setTelemetry: (telemetry) => set({ telemetry }),
+  setCombat: (combat) => set({ combat }),
   setNearbyNpc: (nearbyNpc) => set({ nearbyNpc }),
   setActiveDialogue: (activeDialogue) => set({ activeDialogue }),
   requestSpawnAtZone: (zoneId) => set({ pendingZoneSpawn: zoneId }),
