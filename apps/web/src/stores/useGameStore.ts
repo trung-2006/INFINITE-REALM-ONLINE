@@ -6,6 +6,7 @@ import type {
   PartyChatMessageDTO,
   PartyInvitationDTO,
   PartySnapshotDTO,
+  ServerPartyTravelInviteDTO,
 } from "@infinite-realm/shared";
 import type { CombatHUDState } from "../game/combat/Combat.types";
 import type { DungeonHUDState } from "../game/dungeon/types/Dungeon.types";
@@ -348,13 +349,20 @@ export interface PendingPartyCommand {
     | "DISBAND"
     | "CHAT"
     | "DUNGEON_START"
-    | "DUNGEON_JOIN";
+    | "DUNGEON_JOIN"
+    | "TRAVEL_REQUEST"
+    | "TRAVEL_RESPOND"
+    | "MAP_TRANSITION";
   readonly targetCharacterId?: string;
   readonly targetName?: string;
   readonly invitationId?: string;
   readonly content?: string;
   readonly dungeonId?: string;
   readonly instanceId?: string;
+  readonly targetZoneKey?: string;
+  readonly travelRequestId?: string;
+  readonly accept?: boolean;
+  readonly portalId?: string;
   readonly seq: number;
 }
 
@@ -372,6 +380,7 @@ interface GameStore {
   pendingManualReconnectSeq: number;
   partyState: PartySnapshotDTO | null;
   pendingPartyInvitations: PartyInvitationDTO[];
+  pendingPartyTravelInvites: ServerPartyTravelInviteDTO[];
   partyChatMessages: PartyChatMessageDTO[];
   onlinePlayers: OnlinePlayerEntry[];
   pendingPartyCommand: PendingPartyCommand | null;
@@ -416,6 +425,8 @@ interface GameStore {
   setPartyState: (party: PartySnapshotDTO | null) => void;
   addPartyInvitation: (invitation: PartyInvitationDTO) => void;
   removePartyInvitation: (invitationId: string) => void;
+  addPartyTravelInvite: (invite: ServerPartyTravelInviteDTO) => void;
+  removePartyTravelInvite: (travelRequestId: string) => void;
   appendPartyChatMessage: (message: PartyChatMessageDTO) => void;
   clearPartyChat: () => void;
   setOnlinePlayers: (players: readonly OnlinePlayerEntry[]) => void;
@@ -506,6 +517,7 @@ export const useGameStore = create<GameStore>((set) => ({
   pendingManualReconnectSeq: 0,
   partyState: null,
   pendingPartyInvitations: [],
+  pendingPartyTravelInvites: [],
   partyChatMessages: [],
   onlinePlayers: [],
   pendingPartyCommand: null,
@@ -572,6 +584,21 @@ export const useGameStore = create<GameStore>((set) => ({
     set((state) => ({
       pendingPartyInvitations: state.pendingPartyInvitations.filter(
         (i) => i.invitationId !== invitationId,
+      ),
+    })),
+  addPartyTravelInvite: (invite) =>
+    set((state) => ({
+      pendingPartyTravelInvites: [
+        ...state.pendingPartyTravelInvites.filter(
+          (t) => t.travelRequestId !== invite.travelRequestId,
+        ),
+        invite,
+      ],
+    })),
+  removePartyTravelInvite: (travelRequestId) =>
+    set((state) => ({
+      pendingPartyTravelInvites: state.pendingPartyTravelInvites.filter(
+        (t) => t.travelRequestId !== travelRequestId,
       ),
     })),
   appendPartyChatMessage: (message) =>

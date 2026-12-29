@@ -11,6 +11,8 @@ export const WorldState = schema(
     serverTick: t.number(),
     serverTime: t.number(),
     mapId: t.string(),
+    instanceKey: t.string(),
+    zoneKey: t.string(),
     players: t.map(PlayerState),
     enemies: t.map(EnemyState),
     lootDrops: t.map(LootDropState),

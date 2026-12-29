@@ -568,6 +568,9 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
               <span>Zone</span>
               <code data-testid="debug-zone">{telemetry.zone.id}</code>
 
+              <span>Instance</span>
+              <code data-testid="debug-instance">{networkStatus.instanceKey ?? "floor_01_shared"}</code>
+
               <span>Position</span>
               <code data-testid="debug-position">
                 {telemetry.position.x.toFixed(2)}, {telemetry.position.y.toFixed(2)},{" "}

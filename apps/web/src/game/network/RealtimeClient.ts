@@ -6,6 +6,8 @@ import {
   type ClientAttackIntentPayload,
   type ClientDungeonEnterPayload,
   type ClientLootPickupPayload,
+  type ClientMapTransferAckPayload,
+  type ClientMapTransitionRequestPayload,
   type ClientMoveInputPayload,
   type ClientNpcInteractPayload,
   type ClientPartyChatSendPayload,
@@ -14,6 +16,8 @@ import {
   type ClientPartyInvitationActionPayload,
   type ClientPartyInvitePayload,
   type ClientPartyTargetMemberPayload,
+  type ClientPartyTravelRequestPayload,
+  type ClientPartyTravelRespondPayload,
   type ClientSkillIntentPayload,
   type PartyChatMessageDTO,
   type PartyInvitationDTO,
@@ -22,6 +26,11 @@ import {
   type PartySnapshotDTO,
   type ServerBossTelegraphEventDTO,
   type ServerCombatHitEventDTO,
+  type ServerMapTransferCompleteDTO,
+  type ServerMapTransferFailedDTO,
+  type ServerMapTransferReadyDTO,
+  type ServerPartyTravelInviteDTO,
+  type ServerPartyTravelResolvedDTO,
   type ServerRejectEventDTO,
   type ServerSkillCastEventDTO,
 } from "@infinite-realm/shared";
@@ -75,6 +84,8 @@ export interface ServerDungeonUpdateEventDTO {
 export interface NetworkStatusSnapshot {
   readonly mode: NetworkAuthorityMode;
   readonly sessionId: string | null;
+  readonly instanceKey?: string;
+  readonly zoneKey?: string;
   readonly onlinePlayers: number;
   readonly latencyMs: number;
   readonly reconnectAttempt: number;
@@ -97,6 +108,10 @@ export interface RealtimeClientCallbacks {
   readonly onPartyInvitationResolved?: (resolved: PartyInvitationResolvedDTO) => void;
   readonly onPartyChatMessage?: (message: PartyChatMessageDTO) => void;
   readonly onPartyNotification?: (notification: PartyNotificationDTO) => void;
+  readonly onMapTransferComplete?: (event: ServerMapTransferCompleteDTO) => void;
+  readonly onMapTransferFailed?: (event: ServerMapTransferFailedDTO) => void;
+  readonly onPartyTravelInvite?: (invite: ServerPartyTravelInviteDTO) => void;
+  readonly onPartyTravelResolved?: (resolved: ServerPartyTravelResolvedDTO) => void;
 }
 
 /**
@@ -124,6 +139,9 @@ export class RealtimeClient {
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private lastToken: string | null = null;
   private lastCharacterId: string | null = null;
+  private activeInstanceKey = "floor_01_shared";
+  private activeZoneKey = "FLOOR_01_SHARED";
+  private isTransferring = false;
   private latestSnapshot: AuthoritativeWorldSnapshot | null = null;
   private statusMessage: string | null = null;
 
@@ -159,6 +177,8 @@ export class RealtimeClient {
     return {
       mode: this.mode,
       sessionId: this.room?.sessionId ?? null,
+      instanceKey: this.activeInstanceKey,
+      zoneKey: this.activeZoneKey,
       onlinePlayers: this.latestSnapshot?.players.size ?? 0,
       latencyMs: this.rttMs,
       reconnectAttempt: this.reconnectAttempt,
@@ -167,7 +187,15 @@ export class RealtimeClient {
     };
   }
 
-  public async connect(token: string, characterId: string): Promise<boolean> {
+  public getActiveInstanceKey(): string {
+    return this.activeInstanceKey;
+  }
+
+  public async connect(
+    token: string,
+    characterId: string,
+    options?: { readonly instanceKey?: string; readonly zoneKey?: string },
+  ): Promise<boolean> {
     if (this.disposed) return false;
     this.lastToken = token;
     this.lastCharacterId = characterId;
@@ -187,6 +215,8 @@ export class RealtimeClient {
       const room = await this.client.joinOrCreate(REALTIME_ROOM_NAME, {
         token,
         characterId,
+        ...(options?.instanceKey ? { instanceKey: options.instanceKey } : {}),
+        ...(options?.zoneKey ? { zoneKey: options.zoneKey } : {}),
       });
 
       if (this.disposed) {
@@ -195,6 +225,8 @@ export class RealtimeClient {
       }
 
       this.room = room;
+      this.activeInstanceKey = options?.instanceKey ?? "floor_01_shared";
+      this.activeZoneKey = options?.zoneKey ?? "FLOOR_01_SHARED";
       this.mode = "ONLINE";
       this.reconnectAttempt = 0;
       this.statusMessage = "Server Authoritative · 20 Hz";
@@ -212,6 +244,68 @@ export class RealtimeClient {
         this.emitStatus();
       }
       return false;
+    }
+  }
+
+  /**
+   * Executes Step 5–7 of Safe Room Transfer:
+   * Connects to destination Colyseus Room with server-issued `transferId`,
+   * resets WorldStateAdapter cleanly (0 stale entities), and retires source room.
+   */
+  public async executeRoomTransfer(ticket: ServerMapTransferReadyDTO): Promise<boolean> {
+    if (this.disposed || !this.lastToken || !this.lastCharacterId || this.isTransferring) {
+      return false;
+    }
+    this.isTransferring = true;
+    const oldRoom = this.room;
+    try {
+      if (!this.client) {
+        this.client = new ColyseusClient(REALTIME_URL);
+      }
+      const nextRoom = await this.client.joinById(ticket.destinationRoomId, {
+        token: this.lastToken,
+        characterId: this.lastCharacterId,
+        transferId: ticket.transferId,
+      });
+
+      if (this.disposed) {
+        await nextRoom.leave(true).catch(() => {});
+        return false;
+      }
+
+      this.room = nextRoom;
+      this.activeInstanceKey = ticket.destinationInstanceKey;
+      this.activeZoneKey = ticket.destinationZoneKey;
+      this.adapter.reset();
+      this.latestSnapshot = null;
+      this.inputSeq = 0;
+      this.actionSeq = 0;
+      this.bindRoomListeners(nextRoom);
+      this.startPingLoop();
+      this.mode = "ONLINE";
+      this.statusMessage = `Zone ${ticket.destinationZoneKey} (${ticket.destinationInstanceKey})`;
+      this.emitStatus();
+
+      // Cleanly leave previous room if not already evicted by server
+      if (oldRoom && oldRoom !== nextRoom) {
+        void oldRoom.leave(true).catch(() => {});
+      }
+
+      const ack: ClientMapTransferAckPayload = { transferId: ticket.transferId };
+      nextRoom.send(CLIENT_MESSAGE_TYPES.MAP_TRANSFER_ACK, ack);
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Chuyển phòng thất bại.";
+      this.callbacks.onMapTransferFailed?.({
+        transferId: ticket.transferId,
+        code: "CLIENT_TRANSFER_JOIN_FAILED",
+        message: msg,
+        rolledBack: true,
+        timestamp: Date.now(),
+      });
+      return false;
+    } finally {
+      this.isTransferring = false;
     }
   }
 
@@ -371,6 +465,27 @@ export class RealtimeClient {
     this.room.send(CLIENT_MESSAGE_TYPES.PARTY_DUNGEON_JOIN, payload);
   }
 
+  public sendMapTransitionRequest(portalId: string, clientRequestId?: string): void {
+    if (!this.isOnline() || !this.room) return;
+    const payload: ClientMapTransitionRequestPayload = {
+      portalId,
+      ...(clientRequestId ? { clientRequestId } : {}),
+    };
+    this.room.send(CLIENT_MESSAGE_TYPES.MAP_TRANSITION_REQUEST, payload);
+  }
+
+  public sendPartyTravelRequest(targetZoneKey?: string): void {
+    if (!this.isOnline() || !this.room) return;
+    const payload: ClientPartyTravelRequestPayload = targetZoneKey ? { targetZoneKey } : {};
+    this.room.send(CLIENT_MESSAGE_TYPES.PARTY_TRAVEL_REQUEST, payload);
+  }
+
+  public sendPartyTravelRespond(travelRequestId: string, accept: boolean): void {
+    if (!this.isOnline() || !this.room) return;
+    const payload: ClientPartyTravelRespondPayload = { travelRequestId, accept };
+    this.room.send(CLIENT_MESSAGE_TYPES.PARTY_TRAVEL_RESPOND, payload);
+  }
+
   public dispose(): void {
     this.disposed = true;
     this.intentionalLeave = true;
@@ -446,8 +561,43 @@ export class RealtimeClient {
       this.callbacks.onPartyNotification?.(payload);
     });
 
+    // Task 017 — Safe Room Transfer & Party Travel Events
+    room.onMessage(SERVER_EVENT_TYPES.MAP_TRANSFER_READY, (ticket: ServerMapTransferReadyDTO) => {
+      void this.executeRoomTransfer(ticket);
+    });
+    room.onMessage(
+      SERVER_EVENT_TYPES.MAP_TRANSFER_COMPLETE,
+      (payload: ServerMapTransferCompleteDTO) => {
+        this.activeInstanceKey = payload.instanceKey;
+        this.activeZoneKey = payload.zoneKey;
+        this.emitStatus();
+        this.callbacks.onMapTransferComplete?.(payload);
+      },
+    );
+    room.onMessage(
+      SERVER_EVENT_TYPES.MAP_TRANSFER_FAILED,
+      (payload: ServerMapTransferFailedDTO) => {
+        this.callbacks.onMapTransferFailed?.(payload);
+      },
+    );
+    room.onMessage(
+      SERVER_EVENT_TYPES.PARTY_TRAVEL_INVITE,
+      (payload: ServerPartyTravelInviteDTO) => {
+        this.callbacks.onPartyTravelInvite?.(payload);
+      },
+    );
+    room.onMessage(
+      SERVER_EVENT_TYPES.PARTY_TRAVEL_RESOLVED,
+      (payload: ServerPartyTravelResolvedDTO) => {
+        this.callbacks.onPartyTravelResolved?.(payload);
+      },
+    );
+
     room.onLeave((code) => {
       if (this.disposed || this.room !== room) return;
+      if (this.isTransferring || code === 4004) {
+        return;
+      }
       this.room = null;
       this.stopPingLoop();
       this.latestSnapshot = null;

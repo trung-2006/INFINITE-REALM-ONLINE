@@ -2,16 +2,34 @@ import { useEffect, useState } from "react";
 import type { PartyMemberDTO } from "@infinite-realm/shared";
 import { useGameStore } from "../stores/useGameStore";
 
-function formatMapLabel(mapId: string, dungeonInstanceId: string): string {
+function formatLocationLabel(
+  mapId: string,
+  zoneId: string,
+  instanceId: string,
+  dungeonInstanceId: string,
+): string {
   if (dungeonInstanceId || mapId === "dungeon_aethelgard_ruins") {
     return "Ancient Ruins (Dungeon)";
   }
-  return "Aethelgard Floor 1";
+  const zoneNames: Record<string, string> = {
+    STARTING_CITY: "Sanctuary Plaza",
+    SANCTUARY_PLAZA: "Sanctuary Plaza",
+    OUTSKIRTS: "Emerald Outskirts",
+    EMERALD_OUTSKIRTS: "Emerald Outskirts",
+    MYSTIC_FOREST: "Lumina Mystic Forest",
+    LUMINA_MYSTIC_FOREST: "Lumina Mystic Forest",
+    DUNGEON_GATE: "Dungeon Gate",
+    AETHELGARD_DUNGEON_GATE: "Dungeon Gate",
+  };
+  const label = zoneNames[zoneId] ?? "Aethelgard Floor 1";
+  const shardMatch = /_(\d{2})$/.exec(instanceId);
+  return shardMatch ? `${label} #${shardMatch[1]}` : label;
 }
 
 export function PartyHUD() {
   const partyState = useGameStore((state) => state.partyState);
   const pendingInvitations = useGameStore((state) => state.pendingPartyInvitations);
+  const pendingTravelInvites = useGameStore((state) => state.pendingPartyTravelInvites);
   const onlinePlayers = useGameStore((state) => state.onlinePlayers);
   const loadedCharacter = useGameStore((state) => state.loadedCharacter);
   const networkStatus = useGameStore((state) => state.networkStatus);
@@ -22,12 +40,12 @@ export function PartyHUD() {
   const [inviteNameInput, setInviteNameInput] = useState("");
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  // Tick 1s only while invitations are visible for live expiry countdown
+  // Tick 1s only while invitations or travel requests are visible for live expiry countdown
   useEffect(() => {
-    if (pendingInvitations.length === 0) return undefined;
+    if (pendingInvitations.length === 0 && pendingTravelInvites.length === 0) return undefined;
     const timer = setInterval(() => setNowMs(Date.now()), 500);
     return () => clearInterval(timer);
-  }, [pendingInvitations.length]);
+  }, [pendingInvitations.length, pendingTravelInvites.length]);
 
   // Clear selected member if they left the party
   useEffect(() => {
@@ -131,6 +149,85 @@ export function PartyHUD() {
                 type="button"
                 data-testid="btn-party-decline"
                 onClick={() => requestPartyCommand({ kind: "DECLINE", invitationId: inv.invitationId })}
+                style={{
+                  flex: 1,
+                  padding: "5px 8px",
+                  borderRadius: 8,
+                  border: "1px solid rgba(248, 113, 113, 0.6)",
+                  background: "rgba(239, 68, 68, 0.18)",
+                  color: "#fecaca",
+                  fontWeight: 600,
+                  fontSize: 11,
+                  cursor: "pointer",
+                }}
+              >
+                Từ chối
+              </button>
+            </div>
+          </div>
+        );
+      })}
+
+      {/* Incoming Party Travel Requests (Leader invites Party to travel to destination zone) */}
+      {pendingTravelInvites.map((tr) => {
+        const remainingSec = Math.max(0, Math.ceil((tr.expiresAt - nowMs) / 1000));
+        return (
+          <div
+            key={tr.travelRequestId}
+            data-testid={`party-travel-card-${tr.travelRequestId}`}
+            style={{
+              background: "linear-gradient(135deg, rgba(14, 30, 58, 0.96), rgba(18, 42, 66, 0.94))",
+              border: "1px solid rgba(56, 189, 248, 0.78)",
+              borderRadius: 12,
+              padding: "10px 12px",
+              boxShadow: "0 10px 26px rgba(0, 0, 0, 0.55)",
+              color: "#f8fafc",
+              fontSize: 12,
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+              <strong style={{ color: "#7dd3fc", letterSpacing: 0.4 }}>Triệu tập Di chuyển Party</strong>
+              <span style={{ fontSize: 11, color: "#bae6fd" }}>{remainingSec}s</span>
+            </div>
+            <div style={{ marginBottom: 8, color: "#cbd5e1" }}>
+              <strong style={{ color: "#fde68a" }}>{tr.leaderName}</strong> mời bạn chuyển sang{" "}
+              <strong style={{ color: "#6ee7b7" }}>{tr.destinationZoneName}</strong>.
+            </div>
+            <div style={{ display: "flex", gap: 6 }}>
+              <button
+                type="button"
+                data-testid="btn-party-travel-accept"
+                onClick={() =>
+                  requestPartyCommand({
+                    kind: "TRAVEL_RESPOND",
+                    travelRequestId: tr.travelRequestId,
+                    accept: true,
+                  })
+                }
+                style={{
+                  flex: 1,
+                  padding: "5px 8px",
+                  borderRadius: 8,
+                  border: "1px solid rgba(52, 211, 153, 0.7)",
+                  background: "rgba(16, 185, 129, 0.25)",
+                  color: "#a7f3d0",
+                  fontWeight: 700,
+                  fontSize: 11,
+                  cursor: "pointer",
+                }}
+              >
+                Di chuyển cùng
+              </button>
+              <button
+                type="button"
+                data-testid="btn-party-travel-decline"
+                onClick={() =>
+                  requestPartyCommand({
+                    kind: "TRAVEL_RESPOND",
+                    travelRequestId: tr.travelRequestId,
+                    accept: false,
+                  })
+                }
                 style={{
                   flex: 1,
                   padding: "5px 8px",
@@ -366,32 +463,51 @@ export function PartyHUD() {
             </div>
           ) : null}
 
-          {/* Party Dungeon Action Bar */}
+          {/* Party Dungeon & Party Travel Action Bar */}
           {isLeader && !partyState.activeDungeonInstanceId && myMember && !myMember.dungeonInstanceId ? (
-            <button
-              type="button"
-              data-testid="btn-party-dungeon-start"
-              onClick={() =>
-                requestPartyCommand({
-                  kind: "DUNGEON_START",
-                  dungeonId: "dungeon_aethelgard_ancient_ruins",
-                })
-              }
-              style={{
-                width: "100%",
-                marginBottom: 7,
-                padding: "5px 8px",
-                borderRadius: 8,
-                border: "1px solid rgba(192, 132, 252, 0.65)",
-                background: "linear-gradient(90deg, rgba(126, 34, 206, 0.35), rgba(37, 99, 235, 0.3))",
-                color: "#e9d5ff",
-                fontSize: 11,
-                fontWeight: 700,
-                cursor: "pointer",
-              }}
-            >
-              ⚔ Mở Party Dungeon (Ancient Ruins)
-            </button>
+            <div style={{ display: "flex", gap: 4, marginBottom: 7 }}>
+              <button
+                type="button"
+                data-testid="btn-party-dungeon-start"
+                onClick={() =>
+                  requestPartyCommand({
+                    kind: "DUNGEON_START",
+                    dungeonId: "dungeon_aethelgard_ancient_ruins",
+                  })
+                }
+                style={{
+                  flex: 1,
+                  padding: "5px 6px",
+                  borderRadius: 8,
+                  border: "1px solid rgba(192, 132, 252, 0.65)",
+                  background: "linear-gradient(90deg, rgba(126, 34, 206, 0.35), rgba(37, 99, 235, 0.3))",
+                  color: "#e9d5ff",
+                  fontSize: 10.5,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                ⚔ Party Dungeon
+              </button>
+              <button
+                type="button"
+                data-testid="btn-party-travel-request"
+                onClick={() => requestPartyCommand({ kind: "TRAVEL_REQUEST" })}
+                style={{
+                  flex: 1,
+                  padding: "5px 6px",
+                  borderRadius: 8,
+                  border: "1px solid rgba(56, 189, 248, 0.6)",
+                  background: "rgba(14, 165, 233, 0.22)",
+                  color: "#bae6fd",
+                  fontSize: 10.5,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                ✦ Gọi nhóm tới đây
+              </button>
+            </div>
           ) : null}
 
           {canJoinPartyDungeon ? (
@@ -630,7 +746,9 @@ function PartyMemberCard({
             <span data-testid={`party-member-hp-text-${member.memberName}`}>
               HP {member.hp}/{member.maxHp}
             </span>
-            <span>MP {member.mp}/{member.maxMp}</span>
+            <span data-testid={`party-member-zone-${member.memberName}`} style={{ color: "#7dd3fc" }}>
+              {formatLocationLabel(member.mapId, member.zoneId, member.instanceId, member.dungeonInstanceId)}
+            </span>
           </div>
         </div>
       </div>
@@ -651,7 +769,13 @@ function PartyMemberCard({
           }}
         >
           <div style={{ color: "#94a3b8" }}>
-            Vị trí: <strong style={{ color: "#cbd5e1" }}>{formatMapLabel(member.mapId, member.dungeonInstanceId)}</strong>
+            Khu vực:{" "}
+            <strong style={{ color: "#cbd5e1" }}>
+              {formatLocationLabel(member.mapId, member.zoneId, member.instanceId, member.dungeonInstanceId)}
+            </strong>
+          </div>
+          <div style={{ color: "#64748b", fontSize: 9.5 }}>
+            Instance: <code>{member.instanceId || "floor_01_shared"}</code>
           </div>
           <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
             {viewerIsLeader && !isSelf && member.isOnline ? (

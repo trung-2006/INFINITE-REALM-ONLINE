@@ -3,6 +3,8 @@ import type {
   ClientAttackIntentPayload,
   ClientDungeonEnterPayload,
   ClientLootPickupPayload,
+  ClientMapTransferAckPayload,
+  ClientMapTransitionRequestPayload,
   ClientMoveInputPayload,
   ClientNpcInteractPayload,
   ClientPartyChatSendPayload,
@@ -11,6 +13,8 @@ import type {
   ClientPartyInvitationActionPayload,
   ClientPartyInvitePayload,
   ClientPartyTargetMemberPayload,
+  ClientPartyTravelRequestPayload,
+  ClientPartyTravelRespondPayload,
   ClientSkillIntentPayload,
 } from "@infinite-realm/shared";
 
@@ -110,6 +114,33 @@ const partyDungeonJoinSchema = z
   })
   .strict();
 
+const mapTransitionRequestSchema = z
+  .object({
+    portalId: z.string().min(1).max(96),
+    clientRequestId: z.string().min(1).max(96).optional(),
+  })
+  .strict();
+
+const mapTransferAckSchema = z
+  .object({
+    transferId: z.string().min(1).max(96),
+  })
+  .strict();
+
+const partyTravelRequestSchema = z
+  .object({
+    portalId: z.string().min(1).max(96).optional(),
+    targetZoneKey: z.string().min(1).max(64).optional(),
+  })
+  .strict();
+
+const partyTravelRespondSchema = z
+  .object({
+    travelRequestId: z.string().min(1).max(96),
+    accept: z.boolean(),
+  })
+  .strict();
+
 export type ValidationResult<T> =
   | { readonly ok: true; readonly data: T }
   | { readonly ok: false; readonly code: string; readonly message: string };
@@ -148,6 +179,20 @@ const FORBIDDEN_CLIENT_KEYS = new Set([
   "senderCharacterId",
   "inviterCharacterId",
   "partyId",
+  "destinationX",
+  "destinationY",
+  "destinationZ",
+  "destX",
+  "destY",
+  "destZ",
+  "targetX",
+  "targetY",
+  "targetZ",
+  "mapId",
+  "zoneId",
+  "destinationMapId",
+  "destinationZoneId",
+  "spawnPointId",
 ]);
 
 function detectForbiddenPayloadKey(raw: unknown): string | null {
@@ -394,6 +439,77 @@ export class InputValidator {
     const parsed = partyDungeonJoinSchema.safeParse(raw);
     if (!parsed.success) {
       return { ok: false, code: "INVALID_DUNGEON_INSTANCE", message: "Mã Instance Dungeon không hợp lệ." };
+    }
+    return { ok: true, data: parsed.data };
+  }
+
+  public validateMapTransitionRequest(
+    raw: unknown,
+  ): ValidationResult<ClientMapTransitionRequestPayload> {
+    const forbidden = detectForbiddenPayloadKey(raw);
+    if (forbidden) {
+      return {
+        ok: false,
+        code: "FORBIDDEN_CLIENT_FIELD",
+        message: `Client không được tự gửi tọa độ/vùng đích "${forbidden}" trong map_transition_request.`,
+      };
+    }
+    const parsed = mapTransitionRequestSchema.safeParse(raw);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        code: "INVALID_MAP_TRANSITION",
+        message: "Yêu cầu chuyển vùng phải chỉ định portalId hợp lệ.",
+      };
+    }
+    return { ok: true, data: parsed.data };
+  }
+
+  public validateMapTransferAck(raw: unknown): ValidationResult<ClientMapTransferAckPayload> {
+    const forbidden = detectForbiddenPayloadKey(raw);
+    if (forbidden) {
+      return {
+        ok: false,
+        code: "FORBIDDEN_CLIENT_FIELD",
+        message: `Client không được giả mạo trường "${forbidden}" trong map_transfer_ack.`,
+      };
+    }
+    const parsed = mapTransferAckSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, code: "INVALID_TRANSFER_ID", message: "Mã transferId không hợp lệ." };
+    }
+    return { ok: true, data: parsed.data };
+  }
+
+  public validatePartyTravelRequest(raw: unknown): ValidationResult<ClientPartyTravelRequestPayload> {
+    const normalized = raw === undefined || raw === null ? {} : raw;
+    const forbidden = detectForbiddenPayloadKey(normalized);
+    if (forbidden) {
+      return {
+        ok: false,
+        code: "FORBIDDEN_CLIENT_FIELD",
+        message: `Client không được giả mạo trường "${forbidden}" trong party_travel_request.`,
+      };
+    }
+    const parsed = partyTravelRequestSchema.safeParse(normalized);
+    if (!parsed.success) {
+      return { ok: false, code: "INVALID_PARTY_TRAVEL", message: "Yêu cầu di chuyển Party không hợp lệ." };
+    }
+    return { ok: true, data: parsed.data };
+  }
+
+  public validatePartyTravelRespond(raw: unknown): ValidationResult<ClientPartyTravelRespondPayload> {
+    const forbidden = detectForbiddenPayloadKey(raw);
+    if (forbidden) {
+      return {
+        ok: false,
+        code: "FORBIDDEN_CLIENT_FIELD",
+        message: `Client không được giả mạo trường "${forbidden}" trong party_travel_respond.`,
+      };
+    }
+    const parsed = partyTravelRespondSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, code: "INVALID_PARTY_TRAVEL_RESPONSE", message: "Phản hồi di chuyển Party không hợp lệ." };
     }
     return { ok: true, data: parsed.data };
   }

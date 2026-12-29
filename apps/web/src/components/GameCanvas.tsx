@@ -12,6 +12,8 @@ export function GameCanvas() {
   const setPartyState = useGameStore((state) => state.setPartyState);
   const addPartyInvitation = useGameStore((state) => state.addPartyInvitation);
   const removePartyInvitation = useGameStore((state) => state.removePartyInvitation);
+  const addPartyTravelInvite = useGameStore((state) => state.addPartyTravelInvite);
+  const removePartyTravelInvite = useGameStore((state) => state.removePartyTravelInvite);
   const appendPartyChatMessage = useGameStore((state) => state.appendPartyChatMessage);
   const setOnlinePlayers = useGameStore((state) => state.setOnlinePlayers);
   const pendingPartyCommand = useGameStore((state) => state.pendingPartyCommand);
@@ -169,6 +171,12 @@ export function GameCanvas() {
           onOnlinePlayersChange: (players) => {
             setOnlinePlayers(players);
           },
+          onPartyTravelInvite: (invite) => {
+            addPartyTravelInvite(invite);
+          },
+          onPartyTravelResolved: (resolved) => {
+            removePartyTravelInvite(resolved.travelRequestId);
+          },
         },
       });
       engineRef.current = instance;
@@ -220,6 +228,8 @@ export function GameCanvas() {
     removePartyInvitation,
     appendPartyChatMessage,
     setOnlinePlayers,
+    addPartyTravelInvite,
+    removePartyTravelInvite,
   ]);
 
   useEffect(() => {
@@ -442,6 +452,22 @@ export function GameCanvas() {
         case "DUNGEON_JOIN":
           if (pendingPartyCommand.instanceId) {
             eng.joinPartyDungeon(pendingPartyCommand.instanceId);
+          }
+          break;
+        case "TRAVEL_REQUEST":
+          eng.requestPartyTravel(pendingPartyCommand.targetZoneKey);
+          break;
+        case "TRAVEL_RESPOND":
+          if (pendingPartyCommand.travelRequestId) {
+            eng.respondPartyTravel(
+              pendingPartyCommand.travelRequestId,
+              Boolean(pendingPartyCommand.accept),
+            );
+          }
+          break;
+        case "MAP_TRANSITION":
+          if (pendingPartyCommand.portalId) {
+            eng.requestMapTransition(pendingPartyCommand.portalId);
           }
           break;
       }

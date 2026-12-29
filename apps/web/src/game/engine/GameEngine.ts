@@ -1,10 +1,13 @@
 import { Engine, Scene, Vector3 } from "@babylonjs/core";
-import type {
-  FullCharacterSnapshotDTO,
-  PartyChatMessageDTO,
-  PartyInvitationDTO,
-  PartyInvitationResolvedDTO,
-  PartySnapshotDTO,
+import {
+  FLOOR_01_TRANSITION_PORTALS,
+  type FullCharacterSnapshotDTO,
+  type PartyChatMessageDTO,
+  type PartyInvitationDTO,
+  type PartyInvitationResolvedDTO,
+  type PartySnapshotDTO,
+  type ServerPartyTravelInviteDTO,
+  type ServerPartyTravelResolvedDTO,
 } from "@infinite-realm/shared";
 import { playerApi } from "../../services/playerApi";
 import type { GameplayTelemetry, OnlinePlayerEntry } from "../../stores/useGameStore";
@@ -92,6 +95,8 @@ export interface GameEngineCallbacks {
   readonly onPartyInvitationResolved?: (resolved: PartyInvitationResolvedDTO) => void;
   readonly onPartyChatMessage?: (message: PartyChatMessageDTO) => void;
   readonly onOnlinePlayersChange?: (players: readonly OnlinePlayerEntry[]) => void;
+  readonly onPartyTravelInvite?: (invite: ServerPartyTravelInviteDTO) => void;
+  readonly onPartyTravelResolved?: (resolved: ServerPartyTravelResolvedDTO) => void;
 }
 
 export interface GameEngineOptions {
@@ -395,6 +400,33 @@ export class GameEngine {
       onPartyNotification: (notification) => {
         if (this.isDisposed) return;
         this.combatManager.pushSystemEvent(`[Party] ${notification.message}`);
+      },
+      onMapTransferComplete: (ev) => {
+        if (this.isDisposed) return;
+        // Cleanly clear all previous room's dynamic entities (0 duplicate meshes & 0 leak!)
+        this.worldStateRenderer.clearAllDynamicEntities();
+        this.predictionReconciler.reset();
+        this.controller.teleportTo(ev.position.x, ev.position.y, ev.position.z, ev.rotationY);
+        this.camera.snapToTarget(this.character.getPosition());
+        this.combatManager.pushSystemEvent(
+          `[World] Đã chuyển sang ${ev.zoneKey} (${ev.instanceKey}) an toàn.`,
+        );
+        this.emitSceneInfoSnapshot(false);
+      },
+      onMapTransferFailed: (ev) => {
+        if (this.isDisposed) return;
+        this.combatManager.pushSystemEvent(`[World] ${ev.message}`);
+      },
+      onPartyTravelInvite: (invite) => {
+        if (this.isDisposed) return;
+        this.callbacks.onPartyTravelInvite?.(invite);
+        this.combatManager.pushSystemEvent(
+          `[Party] ${invite.leaderName} mời cả nhóm di chuyển tới ${invite.destinationZoneName}!`,
+        );
+      },
+      onPartyTravelResolved: (resolved) => {
+        if (this.isDisposed) return;
+        this.callbacks.onPartyTravelResolved?.(resolved);
       },
     });
 
@@ -758,6 +790,11 @@ export class GameEngine {
               }
             } else if (this.lastTelemetry?.nearbyInteraction?.id === "dungeon_floor_01_portal") {
               this.onlineDungeonEntryOpen = true;
+            } else {
+              const portal = this.findNearbyTransitionPortal();
+              if (portal) {
+                this.realtimeClient.sendMapTransitionRequest(portal.id);
+              }
             }
           } else {
             const pickup = this.lootDropManager.tryPickupNearest(preMovePos.x, preMovePos.z);
@@ -1334,11 +1371,42 @@ export class GameEngine {
     }
   }
 
+  public requestMapTransition(portalId: string): void {
+    if (!this.isDisposed && this.onlineSessionExpected) {
+      this.realtimeClient.sendMapTransitionRequest(portalId);
+    }
+  }
+
+  public requestPartyTravel(targetZoneKey?: string): void {
+    if (!this.isDisposed && this.onlineSessionExpected) {
+      this.realtimeClient.sendPartyTravelRequest(targetZoneKey);
+    }
+  }
+
+  public respondPartyTravel(travelRequestId: string, accept: boolean): void {
+    if (!this.isDisposed && this.onlineSessionExpected) {
+      this.realtimeClient.sendPartyTravelRespond(travelRequestId, accept);
+    }
+  }
+
+  public findNearbyTransitionPortal(): { readonly id: string; readonly label: string } | null {
+    const pos = this.character.getPosition();
+    for (const portal of FLOOR_01_TRANSITION_PORTALS) {
+      if (portal.isDungeonPortal) continue;
+      const dist = Math.hypot(pos.x - portal.position.x, pos.z - portal.position.z);
+      if (dist <= portal.interactRadius) {
+        return { id: portal.id, label: portal.label };
+      }
+    }
+    return null;
+  }
+
   public getAuthorityDiagnostics() {
     return {
       onlineSessionExpected: this.onlineSessionExpected,
       mode: this.realtimeClient.getMode(),
       sessionId: this.realtimeClient.getSessionId(),
+      instanceKey: this.realtimeClient.getActiveInstanceKey(),
       localEnemyCount: this.enemyManager.getEnemyCount(),
       renderedServerEnemyCount: this.worldStateRenderer.getRenderedEnemyCount(),
       renderedServerEnemyIds: this.worldStateRenderer.getRenderedEnemyIds(),

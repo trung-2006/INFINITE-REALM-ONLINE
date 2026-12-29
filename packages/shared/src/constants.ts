@@ -48,6 +48,11 @@ export const CLIENT_MESSAGE_TYPES = {
   PARTY_CHAT_SEND: "party_chat_send",
   PARTY_DUNGEON_START: "party_dungeon_start",
   PARTY_DUNGEON_JOIN: "party_dungeon_join",
+  // Task 017 — Map Instance & Safe Zone Transition System
+  MAP_TRANSITION_REQUEST: "map_transition_request",
+  MAP_TRANSFER_ACK: "map_transfer_ack",
+  PARTY_TRAVEL_REQUEST: "party_travel_request",
+  PARTY_TRAVEL_RESPOND: "party_travel_respond",
 } as const;
 
 export const SERVER_EVENT_TYPES = {
@@ -67,6 +72,19 @@ export const SERVER_EVENT_TYPES = {
   PARTY_INVITATION_RESOLVED: "party_invitation_resolved",
   PARTY_CHAT_MESSAGE: "party_chat_message",
   PARTY_NOTIFICATION: "party_notification",
+  // Task 017 — Map Transition & Party Travel Events
+  MAP_TRANSFER_READY: "map_transfer_ready",
+  MAP_TRANSFER_COMPLETE: "map_transfer_complete",
+  MAP_TRANSFER_FAILED: "map_transfer_failed",
+  PARTY_TRAVEL_INVITE: "party_travel_invite",
+  PARTY_TRAVEL_RESOLVED: "party_travel_resolved",
+} as const;
+
+export const TRANSITION_CONSTANTS = {
+  TRANSFER_TIMEOUT_MS: 8_000,
+  TRANSITION_COOLDOWN_MS: 1_200,
+  PARTY_TRAVEL_TTL_MS: 30_000,
+  DEFAULT_SHARED_INSTANCE_KEY: "floor_01_shared",
 } as const;
 
 export const PARTY_CONSTANTS = {

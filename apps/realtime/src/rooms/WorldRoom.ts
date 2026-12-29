@@ -1,7 +1,14 @@
-import { Room, type Client } from "colyseus";
+import { matchMaker, Room, type Client } from "colyseus";
 import {
   CLIENT_MESSAGE_TYPES,
+  getZoneDefinition,
+  normalizeZoneKey,
+  REALTIME_ROOM_NAME,
   SERVER_EVENT_TYPES,
+  TRANSITION_CONSTANTS,
+  type CanonicalFloor1ZoneKey,
+  type ServerMapTransferCompleteDTO,
+  type ServerMapTransferFailedDTO,
   type ServerRejectEventDTO,
   type WorldRoomOptions,
 } from "@infinite-realm/shared";
@@ -14,8 +21,7 @@ import {
 } from "../persistence/AuthoritativeGameplaySink.js";
 import { AuthVerifier } from "../persistence/AuthVerifier.js";
 import { PersistenceQueue } from "../persistence/PersistenceQueue.js";
-import { PartyManager, type InternalParty } from "../party/PartyManager.js";
-import { serializePartyState } from "../schema/PartyState.js";
+import { type InternalParty, type PartyManager } from "../party/PartyManager.js";
 import {
   DungeonInstanceState,
   EnemyState,
@@ -27,9 +33,15 @@ import { GameSimulation } from "../simulation/GameSimulation.js";
 import { SimulationClock } from "../simulation/SimulationClock.js";
 import { InputValidator } from "../validation/InputValidator.js";
 import { MessageRateLimiter } from "../validation/RateLimiter.js";
+import { sharedMapInstanceManager } from "../world/MapInstanceManager.js";
+import { sharedMapTransitionManager } from "../world/MapTransitionManager.js";
+import { sharedNodeCoordinator } from "../world/RealtimeNodeCoordinator.js";
 
 export interface WorldRoomRuntimeMetrics {
   readonly roomId: string;
+  readonly instanceKey: string;
+  readonly zoneKey: string;
+  readonly capacity: number;
   readonly players: number;
   readonly enemies: number;
   readonly lootDrops: number;
@@ -67,32 +79,94 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private sink!: AuthoritativeGameplaySink;
   private persistenceQueue!: PersistenceQueue;
   private partyManager!: PartyManager;
+  private instanceKey: string = TRANSITION_CONSTANTS.DEFAULT_SHARED_INSTANCE_KEY;
+  private zoneKey: CanonicalFloor1ZoneKey = "SANCTUARY_PLAZA";
+  private isSharedOverworld = true;
   private unsubscribeEvents: (() => void) | null = null;
   private partyTickAccumulatorMs = 0;
 
   private readonly characterToSession = new Map<string, string>();
+  private readonly evictedTransferSessions = new Set<string>();
   private messagesReceived = 0;
   private messagesRejected = 0;
 
   override onCreate(options: WorldRoomOptions): void {
+    const requestedInstanceKey = options?.instanceKey?.trim();
+    this.instanceKey = requestedInstanceKey || TRANSITION_CONSTANTS.DEFAULT_SHARED_INSTANCE_KEY;
+    this.isSharedOverworld = this.instanceKey === TRANSITION_CONSTANTS.DEFAULT_SHARED_INSTANCE_KEY;
+    this.zoneKey = normalizeZoneKey(options?.zoneKey ?? "") ?? this.inferZoneKeyFromInstanceKey(this.instanceKey);
+
+    const instanceRec = sharedMapInstanceManager.registerRoomInstance({
+      instanceKey: this.instanceKey,
+      roomId: this.roomId,
+      zoneKey: this.zoneKey,
+      capacityOverride: options?.capacityOverride,
+    });
+    this.maxClients = instanceRec.capacity;
+
+    const zoneDef = getZoneDefinition(this.zoneKey);
     const state = new WorldState();
     state.serverTick = 0;
     state.serverTime = Date.now();
-    state.mapId = "floor_01_aethelgard";
+    state.mapId = zoneDef?.mapId ?? "floor_01_aethelgard";
+    state.instanceKey = this.instanceKey;
+    state.zoneKey = this.isSharedOverworld ? "FLOOR_01_SHARED" : this.zoneKey;
     this.setState(state);
+
+    void this.setMetadata({
+      floorId: instanceRec.floorId,
+      mapId: instanceRec.mapId,
+      zoneKey: this.zoneKey,
+      legacyZoneId: instanceRec.legacyZoneId,
+      instanceKey: this.instanceKey,
+      capacity: instanceRec.capacity,
+      instancePolicy: instanceRec.instancePolicy,
+    });
 
     this.autoDispose = true;
     this.patchRate = Math.round(1000 / REALTIME_ENV.TICK_HZ);
 
     this.eventBus = new GameplayEventBus();
-    this.simulation = new GameSimulation(this.eventBus);
+    this.simulation = new GameSimulation(this.eventBus, {
+      instanceKey: this.instanceKey,
+      zoneKey: this.isSharedOverworld ? null : this.zoneKey,
+    });
     this.simClock = new SimulationClock(REALTIME_ENV.TICK_HZ);
     this.validator = new InputValidator();
     this.rateLimiter = new MessageRateLimiter();
     this.authVerifier = new AuthVerifier();
     this.sink = new AuthoritativeGameplaySink();
     this.persistenceQueue = new PersistenceQueue();
-    this.partyManager = new PartyManager();
+    // Shared node-level PartyManager preserves Party across all Zone Rooms without Redis!
+    this.partyManager = sharedNodeCoordinator.partyManager;
+
+    sharedNodeCoordinator.registerRoom({
+      roomId: this.roomId,
+      instanceKey: this.instanceKey,
+      sendToSession: (sessionId, type, payload) => {
+        const c = this.clients.find((cl) => cl.sessionId === sessionId);
+        c?.send(type, payload);
+      },
+      evictCharacterSession: (characterId, expectedSessionId, reason) => {
+        const curSid = this.characterToSession.get(characterId);
+        if (curSid !== expectedSessionId) return;
+        this.characterToSession.delete(characterId);
+        if (reason === "TRANSFERRED_TO_NEW_ROOM") {
+          this.evictedTransferSessions.add(expectedSessionId);
+        }
+        const oldClient = this.clients.find((cl) => cl.sessionId === expectedSessionId);
+        this.simulation.removePlayer(expectedSessionId);
+        this.rateLimiter.clearSession(expectedSessionId);
+        this.state.players.delete(expectedSessionId);
+        sharedMapInstanceManager.removeActiveCharacter(this.instanceKey, characterId);
+        oldClient?.leave(reason === "TRANSFERRED_TO_NEW_ROOM" ? 4004 : 4001, reason);
+      },
+      getSimPlayerByCharacterId: (characterId) => {
+        const sid = this.characterToSession.get(characterId);
+        return sid ? this.simulation.players.get(sid) : undefined;
+      },
+      getAllAuthenticatedPlayers: () => this.simulation.players.values(),
+    });
 
     this.unsubscribeEvents = this.eventBus.subscribe((ev) => this.handleGameplayEvent(ev));
     this.registerMessageHandlers();
@@ -116,7 +190,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
 
     activeRooms.add(this);
     console.log(
-      `[realtime] Authoritative WorldRoom ${this.roomId} created (${REALTIME_ENV.TICK_HZ} Hz, options=${JSON.stringify(options)})`,
+      `[realtime] Authoritative WorldRoom ${this.roomId} created (instance=${this.instanceKey}, zone=${this.zoneKey}, cap=${this.maxClients}, ${REALTIME_ENV.TICK_HZ} Hz)`,
     );
   }
 
@@ -130,47 +204,156 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         options?.characterId ?? "",
       );
 
-      // Replace any stale session controlling the same characterId
-      const existingSessionId = this.characterToSession.get(verified.character.id);
-      if (existingSessionId && existingSessionId !== client.sessionId) {
-        const oldClient = this.clients.find((c) => c.sessionId === existingSessionId);
-        this.simulation.removePlayer(existingSessionId);
-        this.rateLimiter.clearSession(existingSessionId);
-        this.state.players.delete(existingSessionId);
-        oldClient?.leave(4001, "SESSION_REPLACED");
+      // Step 6 of Safe Room Transfer: if joining via transferId, validate & consume atomically!
+      let transferOverride:
+        | {
+            readonly mapId: string;
+            readonly legacyZoneId: string;
+            readonly x: number;
+            readonly y: number;
+            readonly z: number;
+            readonly rotY: number;
+            readonly hp: number;
+            readonly mp: number;
+            readonly level: number;
+            readonly exp: number;
+            readonly attributePoints: number;
+            readonly gold: number;
+            readonly isDead: boolean;
+            readonly battleFocusRemaining: number;
+          }
+        | undefined;
+      let consumedTransfer: ReturnType<typeof sharedMapTransitionManager.getTicket> | undefined;
+
+      if (options?.transferId) {
+        const consumed = sharedMapTransitionManager.consumeTransferTicket(
+          options.transferId,
+          verified.character.id,
+          this.instanceKey,
+        );
+        if (!consumed.ok) {
+          throw new Error(`${consumed.code}: ${consumed.message}`);
+        }
+        consumedTransfer = consumed.data;
+        const ps = consumedTransfer.preparedState;
+        const sp = consumedTransfer.destinationSpawnPoint;
+        transferOverride = {
+          mapId: consumedTransfer.destinationMapId,
+          legacyZoneId: consumedTransfer.destinationLegacyZoneId,
+          x: sp.position.x,
+          y: sp.position.y,
+          z: sp.position.z,
+          rotY: sp.rotationY,
+          hp: ps.hp,
+          mp: ps.mp,
+          level: ps.level,
+          exp: ps.exp,
+          attributePoints: ps.attributePoints,
+          gold: ps.gold,
+          isDead: ps.isDead,
+          battleFocusRemaining: ps.battleFocusRemaining,
+        };
+      } else {
+        // Direct join: verify instance capacity if sharded
+        const inst = sharedMapInstanceManager.getInstance(this.instanceKey);
+        if (
+          inst &&
+          !inst.activeCharacterIds.has(verified.character.id) &&
+          inst.activeCharacterIds.size + inst.reservations.size >= inst.capacity
+        ) {
+          throw new Error(`INSTANCE_CAPACITY_FULL: Instance ${this.instanceKey} đã đầy (${inst.capacity}).`);
+        }
       }
 
-      const simPlayer = this.simulation.addAuthenticatedPlayer(client.sessionId, verified.character);
-      this.characterToSession.set(verified.character.id, client.sessionId);
+      // Enforce global single-session invariant across ALL rooms (evicts old room/session cleanly!)
+      sharedNodeCoordinator.bindCharacterSession({
+        characterId: verified.character.id,
+        roomId: this.roomId,
+        instanceKey: this.instanceKey,
+        sessionId: client.sessionId,
+        mapId: transferOverride?.mapId ?? this.state.mapId,
+        zoneId: transferOverride?.legacyZoneId ?? verified.character.zoneId,
+        updatedAt: Date.now(),
+      });
 
-      // Recover active dungeon run from PostgreSQL if character disconnected inside an active run
-      if (verified.activeDungeonRun) {
-        // Only auto-recover solo runs (party instances are ephemeral across disconnect/rejoin)
-        if (!verified.activeDungeonRun.instanceId.includes(":")) {
-          this.simulation.handleDungeonEnter(client.sessionId, verified.activeDungeonRun.dungeonId, {
-            instanceId: verified.activeDungeonRun.instanceId,
-            wavesCleared: verified.activeDungeonRun.wavesCleared,
-          });
-        }
+      const simPlayer = this.simulation.addAuthenticatedPlayer(
+        client.sessionId,
+        verified.character,
+        transferOverride,
+      );
+      this.characterToSession.set(verified.character.id, client.sessionId);
+      sharedMapInstanceManager.commitCharacterEntry(
+        this.instanceKey,
+        verified.character.id,
+        options?.transferId,
+      );
+
+      // Persist authoritative post-transfer checkpoint immediately into PostgreSQL via PersistenceQueue
+      if (consumedTransfer) {
+        const ctx = createRealtimeTrustedContext(
+          "COLYSEUS_WORLD_ROOM",
+          this.roomId,
+          `trf_ckpt_${consumedTransfer.transferId}`,
+        );
+        this.persistenceQueue.enqueue(simPlayer.characterId, {
+          eventId: ctx.eventId,
+          label: `TRANSFER_CHECKPOINT(${this.instanceKey})`,
+          execute: () =>
+            this.sink.persistCheckpoint(ctx, {
+              characterId: simPlayer.characterId,
+              mapId: simPlayer.mapId,
+              zoneId: simPlayer.zoneId,
+              x: simPlayer.x,
+              y: simPlayer.y,
+              z: simPlayer.z,
+              rotY: simPlayer.rotY,
+              currentHp: Math.round(simPlayer.hp),
+              currentMp: Math.floor(simPlayer.mp),
+            }),
+        });
+      } else if (verified.activeDungeonRun && !verified.activeDungeonRun.instanceId.includes(":")) {
+        // Recover active solo dungeon run from PostgreSQL if character disconnected inside an active run
+        this.simulation.handleDungeonEnter(client.sessionId, verified.activeDungeonRun.dungeonId, {
+          instanceId: verified.activeDungeonRun.instanceId,
+          wavesCleared: verified.activeDungeonRun.wavesCleared,
+        });
       }
 
       this.syncWorldStateToSchema();
 
-      // Task 016: Automatically rebind reconnecting player into their active Party (if any)
+      // Step 8: Confirm transfer completion to client
+      if (consumedTransfer) {
+        const completeDto: ServerMapTransferCompleteDTO = {
+          transferId: consumedTransfer.transferId,
+          instanceKey: this.instanceKey,
+          mapId: simPlayer.mapId,
+          zoneKey: consumedTransfer.destinationZoneKey,
+          legacyZoneId: simPlayer.zoneId,
+          spawnPointId: consumedTransfer.destinationSpawnPoint.id,
+          position: { x: simPlayer.x, y: simPlayer.y, z: simPlayer.z },
+          rotationY: simPlayer.rotY,
+          timestamp: Date.now(),
+        };
+        client.send(SERVER_EVENT_TYPES.MAP_TRANSFER_COMPLETE, completeDto);
+      }
+
+      // Task 016 & 017: Automatically rebind player into their active Party across ANY room/zone!
       const reconnectedParty = this.partyManager.onPlayerConnected(simPlayer);
       if (reconnectedParty) {
         this.sendPartyStateToMembers(reconnectedParty);
-        this.sendPartyNotificationToMembers(reconnectedParty, {
-          kind: "INFO",
-          message: `${simPlayer.name} đã kết nối lại vào Party.`,
-          timestamp: Date.now(),
-        });
+        if (!consumedTransfer) {
+          this.sendPartyNotificationToMembers(reconnectedParty, {
+            kind: "INFO",
+            message: `${simPlayer.name} đã kết nối lại vào Party.`,
+            timestamp: Date.now(),
+          });
+        }
       } else {
         client.send(SERVER_EVENT_TYPES.PARTY_STATE, null);
       }
 
       console.log(
-        `[realtime] Authenticated player joined: ${simPlayer.name} (char=${simPlayer.characterId.slice(0, 8)}, session=${client.sessionId})`,
+        `[realtime] Authenticated player joined: ${simPlayer.name} (char=${simPlayer.characterId.slice(0, 8)}, instance=${this.instanceKey}, transfer=${Boolean(consumedTransfer)})`,
       );
       return;
     }
@@ -185,22 +368,39 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
 
   override async onLeave(client: Client, code?: number): Promise<void> {
-    const consented = code === 4000 || code === 1000;
+    const consented = code === 4000 || code === 1000 || code === 4004;
+    const wasEvictedForTransfer = this.evictedTransferSessions.delete(client.sessionId);
     const player = this.simulation.players.get(client.sessionId);
     if (!player) {
       this.state.players.delete(client.sessionId);
       return;
     }
-    // If this session was already replaced by a newer login of the same character, clean up immediately
+    // If this session was already replaced by a newer login or transferred to another room, clean up silently
+    const globalPres = player.characterId
+      ? sharedNodeCoordinator.getCharacterPresence(player.characterId)
+      : undefined;
     const wasReplaced =
-      Boolean(player.characterId) &&
-      this.characterToSession.get(player.characterId) !== client.sessionId;
+      wasEvictedForTransfer ||
+      (Boolean(player.characterId) &&
+        (this.characterToSession.get(player.characterId) !== client.sessionId ||
+          (globalPres !== undefined && globalPres.sessionId !== client.sessionId)));
 
-    // Save checkpoint immediately on disconnect (even mid-combat!)
+    // If disconnecting unexpectedly while an in-flight transfer is RESERVED/READY -> rollback cleanly!
+    if (!wasReplaced && player.authenticated && player.characterId) {
+      const activeTransfer = sharedMapTransitionManager.getActiveTransferForCharacter(player.characterId);
+      if (activeTransfer && activeTransfer.sourceRoomId === this.roomId) {
+        sharedMapTransitionManager.rollbackTransfer(
+          activeTransfer.transferId,
+          "CLIENT_DISCONNECTED_DURING_TRANSFER",
+        );
+      }
+    }
+
+    // Save checkpoint immediately on disconnect (skip if already transferred to destination room!)
     player.pendingInput = null;
     player.vx = 0;
     player.vz = 0;
-    if (player.authenticated && !player.dungeonInstanceId) {
+    if (!wasReplaced && player.authenticated && !player.dungeonInstanceId) {
       const ctx = createRealtimeTrustedContext("COLYSEUS_WORLD_ROOM", this.roomId);
       this.persistenceQueue.enqueue(player.characterId, {
         eventId: ctx.eventId,
@@ -251,6 +451,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     if (player.characterId && this.characterToSession.get(player.characterId) === client.sessionId) {
       this.characterToSession.delete(player.characterId);
     }
+    if (player.characterId) {
+      sharedNodeCoordinator.unbindCharacterSession(player.characterId, client.sessionId);
+      sharedMapInstanceManager.removeActiveCharacter(this.instanceKey, player.characterId);
+    }
     const leftDungeonId = player.dungeonInstanceId;
     this.simulation.removePlayer(client.sessionId);
     this.rateLimiter.clearSession(client.sessionId);
@@ -263,7 +467,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       }
     }
 
-    // Mark member offline in Party (keeps seat during offline grace window for seamless reconnect!)
+    // Mark member offline in Party ONLY if they genuinely left (not transferred to another room!)
     if (!wasReplaced && player.authenticated && player.characterId) {
       const disc = this.partyManager.onPlayerDisconnected(player.characterId);
       if (disc.party) {
@@ -272,22 +476,26 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     }
 
     this.syncWorldStateToSchema();
-    console.log(`[realtime] Player left: ${player.name} (${client.sessionId})`);
+    console.log(`[realtime] Player left: ${player.name} (${client.sessionId}, instance=${this.instanceKey})`);
   }
 
   override async onDispose(): Promise<void> {
     activeRooms.delete(this);
+    sharedNodeCoordinator.unregisterRoom(this.roomId);
+    sharedMapInstanceManager.unregisterRoomInstance(this.instanceKey, this.roomId);
     this.unsubscribeEvents?.();
     this.unsubscribeEvents = null;
     this.eventBus.clear();
-    this.partyManager.dispose();
     await this.persistenceQueue.flushAll();
-    console.log(`[realtime] WorldRoom ${this.roomId} disposed cleanly`);
+    console.log(`[realtime] WorldRoom ${this.roomId} (${this.instanceKey}) disposed cleanly`);
   }
 
   public getMetrics(): WorldRoomRuntimeMetrics {
     return {
       roomId: this.roomId,
+      instanceKey: this.instanceKey,
+      zoneKey: this.zoneKey,
+      capacity: this.maxClients,
       players: this.simulation.players.size,
       enemies: this.simulation.enemies.size,
       lootDrops: this.simulation.lootDrops.size,
@@ -299,6 +507,32 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       clock: this.simClock.getMetrics(),
       persistence: this.persistenceQueue.getMetrics(),
     };
+  }
+
+  private inferZoneKeyFromInstanceKey(instanceKey: string): CanonicalFloor1ZoneKey {
+    const lower = instanceKey.toLowerCase();
+    if (lower.includes("emerald_outskirts") || lower.includes("outskirts")) return "EMERALD_OUTSKIRTS";
+    if (lower.includes("mystic_forest") || lower.includes("lumina")) return "LUMINA_MYSTIC_FOREST";
+    if (lower.includes("dungeon_gate")) return "AETHELGARD_DUNGEON_GATE";
+    if (lower.includes("ancient_ruins")) return "AETHELGARD_ANCIENT_RUINS";
+    return "SANCTUARY_PLAZA";
+  }
+
+  private async ensureColyseusDestinationRoom(
+    instanceKey: string,
+    zoneKey: CanonicalFloor1ZoneKey,
+    capacity: number,
+  ): Promise<string> {
+    const existingBridge = sharedNodeCoordinator.getRoomByInstanceKey(instanceKey);
+    if (existingBridge) {
+      return existingBridge.roomId;
+    }
+    const listing = await matchMaker.createRoom(REALTIME_ROOM_NAME, {
+      instanceKey,
+      zoneKey,
+      capacityOverride: capacity,
+    });
+    return listing.roomId;
   }
 
   private registerMessageHandlers(): void {
@@ -488,18 +722,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         return;
       }
       const inviter = this.simulation.players.get(client.sessionId);
-      let target = parsed.data.targetCharacterId
-        ? this.findSimPlayerByCharacterId(parsed.data.targetCharacterId)
-        : undefined;
-      if (!target && parsed.data.targetName) {
-        const lower = parsed.data.targetName.trim().toLowerCase();
-        for (const p of this.simulation.players.values()) {
-          if (p.authenticated && p.name.toLowerCase() === lower) {
-            target = p;
-            break;
-          }
-        }
-      }
+      const target = parsed.data.targetCharacterId
+        ? sharedNodeCoordinator.findSimPlayerAcrossRooms(parsed.data.targetCharacterId)
+        : parsed.data.targetName
+          ? sharedNodeCoordinator.findSimPlayerByNameAcrossRooms(parsed.data.targetName)
+          : undefined;
 
       const res = this.partyManager.invitePlayer(inviter, target);
       if (!res.ok) {
@@ -823,6 +1050,203 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       }
     });
 
+    // ==========================================
+    // Task 017 — Safe Map Transition & Party Travel Handlers
+    // ==========================================
+    this.onMessage(CLIENT_MESSAGE_TYPES.MAP_TRANSITION_REQUEST, (client, raw) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.MAP_TRANSITION_REQUEST)) {
+        this.rejectClient(client, "RATE_LIMITED", "Yêu cầu chuyển vùng quá nhanh.");
+        return;
+      }
+      const parsed = this.validator.validateMapTransitionRequest(raw);
+      if (!parsed.ok) {
+        this.rejectClient(client, parsed.code, parsed.message);
+        return;
+      }
+      const actor = this.simulation.players.get(client.sessionId);
+      void sharedMapTransitionManager
+        .initiatePortalTransition({
+          player: actor,
+          portalId: parsed.data.portalId,
+          clientRequestId: parsed.data.clientRequestId,
+          sourceRoomId: this.roomId,
+          sourceInstanceKey: this.instanceKey,
+          ensureDestinationRoom: (instKey, zKey, cap) =>
+            this.ensureColyseusDestinationRoom(instKey, zKey, cap),
+        })
+        .then((res) => {
+          if (!res.ok) {
+            this.rejectClient(client, res.code, res.message);
+            return;
+          }
+          // Step 3 persistence flush: persist pre-transfer checkpoint before moving session
+          if (actor && actor.authenticated) {
+            const ctx = createRealtimeTrustedContext(
+              "COLYSEUS_WORLD_ROOM",
+              this.roomId,
+              `pretrf_${res.data.ticket.transferId}`,
+            );
+            this.persistenceQueue.enqueue(actor.characterId, {
+              eventId: ctx.eventId,
+              label: `PRE_TRANSFER_CHECKPOINT(${res.data.ticket.destinationInstanceKey})`,
+              execute: () =>
+                this.sink.persistCheckpoint(ctx, {
+                  characterId: actor.characterId,
+                  mapId: actor.mapId,
+                  zoneId: actor.zoneId,
+                  x: actor.x,
+                  y: actor.y,
+                  z: actor.z,
+                  rotY: actor.rotY,
+                  currentHp: Math.round(actor.hp),
+                  currentMp: Math.floor(actor.mp),
+                }),
+            });
+          }
+          client.send(SERVER_EVENT_TYPES.MAP_TRANSFER_READY, res.data.readyDto);
+        })
+        .catch(() => {
+          this.rejectClient(client, "TRANSFER_INTERNAL_ERROR", "Lỗi khởi tạo chuyển vùng.");
+        });
+    });
+
+    this.onMessage(CLIENT_MESSAGE_TYPES.MAP_TRANSFER_ACK, (client, raw) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.MAP_TRANSFER_ACK)) {
+        this.rejectClient(client, "RATE_LIMITED", "Gửi xác nhận chuyển vùng quá nhanh.");
+        return;
+      }
+      const parsed = this.validator.validateMapTransferAck(raw);
+      if (!parsed.ok) {
+        this.rejectClient(client, parsed.code, parsed.message);
+        return;
+      }
+      // Client acknowledges transfer completion (idempotent no-op if already committed)
+    });
+
+    this.onMessage(CLIENT_MESSAGE_TYPES.PARTY_TRAVEL_REQUEST, (client, raw) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.PARTY_TRAVEL_REQUEST)) {
+        this.rejectClient(client, "RATE_LIMITED", "Gửi yêu cầu di chuyển Party quá nhanh.");
+        return;
+      }
+      const parsed = this.validator.validatePartyTravelRequest(raw);
+      if (!parsed.ok) {
+        this.rejectClient(client, parsed.code, parsed.message);
+        return;
+      }
+      const actor = this.simulation.players.get(client.sessionId);
+      if (!actor || !actor.authenticated) {
+        this.rejectClient(client, "PARTY_AUTH_REQUIRED", "Cần đăng nhập hợp lệ.");
+        return;
+      }
+      const party = this.partyManager.getPartyForCharacter(actor.characterId);
+      if (!party) {
+        this.rejectClient(client, "NOT_IN_PARTY", "Bạn không thuộc Party nào.");
+        return;
+      }
+      if (party.state.leaderId !== actor.characterId) {
+        this.rejectClient(client, "NOT_PARTY_LEADER", "Chỉ Trưởng nhóm mới được gửi yêu cầu di chuyển Party.");
+        return;
+      }
+      const destZoneKey =
+        parsed.data.targetZoneKey ??
+        (this.isSharedOverworld ? normalizeZoneKey(actor.zoneId) ?? "SANCTUARY_PLAZA" : this.zoneKey);
+      const res = sharedMapTransitionManager.createPartyTravelRequest({
+        partyId: party.partyId,
+        leaderCharacterId: actor.characterId,
+        leaderName: actor.name,
+        destinationZoneKey: destZoneKey,
+        destinationInstanceKey: this.instanceKey,
+      });
+      if (!res.ok) {
+        this.rejectClient(client, res.code, res.message);
+        return;
+      }
+      // Send Party Travel Invite ONLY to other members of this Party (never auto-yank!)
+      party.state.members.forEach((m) => {
+        if (m.memberId !== actor.characterId) {
+          this.sendToCharacter(m.memberId, SERVER_EVENT_TYPES.PARTY_TRAVEL_INVITE, res.data);
+        }
+      });
+      client.send(SERVER_EVENT_TYPES.PARTY_NOTIFICATION, {
+        kind: "INFO",
+        message: `Đã gửi lời mời di chuyển tới ${res.data.destinationZoneName} cho các thành viên Party.`,
+        timestamp: Date.now(),
+      });
+    });
+
+    this.onMessage(CLIENT_MESSAGE_TYPES.PARTY_TRAVEL_RESPOND, (client, raw) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.PARTY_TRAVEL_RESPOND)) {
+        this.rejectClient(client, "RATE_LIMITED", "Phản hồi di chuyển Party quá nhanh.");
+        return;
+      }
+      const parsed = this.validator.validatePartyTravelRespond(raw);
+      if (!parsed.ok) {
+        this.rejectClient(client, parsed.code, parsed.message);
+        return;
+      }
+      const actor = this.simulation.players.get(client.sessionId);
+      if (!actor || !actor.authenticated) {
+        this.rejectClient(client, "PARTY_AUTH_REQUIRED", "Cần đăng nhập hợp lệ.");
+        return;
+      }
+      const party = this.partyManager.getPartyForCharacter(actor.characterId);
+      if (!party) {
+        this.rejectClient(client, "NOT_IN_PARTY", "Bạn không thuộc Party nào.");
+        return;
+      }
+      const recRes = sharedMapTransitionManager.consumePartyTravelResponse({
+        travelRequestId: parsed.data.travelRequestId,
+        characterId: actor.characterId,
+        partyId: party.partyId,
+      });
+      if (!recRes.ok) {
+        this.rejectClient(client, recRes.code, recRes.message);
+        return;
+      }
+      if (!parsed.data.accept) {
+        client.send(SERVER_EVENT_TYPES.PARTY_TRAVEL_RESOLVED, {
+          travelRequestId: parsed.data.travelRequestId,
+          status: "DECLINED",
+        });
+        this.sendToCharacter(recRes.data.dto.leaderCharacterId, SERVER_EVENT_TYPES.PARTY_NOTIFICATION, {
+          kind: "INFO",
+          message: `${actor.name} đã từ chối yêu cầu di chuyển cùng Party.`,
+          timestamp: Date.now(),
+        });
+        return;
+      }
+
+      const destZoneKey = normalizeZoneKey(recRes.data.dto.destinationZoneKey) ?? "SANCTUARY_PLAZA";
+      void sharedMapTransitionManager
+        .initiateDirectZoneTransition({
+          player: actor,
+          destinationZoneKey: destZoneKey,
+          sourceRoomId: this.roomId,
+          sourceInstanceKey: this.instanceKey,
+          preferredInstanceKey: recRes.data.dto.destinationInstanceKey,
+          ensureDestinationRoom: (instKey, zKey, cap) =>
+            this.ensureColyseusDestinationRoom(instKey, zKey, cap),
+        })
+        .then((trfRes) => {
+          if (!trfRes.ok) {
+            this.rejectClient(client, trfRes.code, trfRes.message);
+            return;
+          }
+          client.send(SERVER_EVENT_TYPES.PARTY_TRAVEL_RESOLVED, {
+            travelRequestId: parsed.data.travelRequestId,
+            status: "ACCEPTED",
+          });
+          client.send(SERVER_EVENT_TYPES.MAP_TRANSFER_READY, trfRes.data.readyDto);
+        })
+        .catch(() => {
+          this.rejectClient(client, "TRANSFER_INTERNAL_ERROR", "Không thể khởi tạo chuyển vùng theo Party.");
+        });
+    });
+
     this.onMessage(CLIENT_MESSAGE_TYPES.PING, (client, payload: { clientTime?: number }) => {
       client.send(SERVER_EVENT_TYPES.PONG, {
         clientTime: typeof payload?.clientTime === "number" ? payload.clientTime : Date.now(),
@@ -1059,45 +1483,30 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     }
   }
 
-  private findSimPlayerByCharacterId(characterId: string) {
-    const sid = this.characterToSession.get(characterId);
-    return sid ? this.simulation.players.get(sid) : undefined;
-  }
-
   private sendToCharacter(characterId: string, type: string, payload: unknown): void {
-    const sid = this.characterToSession.get(characterId);
-    if (!sid) return;
-    const client = this.clients.find((c) => c.sessionId === sid);
-    client?.send(type, payload);
+    sharedNodeCoordinator.sendToCharacter(characterId, type, payload);
   }
 
   private sendPartyMessageToMembers(party: InternalParty, type: string, payload: unknown): void {
-    party.state.members.forEach((m) => {
-      this.sendToCharacter(m.memberId, type, payload);
-    });
+    sharedNodeCoordinator.sendPartyMessageToMembers(party, type, payload);
   }
 
   private sendPartyStateToMembers(party: InternalParty): void {
-    const snapshot = serializePartyState(party.state);
-    this.sendPartyMessageToMembers(party, SERVER_EVENT_TYPES.PARTY_STATE, snapshot);
+    sharedNodeCoordinator.sendPartyStateToMembers(party);
   }
 
   private sendPartyNotificationToMembers(
     party: InternalParty,
     notification: { readonly kind: "INFO" | "SUCCESS" | "WARN"; readonly message: string; readonly timestamp: number },
   ): void {
-    this.sendPartyMessageToMembers(party, SERVER_EVENT_TYPES.PARTY_NOTIFICATION, notification);
+    sharedNodeCoordinator.sendPartyNotificationToMembers(party, notification);
   }
 
   private syncPartyStatesFromSimulation(): void {
     if (this.partyManager.getPartyCount() === 0) return;
 
-    const byCharId = new Map<string, ReturnType<typeof this.simulation.players.get> & object>();
-    for (const p of this.simulation.players.values()) {
-      if (p.authenticated && p.characterId) {
-        byCharId.set(p.characterId, p);
-      }
-    }
+    // Collect authenticated players across ALL active Zone Rooms so cross-zone teammates stay ONLINE!
+    const byCharId = sharedNodeCoordinator.collectAllAuthenticatedPlayers();
 
     // Also sync Party Dungeon joinLocked / closed state
     for (const inst of this.simulation.dungeonSim.getInstances()) {
@@ -1119,7 +1528,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
 
   private processPartyMaintenanceTick(): void {
-    const tickEvents = this.partyManager.tick(Date.now());
+    const nowMs = Date.now();
+    const tickEvents = this.partyManager.tick(nowMs);
     for (const expired of tickEvents.expiredInvitations) {
       this.sendToCharacter(expired.targetCharacterId, SERVER_EVENT_TYPES.PARTY_INVITATION_RESOLVED, {
         invitationId: expired.invitationId,
@@ -1129,14 +1539,14 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       this.sendToCharacter(expired.inviterCharacterId, SERVER_EVENT_TYPES.PARTY_NOTIFICATION, {
         kind: "INFO",
         message: `Lời mời gửi tới ${expired.targetName} đã hết hạn.`,
-        timestamp: Date.now(),
+        timestamp: nowMs,
       });
     }
     for (const tr of tickEvents.leaderTransfers) {
       this.sendPartyNotificationToMembers(tr.party, {
         kind: "INFO",
         message: `Trưởng nhóm ngắt kết nối quá hạn. ${tr.newLeaderName} đã trở thành Trưởng nhóm mới.`,
-        timestamp: Date.now(),
+        timestamp: nowMs,
       });
     }
     for (const party of tickEvents.updatedParties) {
@@ -1145,6 +1555,29 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     for (const dis of tickEvents.disbandedParties) {
       for (const charId of dis.formerMemberIds) {
         this.sendToCharacter(charId, SERVER_EVENT_TYPES.PARTY_STATE, null);
+      }
+    }
+
+    // Also expire timed-out transfers (rollback safely) & expired party travel requests
+    const transitionTick = sharedMapTransitionManager.tick(nowMs);
+    for (const expTicket of transitionTick.expiredTickets) {
+      const failedDto: ServerMapTransferFailedDTO = {
+        transferId: expTicket.transferId,
+        code: "TRANSFER_TIMEOUT",
+        message: "Quá thời gian chuyển vùng. Đã hoàn tác an toàn về khu vực hiện tại.",
+        rolledBack: true,
+        timestamp: nowMs,
+      };
+      this.sendToCharacter(expTicket.characterId, SERVER_EVENT_TYPES.MAP_TRANSFER_FAILED, failedDto);
+    }
+    for (const expTravel of transitionTick.expiredTravelRequests) {
+      const pty = this.partyManager.getPartyById(expTravel.partyId);
+      if (pty) {
+        this.sendPartyMessageToMembers(pty, SERVER_EVENT_TYPES.PARTY_TRAVEL_RESOLVED, {
+          travelRequestId: expTravel.travelRequestId,
+          status: "EXPIRED",
+          reason: "Yêu cầu di chuyển Party đã hết hạn.",
+        });
       }
     }
   }

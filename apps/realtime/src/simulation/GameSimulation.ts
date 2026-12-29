@@ -1,11 +1,15 @@
 import crypto from "node:crypto";
-import type {
-  ClientAttackIntentPayload,
-  ClientLootPickupPayload,
-  ClientMoveInputPayload,
-  ClientNpcInteractPayload,
-  ClientSkillIntentPayload,
-  FullCharacterSnapshotDTO,
+import {
+  getDefaultSpawnForZone,
+  getZoneDefinition,
+  TRANSITION_CONSTANTS,
+  type CanonicalFloor1ZoneKey,
+  type ClientAttackIntentPayload,
+  type ClientLootPickupPayload,
+  type ClientMoveInputPayload,
+  type ClientNpcInteractPayload,
+  type ClientSkillIntentPayload,
+  type FullCharacterSnapshotDTO,
 } from "@infinite-realm/shared";
 import {
   computeSimFinalStats,
@@ -51,9 +55,16 @@ export class GameSimulation {
   private readonly skillSim: SkillSimulation;
   private readonly enemySim: EnemySimulation;
   public readonly dungeonSim: DungeonSimulation;
+  public readonly instanceKey: string;
+  public readonly zoneKey: CanonicalFloor1ZoneKey | null;
 
-  constructor(eventBus: GameplayEventBus) {
+  constructor(
+    eventBus: GameplayEventBus,
+    options: { readonly instanceKey?: string; readonly zoneKey?: CanonicalFloor1ZoneKey | null } = {},
+  ) {
     this.eventBus = eventBus;
+    this.instanceKey = options.instanceKey ?? TRANSITION_CONSTANTS.DEFAULT_SHARED_INSTANCE_KEY;
+    this.zoneKey = options.zoneKey ?? null;
     this.overworldPhysics = ServerPhysicsWorld.createOverworldFloor1();
     this.combatSim = new CombatSimulation(this.combatValidator, eventBus);
     this.skillSim = new SkillSimulation(this.combatValidator, this.combatSim, eventBus);
@@ -64,7 +75,16 @@ export class GameSimulation {
   }
 
   private spawnOverworldEnemies(): void {
+    // Configuration-driven spawning: sharded zone rooms ONLY spawn enemies belonging to that zone!
+    const allowedIds =
+      this.zoneKey && this.instanceKey !== TRANSITION_CONSTANTS.DEFAULT_SHARED_INSTANCE_KEY
+        ? new Set(getZoneDefinition(this.zoneKey)?.enemySpawnIds ?? [])
+        : null;
+
     for (const spec of OVERWORLD_ENEMY_SPECS) {
+      if (allowedIds && !allowedIds.has(spec.id)) {
+        continue;
+      }
       this.enemies.set(spec.id, {
         id: spec.id,
         spec,
@@ -100,12 +120,56 @@ export class GameSimulation {
   public addAuthenticatedPlayer(
     sessionId: string,
     character: FullCharacterSnapshotDTO,
+    transferOverride?: {
+      readonly mapId: string;
+      readonly legacyZoneId: string;
+      readonly x: number;
+      readonly y: number;
+      readonly z: number;
+      readonly rotY: number;
+      readonly hp: number;
+      readonly mp: number;
+      readonly level: number;
+      readonly exp: number;
+      readonly attributePoints: number;
+      readonly gold: number;
+      readonly isDead: boolean;
+      readonly battleFocusRemaining: number;
+    },
   ): SimPlayer {
     const equippedItemIds = character.equipment.map((e) => e.itemId);
     const finalStats = computeSimFinalStats(character.baseStats, equippedItemIds);
-    const safeX = character.mapId === "dungeon_aethelgard_ruins" ? 0 : character.position.x;
-    const safeY = character.mapId === "dungeon_aethelgard_ruins" ? 0 : character.position.y;
-    const safeZ = character.mapId === "dungeon_aethelgard_ruins" ? -7 : character.position.z;
+    const zoneDefaultSpawn =
+      this.zoneKey && this.instanceKey !== TRANSITION_CONSTANTS.DEFAULT_SHARED_INSTANCE_KEY
+        ? getDefaultSpawnForZone(this.zoneKey)
+        : null;
+
+    const safeX =
+      transferOverride?.x ??
+      (zoneDefaultSpawn
+        ? zoneDefaultSpawn.position.x
+        : character.mapId === "dungeon_aethelgard_ruins"
+          ? 0
+          : character.position.x);
+    const safeY =
+      transferOverride?.y ??
+      (zoneDefaultSpawn
+        ? zoneDefaultSpawn.position.y
+        : character.mapId === "dungeon_aethelgard_ruins"
+          ? 0
+          : character.position.y);
+    const safeZ =
+      transferOverride?.z ??
+      (zoneDefaultSpawn
+        ? zoneDefaultSpawn.position.z
+        : character.mapId === "dungeon_aethelgard_ruins"
+          ? -7
+          : character.position.z);
+    const safeRotY = transferOverride?.rotY ?? zoneDefaultSpawn?.rotationY ?? character.position.rotationY;
+    const resolvedZoneId =
+      transferOverride?.legacyZoneId ??
+      zoneDefaultSpawn?.legacyZoneId ??
+      resolveZoneAt("floor_01_aethelgard", safeX, safeZ);
 
     const player: SimPlayer = {
       sessionId,
@@ -113,8 +177,9 @@ export class GameSimulation {
       characterId: character.id,
       authenticated: true,
       name: character.name,
-      mapId: "floor_01_aethelgard",
-      zoneId: resolveZoneAt("floor_01_aethelgard", safeX, safeZ),
+      mapId: transferOverride?.mapId ?? "floor_01_aethelgard",
+      zoneId: resolvedZoneId,
+      instanceKey: this.instanceKey,
       dungeonInstanceId: "",
       x: safeX,
       y: safeY,
@@ -122,22 +187,22 @@ export class GameSimulation {
       vx: 0,
       vy: 0,
       vz: 0,
-      rotY: character.position.rotationY,
+      rotY: safeRotY,
       grounded: true,
       animState: "IDLE",
       baseStats: { ...character.baseStats },
       equippedItemIds,
       finalStats,
-      hp: Math.min(finalStats.maxHp, Math.max(0, character.baseStats.currentHp)),
-      mp: Math.min(finalStats.maxMp, Math.max(0, character.baseStats.currentMp)),
-      level: character.progression.level,
-      exp: character.progression.exp,
-      attributePoints: character.progression.attributePoints,
-      gold: character.gold,
-      isDead: character.baseStats.currentHp <= 0,
+      hp: Math.min(finalStats.maxHp, Math.max(0, transferOverride?.hp ?? character.baseStats.currentHp)),
+      mp: Math.min(finalStats.maxMp, Math.max(0, transferOverride?.mp ?? character.baseStats.currentMp)),
+      level: transferOverride?.level ?? character.progression.level,
+      exp: transferOverride?.exp ?? character.progression.exp,
+      attributePoints: transferOverride?.attributePoints ?? character.progression.attributePoints,
+      gold: transferOverride?.gold ?? character.gold,
+      isDead: transferOverride ? transferOverride.isDead : character.baseStats.currentHp <= 0,
       attackCooldownRemaining: 0,
       skillCooldowns: { 1: 0, 2: 0, 3: 0, 4: 0 },
-      battleFocusRemaining: 0,
+      battleFocusRemaining: transferOverride?.battleFocusRemaining ?? 0,
       lastProcessedSeq: 0,
       pendingInput: null,
       jumpQueued: false,
@@ -164,6 +229,7 @@ export class GameSimulation {
       name: name.trim() || `Adventurer-${sessionId.slice(0, 6)}`,
       mapId: "floor_01_aethelgard",
       zoneId: "STARTING_CITY",
+      instanceKey: this.instanceKey,
       dungeonInstanceId: "",
       x: 0,
       y: 0,

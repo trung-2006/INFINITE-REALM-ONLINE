@@ -12,6 +12,9 @@ import {
 } from "@infinite-realm/shared";
 import { REALTIME_ENV } from "./config/env.js";
 import { getActiveWorldRoomMetrics, WorldRoom } from "./rooms/WorldRoom.js";
+import { sharedMapInstanceManager } from "./world/MapInstanceManager.js";
+import { sharedMapTransitionManager } from "./world/MapTransitionManager.js";
+import { sharedNodeCoordinator } from "./world/RealtimeNodeCoordinator.js";
 
 const SERVICE_NAME = "infinite-realm-realtime";
 const PORT = REALTIME_ENV.REALTIME_PORT;
@@ -58,6 +61,9 @@ const gameServer = new Server({
           heapTotal: Number((mem.heapTotal / 1024 / 1024).toFixed(2)),
         },
         cpuUsage: process.cpuUsage(),
+        globalPlayers: sharedNodeCoordinator.getActiveGlobalCharacterCount(),
+        pendingTransfers: sharedMapTransitionManager.getPendingTransferCount(),
+        instances: sharedMapInstanceManager.listInstances(),
         rooms: getActiveWorldRoomMetrics(),
         timestamp: new Date().toISOString(),
       });
@@ -76,7 +82,7 @@ const gameServer = new Server({
   },
 });
 
-gameServer.define(REALTIME_ROOM_NAME, WorldRoom);
+gameServer.define(REALTIME_ROOM_NAME, WorldRoom).filterBy(["instanceKey"]);
 
 await gameServer.listen(PORT);
 

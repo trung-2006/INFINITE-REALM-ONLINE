@@ -2,7 +2,7 @@
 
 Dự án MMORPG 3D Anime Fantasy chạy trực tiếp trên trình duyệt, xây dựng theo kiến trúc monorepo với frontend 3D (Babylon.js 9), backend API (Express 5), máy chủ realtime (Colyseus 0.18) và định hướng hạ tầng dữ liệu (PostgreSQL + Prisma, Redis).
 
-> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 016** (Monorepo 5 workspaces, Third-Person Character Controller, World Environment Floor 1, NPC **Aeliana**, Enemy & Combat, Progression, Active Skills `1–4`, Inventory `[B]`, Equipment `[V]`, Quest `[J]`, Dungeon **AETHELGARD ANCIENT RUINS** + Boss 3 Phase **ANCIENT RUIN GUARDIAN**, **Task 014 / 014-A — Player Persistence & Security Hardening** trên **PostgreSQL 17.12 + Prisma 6**, **Task 015 / 015-A — Server-Authoritative Multiplayer & Full WorldState Cutover** trên **Colyseus 0.18 (20 Hz)**, và **Task 016 — Party & Social System** với `PartyManager` tối đa 5 thành viên, đồng bộ HP/MP/Map/Dead riêng tư, Party Chat sanitize XSS, Party Dungeon + chống nhận thưởng 2 lần, `PartyHUD` & `PartyChatBox` — **25/25** Task 016 + **9/9** Task 015-A + **25/25** Task 015 + **14/14** Task 014-A + **5/5** build/typecheck PASS; benchmark 10 clients / 2 Parties `avgTick = 0.029 ms`).
+> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 017** (Monorepo 5 workspaces, Third-Person Character Controller, World Environment Floor 1, NPC **Aeliana**, Enemy & Combat, Progression, Active Skills `1–4`, Inventory `[B]`, Equipment `[V]`, Quest `[J]`, Dungeon **AETHELGARD ANCIENT RUINS** + Boss 3 Phase **ANCIENT RUIN GUARDIAN**, **Task 014 / 014-A — Player Persistence & Security Hardening** trên **PostgreSQL 17.12 + Prisma 6**, **Task 015 / 015-A — Server-Authoritative Multiplayer & Full WorldState Cutover**, **Task 016 — Party & Social System**, và **Task 017 — World Multiplayer Expansion: Map Instance & Zone Transition System** với World Registry cấu hình tập trung, `MapInstanceManager` overflow sharding, `MapTransitionManager` Safe Room Transfer 8 bước có timeout/rollback, `RealtimeNodeCoordinator` xuyên Room & Party Travel — **23/23** Task 017 + **73/73** regression Task 014-A→016 + **5/5** build/typecheck PASS; benchmark 10 clients / 4 Zones / 5 Instances `avgTick = 0.018 ms`, snapshot `218 B/client`, Chrome `127 FPS`).
 
 ---
 
@@ -73,7 +73,10 @@ INFINITE-REALM-ONLINE/
 │   ├── TASK_016_AUDIT.md
 │   ├── TASK_016_DESIGN.md
 │   ├── TASK_016_REPORT.md
-│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 016)
+│   ├── TASK_017_AUDIT.md
+│   ├── TASK_017_DESIGN.md
+│   ├── TASK_017_REPORT.md
+│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 017)
 ├── scripts/
 ├── .gitignore
 ├── .env.example
@@ -237,6 +240,11 @@ Toàn bộ ảnh gốc (84 file PNG) được lưu trong thư mục [`docs/evide
 | :---: | :---: |
 | ![Party Invitation Popup](docs/evidence/task016/01_party_invitation_popup.png) | ![Party HUD Leader and Chat Live](docs/evidence/task016/02_party_hud_leader_chat_live.png) |
 
+### Task 017 — World Multiplayer Expansion: Map Instance & Zone Transition System (96/96 PASS)
+| Triệu tập Di chuyển Party (`floor_01_shared`, `120 FPS`, `584` meshes) | Sau Safe Room Transfer vào `inst_f1_emerald_outskirts_01` (`127 FPS`, `Δmesh=0`, `Gear 1/6`) |
+| :---: | :---: |
+| ![Cross-Zone Party and Travel Invite](docs/evidence/task017/01_cross_zone_party_and_travel_invite.png) | ![Transferred to Outskirts Instance Live](docs/evidence/task017/02_transferred_to_outskirts_instance_live.png) |
+
 ---
 
 ## 6. Tài liệu & Báo cáo dự án
@@ -275,3 +283,6 @@ Toàn bộ ảnh gốc (84 file PNG) được lưu trong thư mục [`docs/evide
 - [docs/TASK_016_AUDIT.md](docs/TASK_016_AUDIT.md) — Task 016: Kiểm toán Multiplayer, Database & UI cho Party System
 - [docs/TASK_016_DESIGN.md](docs/TASK_016_DESIGN.md) — Task 016: Thiết kế Party Core, Private Sync, Party Chat & Party Dungeon
 - [docs/TASK_016_REPORT.md](docs/TASK_016_REPORT.md) — Task 016: Party & Social System (25/25 + 9/9 + 25/25 + 14/14 PASS)
+- [docs/TASK_017_AUDIT.md](docs/TASK_017_AUDIT.md) — Task 017: Kiểm toán World, Zone, Room & Nguy cơ Chuyển vùng
+- [docs/TASK_017_DESIGN.md](docs/TASK_017_DESIGN.md) — Task 017: Thiết kế World Hierarchy, MapInstanceManager & Safe Room Transfer 8 Bước
+- [docs/TASK_017_REPORT.md](docs/TASK_017_REPORT.md) — Task 017: World Multiplayer Expansion (23/23 + 73/73 regression PASS)

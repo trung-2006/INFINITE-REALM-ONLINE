@@ -16,6 +16,7 @@ export interface SimPlayer {
   name: string;
   mapId: string;
   zoneId: string;
+  instanceKey: string;
   dungeonInstanceId: string;
   x: number;
   y: number;

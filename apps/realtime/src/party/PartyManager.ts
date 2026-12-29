@@ -142,6 +142,8 @@ export class PartyManager {
     m.memberName = player.name;
     m.level = player.level;
     m.mapId = player.mapId;
+    m.zoneId = player.zoneId;
+    m.instanceId = player.instanceKey ?? "floor_01_shared";
     m.dungeonInstanceId = player.dungeonInstanceId;
     m.hp = Math.round(player.hp);
     m.maxHp = Math.max(1, Math.round(player.finalStats.maxHp));
@@ -706,6 +708,8 @@ export class PartyManager {
     member.memberName = player.name;
     member.level = player.level;
     member.mapId = player.mapId;
+    member.zoneId = player.zoneId;
+    member.instanceId = player.instanceKey ?? "floor_01_shared";
     member.dungeonInstanceId = player.dungeonInstanceId;
     member.hp = Math.round(player.hp);
     member.maxHp = Math.max(1, Math.round(player.finalStats.maxHp));
@@ -771,6 +775,7 @@ export class PartyManager {
         const nextMaxHp = Math.max(1, Math.round(sim.finalStats.maxHp));
         const nextMp = Math.round(sim.mp);
         const nextMaxMp = Math.max(1, Math.round(sim.finalStats.maxMp));
+        const nextInstanceId = sim.instanceKey ?? "floor_01_shared";
         if (
           !m.isOnline ||
           m.hp !== nextHp ||
@@ -779,6 +784,8 @@ export class PartyManager {
           m.maxMp !== nextMaxMp ||
           m.level !== sim.level ||
           m.mapId !== sim.mapId ||
+          m.zoneId !== sim.zoneId ||
+          m.instanceId !== nextInstanceId ||
           m.dungeonInstanceId !== sim.dungeonInstanceId ||
           m.isDead !== sim.isDead
         ) {
@@ -789,6 +796,8 @@ export class PartyManager {
           m.maxMp = nextMaxMp;
           m.level = sim.level;
           m.mapId = sim.mapId;
+          m.zoneId = sim.zoneId;
+          m.instanceId = nextInstanceId;
           m.dungeonInstanceId = sim.dungeonInstanceId;
           m.isDead = sim.isDead;
           party.memberOfflineSince.delete(m.memberId);

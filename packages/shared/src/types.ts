@@ -30,6 +30,14 @@ export interface WorldRoomOptions {
   name?: string;
   token?: string;
   characterId?: string;
+  /** Task 017 — Target instance key (defaults to `floor_01_shared` for backward compatibility) */
+  instanceKey?: string;
+  /** Task 017 — Canonical zone key for sharded zone rooms (e.g. SANCTUARY_PLAZA, EMERALD_OUTSKIRTS) */
+  zoneKey?: string;
+  /** Task 017 — Server-issued Safe Room Transfer ticket ID */
+  transferId?: string;
+  /** Task 017 — Optional capacity override (bounded to zone max; used for sharding tests) */
+  capacityOverride?: number;
 }
 
 // ==========================================
@@ -302,6 +310,8 @@ export interface PartyMemberDTO {
   readonly memberName: string;
   readonly level: number;
   readonly mapId: string;
+  readonly zoneId: string;
+  readonly instanceId: string;
   readonly dungeonInstanceId: string;
   readonly hp: number;
   readonly maxHp: number;
@@ -379,4 +389,92 @@ export interface ClientPartyDungeonStartPayload {
 
 export interface ClientPartyDungeonJoinPayload {
   readonly instanceId: string;
+}
+
+// ==========================================
+// Task 017 — World Map Instance & Safe Zone Transition DTOs
+// ==========================================
+
+export interface ClientMapTransitionRequestPayload {
+  readonly portalId: string;
+  readonly clientRequestId?: string;
+}
+
+export interface ClientMapTransferAckPayload {
+  readonly transferId: string;
+}
+
+export interface ClientPartyTravelRequestPayload {
+  readonly portalId?: string;
+  readonly targetZoneKey?: string;
+}
+
+export interface ClientPartyTravelRespondPayload {
+  readonly travelRequestId: string;
+  readonly accept: boolean;
+}
+
+export interface ServerMapTransferReadyDTO {
+  readonly transferId: string;
+  readonly sourceInstanceKey: string;
+  readonly destinationRoomId: string;
+  readonly destinationInstanceKey: string;
+  readonly destinationMapId: string;
+  readonly destinationZoneKey: string;
+  readonly destinationLegacyZoneId: string;
+  readonly destinationSpawnPointId: string;
+  readonly position: { readonly x: number; readonly y: number; readonly z: number };
+  readonly rotationY: number;
+  readonly expiresAt: number;
+}
+
+export interface ServerMapTransferCompleteDTO {
+  readonly transferId: string;
+  readonly instanceKey: string;
+  readonly mapId: string;
+  readonly zoneKey: string;
+  readonly legacyZoneId: string;
+  readonly spawnPointId: string;
+  readonly position: { readonly x: number; readonly y: number; readonly z: number };
+  readonly rotationY: number;
+  readonly timestamp: number;
+}
+
+export interface ServerMapTransferFailedDTO {
+  readonly transferId: string;
+  readonly code: string;
+  readonly message: string;
+  readonly rolledBack: boolean;
+  readonly timestamp: number;
+}
+
+export interface ServerPartyTravelInviteDTO {
+  readonly travelRequestId: string;
+  readonly partyId: string;
+  readonly leaderCharacterId: string;
+  readonly leaderName: string;
+  readonly destinationZoneKey: string;
+  readonly destinationZoneName: string;
+  readonly destinationInstanceKey: string;
+  readonly createdAt: number;
+  readonly expiresAt: number;
+}
+
+export interface ServerPartyTravelResolvedDTO {
+  readonly travelRequestId: string;
+  readonly status: "ACCEPTED" | "DECLINED" | "EXPIRED" | "CANCELLED";
+  readonly reason?: string;
+}
+
+export interface WorldInstanceSummaryDTO {
+  readonly instanceKey: string;
+  readonly roomId: string;
+  readonly floorId: string;
+  readonly mapId: string;
+  readonly zoneKey: string;
+  readonly legacyZoneId: string;
+  readonly playerCount: number;
+  readonly reservedCount: number;
+  readonly capacity: number;
+  readonly instancePolicy: string;
 }
