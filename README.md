@@ -1,56 +1,54 @@
 # INFINITE REALM ONLINE
 
-Dự án MMORPG 3D Anime Fantasy chạy trực tiếp trên trình duyệt, xây dựng theo kiến trúc monorepo với frontend 3D (Babylon.js), backend API (Express), máy chủ realtime (Colyseus) và hạ tầng dữ liệu (PostgreSQL + Prisma, Redis).
+Dự án MMORPG 3D Anime Fantasy chạy trực tiếp trên trình duyệt, xây dựng theo kiến trúc monorepo với frontend 3D (Babylon.js 9), backend API (Express 5), máy chủ realtime (Colyseus 0.18) và định hướng hạ tầng dữ liệu (PostgreSQL + Prisma, Redis).
 
-> **Trạng thái hiện tại:** Task 001 (Audit môi trường) và Task 002 (Khởi tạo project & cấu trúc kiến trúc) đã hoàn thành. Task 003 (Khởi tạo nền tảng kỹ thuật) đã dựng xong 4 workspaces (`web`, `api`, `realtime`, `shared`), cài dependencies, build thành công và chạy kiểm thử các dịch vụ. **Chưa triển khai gameplay, chưa có nhân vật/bản đồ chính thức, chưa cấu hình PostgreSQL/Redis/Docker.**
+> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 005-B** (Audit môi trường, Khởi tạo Monorepo, Nền tảng Web/API/Realtime/Shared, Third-Person Character Controller + 5 Animation, World Environment & Map System Floor 1 với 4 khu vực, kiểm thử GPU Chrome `144 FPS` và sửa lỗi hoàn chỉnh `WalkablePlatform` / `Dungeon Gate` / `Zone Coverage` / `Pond Pier`).
 
 ---
 
 ## 1. Giới thiệu dự án
 
-**INFINITE REALM ONLINE** là một tựa game MMORPG 3D phong cách Anime Fantasy vận hành trên nền tảng web. Người chơi truy cập trực tiếp qua trình duyệt, khám phá thế giới mở, chiến đấu theo thời gian thực và tương tác nhiều người trong cùng một thế giới ảo.
+**INFINITE REALM ONLINE** là tựa game MMORPG 3D phong cách Anime Fantasy vận hành trên nền tảng web, lấy cảm hứng từ cấu trúc thế giới nhiều tầng (mục tiêu mở rộng 100 tầng). Người chơi truy cập trực tiếp qua trình duyệt để khám phá thành phố khởi đầu, ngoại ô thảo nguyên, rừng huyền bí và cổng hầm ngục.
 
-## 2. Mục tiêu game
-
-- Trải nghiệm MMORPG 3D Anime Fantasy mượt mà trên trình duyệt, không cần cài đặt.
-- Thế giới 3D mở với nhân vật, kỹ năng, quái vật và hoạt động cộng đồng.
-- Đồng bộ trạng thái nhiều người chơi theo thời gian thực qua WebSocket/Colyseus.
-- Hệ thống tài khoản, nhân vật, vật phẩm, tiến trình và dữ liệu bền vững trên PostgreSQL.
-- Kiến trúc monorepo mở rộng được, tách biệt rõ frontend, backend API, realtime server và gói dùng chung.
-
-## 3. Công nghệ sử dụng
+## 2. Công nghệ sử dụng
 
 | Thành phần | Công nghệ |
 | --- | --- |
-| Frontend | React + TypeScript + Vite |
-| 3D Engine | Babylon.js |
-| State Management | Zustand |
-| Backend API | Node.js + TypeScript + Express |
-| Multiplayer | Colyseus + WebSocket |
-| Database | PostgreSQL + Prisma |
-| Cache / Pub-Sub | Redis |
+| Frontend | React 19 + TypeScript + Vite 8 |
+| 3D Engine | Babylon.js 9 |
+| State Management | Zustand 5 |
+| Backend API | Node.js + TypeScript + Express 5 |
+| Multiplayer | Colyseus 0.18 + `@colyseus/sdk` + WebSocket |
+| Database (dự kiến) | PostgreSQL + Prisma |
+| Cache / Pub-Sub (dự kiến) | Redis |
 | Package Manager | npm (npm workspaces) |
 | Version Control | Git |
 
-## 4. Cấu trúc thư mục
+## 3. Cấu trúc thư mục
 
 ```text
 INFINITE-REALM-ONLINE/
 ├── apps/
-│   ├── web/                  # Frontend React + Vite + Babylon.js + Zustand
-│   ├── api/                  # Backend REST API (Express + Prisma)
-│   └── realtime/             # Multiplayer server (Colyseus + WebSocket)
+│   ├── web/                  # Frontend React + Vite + Babylon.js + Zustand (Character & World System)
+│   ├── api/                  # Backend REST API (Express + TypeScript)
+│   └── realtime/             # Multiplayer server (Colyseus + WebSocket, Room "world")
 ├── packages/
-│   └── shared/               # Types, DTOs, hằng số dùng chung
+│   └── shared/               # Types, DTOs, hằng số dùng chung (@infinite-realm/shared)
 ├── infrastructure/
 │   ├── docker/               # Cấu hình Docker (dự kiến)
 │   └── database/             # Schema, migration, seed (dự kiến)
 ├── docs/
-│   ├── PROJECT_AUDIT.md      # Báo cáo kiểm tra môi trường (Task 001)
+│   ├── PROJECT_AUDIT.md
 │   ├── GAME_DESIGN_DOCUMENT.md
 │   ├── TECHNICAL_ARCHITECTURE.md
-│   └── DEVELOPMENT_STATUS.md
-├── scripts/                  # Script tiện ích phát triển / vận hành
+│   ├── DEVELOPMENT_STATUS.md
+│   ├── TASK_003_REPORT.md
+│   ├── TASK_004_REPORT.md
+│   ├── TASK_005_REPORT.md
+│   ├── TASK_005A_VALIDATION_REPORT.md
+│   ├── TASK_005B_REPORT.md
+│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 005-B)
+├── scripts/
 ├── .gitignore
 ├── .env.example
 ├── package.json              # Root package.json (npm workspaces)
@@ -58,54 +56,88 @@ INFINITE-REALM-ONLINE/
 └── README.md
 ```
 
-## 5. Hướng dẫn phát triển
+## 4. Hướng dẫn chạy local
 
 ### Yêu cầu môi trường
-- Node.js >= 20 (hiện tại: v24.22.1)
-- npm >= 10 (hiện tại: 11.19.1)
+- Node.js >= 20 (đã kiểm thử trên `v24.22.1`)
+- npm >= 10 (đã kiểm thử trên `11.19.1`)
 - Git
-- PostgreSQL (port `5432`) — dự kiến cho các task sau
-- Redis (port `6379`) — dự kiến cho các task sau
 
-### Cài đặt & chạy
-1. Cài dependencies tại thư mục gốc:
-   ```bash
-   npm install
-   ```
-2. Sao chép cấu hình môi trường (không commit `.env`):
-   ```bash
-   cp .env.example .env
-   ```
-3. Chạy từng dịch vụ (mỗi lệnh ở một terminal riêng):
-   ```bash
-   npm run dev:api        # http://localhost:3001
-   npm run dev:realtime   # ws://localhost:2567
-   npm run dev:web        # http://localhost:5173
-   ```
-4. Build & kiểm tra kiểu:
-   ```bash
-   npm run typecheck
-   npm run build
-   ```
+### Cài đặt & khởi chạy
+```bash
+npm install
+cp .env.example .env
+```
 
-### Endpoint kiểm tra nhanh
-- API: `GET http://localhost:3001/api/health`, `GET http://localhost:3001/api/info`
-- Realtime: `GET http://localhost:2567/health`, room Colyseus `world`
-- Web: `http://localhost:5173` (trang khởi đầu + scene Babylon.js thử nghiệm)
+Chạy từng dịch vụ ở các terminal riêng:
+```bash
+npm run dev:api        # http://localhost:3001
+npm run dev:realtime   # ws://localhost:2567
+npm run dev:web        # http://localhost:5173
+```
 
-### Cổng dịch vụ quy ước
+Kiểm tra build & typecheck toàn bộ 4 workspaces:
+```bash
+npm run typecheck
+npm run build
+```
 
-| Dịch vụ | Cổng |
-| --- | --- |
-| Backend API | `3001` |
-| Frontend Web | `5173` |
-| Realtime / Colyseus | `2567` |
-| PostgreSQL | `5432` |
-| Redis | `6379` |
+### Điều khiển trong game (`http://localhost:5173`)
+- `W / A / S / D`: Di chuyển theo hướng camera
+- `Shift`: Chạy nhanh
+- `Space`: Nhảy
+- `Mouse Drag` / `Scroll`: Xoay camera / thu phóng
+- Nút `Debug: ON/OFF`: Bật/tắt bảng telemetry & điểm spawn nhanh 4 zone
+- Nút `MP Test` (`/#mp-test`): Trang kiểm thử kết nối 2 client Colyseus vào room `world`
 
-## 6. Tài liệu liên quan
+---
 
-- [docs/PROJECT_AUDIT.md](docs/PROJECT_AUDIT.md) — Báo cáo kiểm tra môi trường (Task 001)
+## 5. Gallery ảnh chụp từng lượt chạy (Task 002 → Task 005-B)
+
+Toàn bộ ảnh gốc (32 file PNG) được lưu trong thư mục [`docs/evidence/`](docs/evidence/).
+
+### Task 002 — Khởi tạo cấu trúc Monorepo
+![VS Code Project Structure](docs/evidence/task002-vscode-structure.png)
+
+### Task 003 / 003-A — Nền tảng Web, API, Realtime & Kiểm thử 2 Client
+| Babylon.js 3D Scene khởi đầu | Kiểm thử Multiplayer 2 Client (Room `world`) |
+| :---: | :---: |
+| ![Frontend 3D Scene](docs/evidence/frontend-3d-scene.png) | ![Multiplayer 2 Clients](docs/evidence/multiplayer-two-clients.png) |
+
+### Task 004 — Third-Person Character Controller & 5 Animation States
+| Nhân vật góc 3/4 (`IDLE`) | Chạy nhanh (`RUN` — 8.60 m/s) | Nhảy trên không (`JUMP`) |
+| :---: | :---: | :---: |
+| ![Character 3/4](docs/evidence/task004-character-3quarter.png) | ![Character Running](docs/evidence/task004-running.png) | ![Character Jumping](docs/evidence/task004-jumping.png) |
+
+### Task 005 — World Environment & Map System (Floor 1: 4 Khu vực)
+| Starting City (`STARTING_CITY`) | Emerald Outskirts (`OUTSKIRTS`) |
+| :---: | :---: |
+| ![Starting City](docs/evidence/task005-starting-city.png) | ![Emerald Outskirts](docs/evidence/task005-outskirts.png) |
+| Lumina Mystic Forest (`MYSTIC_FOREST`) | Aethelgard Dungeon Gate (`DUNGEON_GATE`) |
+| ![Mystic Forest](docs/evidence/task005-mystic-forest.png) | ![Dungeon Gate](docs/evidence/task005-dungeon-gate.png) |
+
+### Task 005-A — Kiểm thử Validation & Hiệu năng Chrome GPU (`144 FPS`)
+| Va chạm Guild Hall (`132 FPS`) | Va chạm Tháp Đồng Hồ (`139 FPS`) | Biên bản đồ Bắc (`maxZ`) |
+| :---: | :---: | :---: |
+| ![Collision Guild Hall](docs/evidence/task005a/collision-guild-hall.png) | ![Collision Clock Tower](docs/evidence/task005a/collision-clock-tower.png) | ![Bounds North](docs/evidence/task005a/bounds-north.png) |
+
+### Task 005-B — Bugfix & Polish (WalkablePlatform, Dungeon Gate, Zone Coverage, Pond Pier)
+| Bậc quan sát `y = 1.35m` (`145 FPS`) | Cầu gỗ ven hồ — góc gameplay (`144 FPS`) |
+| :---: | :---: |
+| ![Observation Deck](docs/evidence/task005b/task005b-overlook-deck.png) | ![Pond Pier Gameplay](docs/evidence/task005b/task005b-pier-gameplay.png) |
+| Cầu gỗ ven hồ — góc nhìn trên cao (`β = 0.28`) | Tiếp xúc ngưỡng Portal Dungeon (`z = 122.75`) |
+| ![Pond Pier Overhead](docs/evidence/task005b/task005b-pier-overhead.png) | ![Dungeon Portal Contact](docs/evidence/task005b/task005b-dungeon-portal-contact.png) |
+
+---
+
+## 6. Tài liệu & Báo cáo dự án
+
+- [docs/PROJECT_AUDIT.md](docs/PROJECT_AUDIT.md) — Task 001: Kiểm tra project & môi trường
 - [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md) — Kiến trúc kỹ thuật
-- [docs/GAME_DESIGN_DOCUMENT.md](docs/GAME_DESIGN_DOCUMENT.md) — Tài liệu thiết kế game (khung ban đầu)
-- [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md) — Trạng thái phát triển
+- [docs/GAME_DESIGN_DOCUMENT.md](docs/GAME_DESIGN_DOCUMENT.md) — Khung tài liệu thiết kế game
+- [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md) — Trạng thái phát triển tổng thể
+- [docs/TASK_003_REPORT.md](docs/TASK_003_REPORT.md) — Task 003 / 003-A: Nghiệm thu nền tảng kỹ thuật
+- [docs/TASK_004_REPORT.md](docs/TASK_004_REPORT.md) — Task 004: Third-Person Character Controller
+- [docs/TASK_005_REPORT.md](docs/TASK_005_REPORT.md) — Task 005: World Environment & Map System
+- [docs/TASK_005A_VALIDATION_REPORT.md](docs/TASK_005A_VALIDATION_REPORT.md) — Task 005-A: Kiểm thử bổ sung World System
+- [docs/TASK_005B_REPORT.md](docs/TASK_005B_REPORT.md) — Task 005-B: World System Bugfix & Polish
