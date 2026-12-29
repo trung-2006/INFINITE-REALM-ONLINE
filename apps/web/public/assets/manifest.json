@@ -1,0 +1,103 @@
+{
+  "version": "1.0.0",
+  "project": "INFINITE REALM ONLINE",
+  "coordinateSystem": "Babylon.js Left-Handed Y-Up (1 unit = 1 meter)",
+  "assets": [
+    {
+      "id": "char_humanoid_showcase",
+      "name": "Humanoid Rigged Showcase (CesiumMan)",
+      "category": "characters",
+      "url": "/assets/characters/humanoid_cesium_man.glb",
+      "status": "PLACEHOLDER_VERIFIED",
+      "license": "CC-BY-4.0",
+      "source": "KhronosGroup/glTF-Sample-Assets (Cesium / Analytical Graphics, Inc.)",
+      "scale": 1.0,
+      "rotationYOffset": 0,
+      "originOffsetY": 0,
+      "polygonCount": 4672,
+      "textureSummary": "1x 1024x1024 JPEG",
+      "skeletonProfile": "HUMANOID_CESIUM",
+      "animations": {
+        "IDLE": "Anim_0",
+        "WALK": "Anim_0",
+        "RUN": "Anim_0"
+      },
+      "zones": ["SHOWCASE", "STARTING_CITY"]
+    },
+    {
+      "id": "monster_beast_fox",
+      "name": "Quadruped Beast Showcase (Fox)",
+      "category": "monsters",
+      "url": "/assets/monsters/beast_fox.glb",
+      "status": "PLACEHOLDER_VERIFIED",
+      "license": "CC0-1.0 (Model) / CC-BY-4.0 (Rig & Animations)",
+      "source": "KhronosGroup/glTF-Sample-Assets (PixelMannen & tomkranis)",
+      "scale": 0.015,
+      "rotationYOffset": 0,
+      "originOffsetY": 0,
+      "polygonCount": 576,
+      "textureSummary": "1x 1024x1024 PNG",
+      "skeletonProfile": "QUADRUPED_FOX",
+      "animations": {
+        "IDLE": "Survey",
+        "PATROL": "Walk",
+        "WALK": "Walk",
+        "CHASE": "Run",
+        "RUN": "Run",
+        "RETURN": "Walk"
+      },
+      "zones": ["SHOWCASE", "OUTSKIRTS"]
+    },
+    {
+      "id": "env_fantasy_street_lantern",
+      "name": "Fantasy Street Lantern (PBR)",
+      "category": "environments",
+      "url": "/assets/environments/fantasy_street_lantern.glb",
+      "status": "PRODUCTION_CANDIDATE",
+      "license": "CC0-1.0",
+      "source": "KhronosGroup/glTF-Sample-Assets (Microsoft / sbtron / Frank Galligan)",
+      "scale": 0.14,
+      "rotationYOffset": 0,
+      "originOffsetY": 0,
+      "polygonCount": 5394,
+      "textureSummary": "4x 2048x2048 PNG (Albedo, Normal, MetallicRoughness, Emissive)",
+      "skeletonProfile": "NONE",
+      "animations": {},
+      "zones": ["SHOWCASE", "STARTING_CITY", "OUTSKIRTS", "DUNGEON_GATE"]
+    },
+    {
+      "id": "weapon_aether_broadsword",
+      "name": "Aether Apprentice Broadsword (PBR GLB)",
+      "category": "weapons",
+      "url": "/assets/weapons/aether_broadsword.glb",
+      "status": "PLACEHOLDER_SELF_AUTHORED",
+      "license": "CC0-1.0",
+      "source": "INFINITE REALM ONLINE (Self-authored binary glTF 2.0 via scripts/generate-showcase-weapon-glb.mjs)",
+      "scale": 1.0,
+      "rotationYOffset": 0,
+      "originOffsetY": 0,
+      "polygonCount": 512,
+      "textureSummary": "4x PBR Metallic-Roughness + Emissive materials (textureless)",
+      "skeletonProfile": "NONE",
+      "animations": {},
+      "zones": ["SHOWCASE", "STARTING_CITY"]
+    },
+    {
+      "id": "effect_pbr_calibration_bottle",
+      "name": "PBR Calibration Vessel (WaterBottle)",
+      "category": "effects",
+      "url": "/assets/effects/pbr_material_test_bottle.glb",
+      "status": "CALIBRATION_TEST",
+      "license": "CC0-1.0",
+      "source": "KhronosGroup/glTF-Sample-Assets (Microsoft)",
+      "scale": 4.2,
+      "rotationYOffset": 0,
+      "originOffsetY": 0.55,
+      "polygonCount": 4510,
+      "textureSummary": "4x 2048x2048 PNG (Albedo, Normal, MetallicRoughness, Occlusion)",
+      "skeletonProfile": "NONE",
+      "animations": {},
+      "zones": ["SHOWCASE"]
+    }
+  ]
+}

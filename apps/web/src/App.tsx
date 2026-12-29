@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { GAME_NAME, PROTOCOL_VERSION } from "@infinite-realm/shared";
+import { AssetShowcaseView } from "./components/AssetShowcaseView";
 import {
   AuthScreen,
   CharacterSelectScreen,
@@ -11,10 +12,12 @@ import { MultiplayerTestPanel } from "./components/MultiplayerTestPanel";
 import { playerApi } from "./services/playerApi";
 import { useGameStore } from "./stores/useGameStore";
 
-type AppView = "game" | "multiplayer-test";
+type AppView = "game" | "multiplayer-test" | "asset-showcase";
 
 function resolveViewFromHash(): AppView {
-  return window.location.hash === "#mp-test" ? "multiplayer-test" : "game";
+  if (window.location.hash === "#mp-test") return "multiplayer-test";
+  if (window.location.hash === "#asset-showcase") return "asset-showcase";
+  return "game";
 }
 
 function App() {
@@ -75,8 +78,17 @@ function App() {
 
   const switchView = (next: AppView) => {
     setView(next);
-    window.location.hash = next === "multiplayer-test" ? "#mp-test" : "";
+    window.location.hash =
+      next === "multiplayer-test"
+        ? "#mp-test"
+        : next === "asset-showcase"
+          ? "#asset-showcase"
+          : "";
   };
+
+  if (view === "asset-showcase") {
+    return <AssetShowcaseView onBackToGame={() => switchView("game")} />;
+  }
 
   if (view === "multiplayer-test") {
     return (

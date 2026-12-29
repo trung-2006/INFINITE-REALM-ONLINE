@@ -32,9 +32,10 @@ export class CharacterAnimator {
     const stateChanged = nextState !== this.currentState;
     this.currentState = nextState;
 
-    // Future GLB/GLTF AnimationGroup support
+    // Future GLB/GLTF AnimationGroup support (supports movement states + combat overlays)
     if (model.animationGroups && model.animationGroups.size > 0) {
-      this.updateAnimationGroups(model, nextState, stateChanged);
+      const effectiveState = ctx.combatOverlay ?? nextState;
+      this.updateAnimationGroups(model, effectiveState, stateChanged || effectiveState !== this.activeGroupName);
       return this.currentState;
     }
 
@@ -63,7 +64,7 @@ export class CharacterAnimator {
 
   private updateAnimationGroups(
     model: ICharacterModel,
-    state: CharacterAnimationState,
+    state: CharacterAnimationState | CombatAnimOverlay,
     stateChanged: boolean,
   ): void {
     const groups = model.animationGroups;

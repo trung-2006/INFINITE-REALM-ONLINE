@@ -2,7 +2,7 @@
 
 Dự án MMORPG 3D Anime Fantasy chạy trực tiếp trên trình duyệt, xây dựng theo kiến trúc monorepo với frontend 3D (Babylon.js 9), backend API (Express 5), máy chủ realtime (Colyseus 0.18) và định hướng hạ tầng dữ liệu (PostgreSQL + Prisma, Redis).
 
-> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 018** (Monorepo 5 workspaces, Third-Person Character Controller, World Environment Floor 1, NPC **Aeliana**, Enemy & Combat, Progression, Active Skills `1–4`, Inventory `[B]`, Equipment `[V]`, Quest `[J]`, Dungeon **AETHELGARD ANCIENT RUINS** + Boss 3 Phase **ANCIENT RUIN GUARDIAN**, **Task 014 / 014-A — Player Persistence & Security Hardening** trên **PostgreSQL 17.12 + Prisma 6**, **Task 015 / 015-A — Server-Authoritative Multiplayer & Full WorldState Cutover**, **Task 016 — Party & Social System**, **Task 017 — World Multiplayer Expansion: Map Instance & Zone Transition System**, và **Task 018 — Persistent MMORPG Guild & Community System** `[G]` với 4 bảng PostgreSQL 17, 4 cấp bậc RBAC, giới hạn 50 thành viên, `TrustedServerContext` Guild EXP/Level Up, Cross-Room Guild Chat & Live Presence 0 DB/tick, 9 màn hình Dark Anime Guild UI — **35/35** Task 018 + **96/96** regression Task 014-A→017 + **5/5** build/typecheck PASS; benchmark 10 clients / 3 Guilds `DB avg 3.84ms`, `Chat avg 2.80ms`, `Tick avg 0.08ms`, Chrome **98 FPS**).
+> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 019-A** (Monorepo 5 workspaces, Third-Person Character Controller, World Environment Floor 1, NPC **Aeliana**, Enemy & Combat, Progression, Active Skills `1–4`, Inventory `[B]`, Equipment `[V]`, Quest `[J]`, Dungeon **AETHELGARD ANCIENT RUINS** + Boss 3 Phase **ANCIENT RUIN GUARDIAN**, **Task 014 / 014-A — Player Persistence & Security Hardening** trên **PostgreSQL 17.12 + Prisma 6**, **Task 015 / 015-A — Server-Authoritative Multiplayer & Full WorldState Cutover**, **Task 016 — Party & Social System**, **Task 017 — World Multiplayer Expansion**, **Task 018 — Persistent MMORPG Guild & Community System** `[G]`, và **Task 019-A — 3D GLTF/GLB Asset Pipeline Foundation** với `@babylonjs/loaders@9.40.0`, `AssetRegistry`/`AssetLoader`/`ModelCache`/`MaterialManager`/`SkeletonMapping`/`EnvironmentAssetPipeline` Zone Streaming & Visual Quality Gate `#asset-showcase` — **11/11** Task 019-A PASS, **20× Zone Load/Unload 0 leak** `avg 1.23ms`, Showcase `84 FPS`, In-Game World `123 FPS`).
 
 ---
 
@@ -79,7 +79,11 @@ INFINITE-REALM-ONLINE/
 │   ├── TASK_018_AUDIT.md
 │   ├── TASK_018_DESIGN.md
 │   ├── TASK_018_REPORT.md
-│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 018)
+│   ├── TASK_019A_AUDIT.md
+│   ├── TASK_019A_DESIGN.md
+│   ├── TASK_019A_REPORT.md
+│   ├── ASSET_LICENSES.md
+│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 019-A)
 ├── scripts/
 ├── .gitignore
 ├── .env.example
@@ -130,6 +134,7 @@ npm run build
 - `Mouse Drag` / `Scroll`: Xoay camera / thu phóng
 - Nút `Debug: ON/OFF`: Bật/tắt bảng telemetry & điểm spawn nhanh 4 zone
 - Nút `MP Test` (`/#mp-test`): Trang kiểm thử kết nối 2 client Colyseus vào room `world`
+- Route `/#asset-showcase`: Trang Visual Quality Gate kiểm tra 5 model GLB thật, PBR lighting, Skeleton/Socket Attachment & 20× Zone Load/Unload Benchmark
 
 ---
 
@@ -258,6 +263,13 @@ Toàn bộ ảnh gốc (84 file PNG) được lưu trong thư mục [`docs/evide
 | Nhật Ký Hoạt Động PostgreSQL Audit Log | Tìm Kiếm Guild Công Khai (Không Rò Dữ Liệu Riêng Tư) |
 | ![Guild Activity Log](docs/evidence/task018/05-guild-activity-log.png) | ![Guild Public Search](docs/evidence/task018/06-guild-public-search.png) |
 
+### Task 019-A — 3D GLTF/GLB Asset Pipeline Foundation (`/#asset-showcase`, 11/11 PASS, 20× Zone Streaming 0 Leak)
+| Asset Showcase Studio (5 GLB thật + PBR Matrix + Sword Socket, `84 FPS`) | Fox Monster `Walk` + Hit Flash / Damage Reaction |
+| :---: | :---: |
+| ![Asset Showcase Overview](docs/evidence/task019a/01-asset-showcase-overview.png) | ![Showcase Walk and Hit Flash](docs/evidence/task019a/02-showcase-fox-walk-hitflash.png) |
+| Benchmark 20× Zone Load/Unload (`avg 1.23ms`, `Zero Leak: PASS`) | Regression Thế Giới Game Floor 1 (`ONLINE`, `123 FPS`, nguyên vẹn 100%) |
+| ![Showcase 20x Zone Benchmark](docs/evidence/task019a/04-showcase-20x-zone-benchmark.png) | ![Regression Game World Intact](docs/evidence/task019a/05-regression-game-world-intact.png) |
+
 ---
 
 ## 6. Tài liệu & Báo cáo dự án
@@ -302,3 +314,7 @@ Toàn bộ ảnh gốc (84 file PNG) được lưu trong thư mục [`docs/evide
 - [docs/TASK_018_AUDIT.md](docs/TASK_018_AUDIT.md) — Task 018: Kiểm toán Persistence, Auth, Cross-Room & Nguy cơ Disconnect cho Guild
 - [docs/TASK_018_DESIGN.md](docs/TASK_018_DESIGN.md) — Task 018: Thiết kế Prisma Guild Schema, 4-Tier RBAC, Realtime Cross-Room Chat & 9 Màn hình UI
 - [docs/TASK_018_REPORT.md](docs/TASK_018_REPORT.md) — Task 018: Persistent MMORPG Guild & Community System (35/35 + 96/96 regression PASS)
+- [docs/TASK_019A_AUDIT.md](docs/TASK_019A_AUDIT.md) — Task 019-A: Kiểm toán hiện trạng hệ thống 3D Asset & Procedural Meshes
+- [docs/TASK_019A_DESIGN.md](docs/TASK_019A_DESIGN.md) — Task 019-A: Kiến trúc 3D GLTF/GLB Asset Pipeline, Skeleton Mapping & Zone Streaming
+- [docs/ASSET_LICENSES.md](docs/ASSET_LICENSES.md) — Task 019-A: Danh sách Asset 3D thực tế, Giấy phép CC0/CC-BY-4.0 & Danh mục còn thiếu
+- [docs/TASK_019A_REPORT.md](docs/TASK_019A_REPORT.md) — Task 019-A: 3D Asset Pipeline Foundation (11/11 + 20× Zone 0-Leak + Regression PASS)
