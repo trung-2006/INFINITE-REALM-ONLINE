@@ -1,6 +1,7 @@
 import type { Vector3 } from "@babylonjs/core";
 import type { EnemyEntity } from "../enemy/EnemyEntity";
 import type { EnemyManager } from "../enemy/EnemyManager";
+import type { EquipmentManager } from "../equipment/EquipmentManager";
 import type { GroundPhysics } from "../physics/GroundPhysics";
 import type { ProgressionManager } from "../progression/ProgressionManager";
 import type {
@@ -38,6 +39,7 @@ export class CombatManager {
   private readonly playerHealth: PlayerHealth;
   private readonly physics: GroundPhysics;
   private readonly progression?: ProgressionManager;
+  private readonly equipment?: EquipmentManager;
   private readonly effects?: CombatEffects;
   private readonly attackConfig: PlayerAttackConfig;
   private readonly authority: ICombatAuthority;
@@ -57,6 +59,7 @@ export class CombatManager {
     physics: GroundPhysics,
     options: {
       readonly progression?: ProgressionManager;
+      readonly equipment?: EquipmentManager;
       readonly effects?: CombatEffects;
       readonly attackConfig?: PlayerAttackConfig;
       readonly authority?: ICombatAuthority;
@@ -67,6 +70,7 @@ export class CombatManager {
     this.playerHealth = playerHealth;
     this.physics = physics;
     this.progression = options.progression;
+    this.equipment = options.equipment;
     this.effects = options.effects;
     this.attackConfig = options.attackConfig ?? DEFAULT_PLAYER_ATTACK_CONFIG;
     this.authority = options.authority ?? new ClientPrototypeCombatAuthority();
@@ -78,9 +82,34 @@ export class CombatManager {
   }
 
   public getCurrentCooldownTotal(): number {
-    return this.progression
-      ? this.progression.getDerivedStats().attackCooldown
-      : this.attackConfig.cooldownSeconds;
+    return this.getEffectiveStats().attackCooldown;
+  }
+
+  private getEffectiveStats(): {
+    readonly attackDamage: number;
+    readonly attackCooldown: number;
+    readonly critChance: number;
+    readonly critMultiplier: number;
+    readonly defense: number;
+  } {
+    if (this.equipment) {
+      const finalStats = this.equipment.getFinalStats();
+      return {
+        attackDamage: finalStats.attackDamage,
+        attackCooldown: finalStats.attackCooldown,
+        critChance: finalStats.critChance,
+        critMultiplier: finalStats.critMultiplier,
+        defense: finalStats.defense,
+      };
+    }
+    const derived = this.progression?.getDerivedStats();
+    return {
+      attackDamage: derived ? derived.attackDamage : this.attackConfig.baseDamage,
+      attackCooldown: derived ? derived.attackCooldown : this.attackConfig.cooldownSeconds,
+      critChance: derived ? derived.critChance : 0,
+      critMultiplier: derived ? derived.critMultiplier : 2,
+      defense: 0,
+    };
   }
 
   public setDamageBonusMultiplier(multiplier: number): void {
@@ -155,11 +184,11 @@ export class CombatManager {
       };
     }
 
-    const derived = this.progression?.getDerivedStats();
-    const effectiveDamage = derived ? derived.attackDamage : this.attackConfig.baseDamage;
-    const effectiveCooldown = derived ? derived.attackCooldown : this.attackConfig.cooldownSeconds;
-    const effectiveCritChance = derived ? derived.critChance : 0;
-    const effectiveCritMultiplier = derived ? derived.critMultiplier : 2;
+    const stats = this.getEffectiveStats();
+    const effectiveDamage = stats.attackDamage;
+    const effectiveCooldown = stats.attackCooldown;
+    const effectiveCritChance = stats.critChance;
+    const effectiveCritMultiplier = stats.critMultiplier;
 
     this.attackCooldownRemaining = effectiveCooldown;
     this.callbacks.onPlayerAttackAnim?.();
@@ -300,10 +329,10 @@ export class CombatManager {
       return { applied: 0, isCritical: false, killed: false, expGained: 0, levelsGained: 0 };
     }
 
-    const derived = this.progression?.getDerivedStats();
-    const effectiveBaseDamage = derived ? derived.attackDamage : this.attackConfig.baseDamage;
-    const effectiveCritChance = derived ? derived.critChance : 0;
-    const effectiveCritMultiplier = derived ? derived.critMultiplier : 2;
+    const stats = this.getEffectiveStats();
+    const effectiveBaseDamage = stats.attackDamage;
+    const effectiveCritChance = stats.critChance;
+    const effectiveCritMultiplier = stats.critMultiplier;
 
     const calc = this.authority.resolveDamage({
       baseDamage: effectiveBaseDamage,
@@ -390,7 +419,11 @@ export class CombatManager {
       return 0;
     }
 
-    const calc = this.authority.resolveDamage({ baseDamage: enemy.config.damage });
+    const playerDefense = this.getEffectiveStats().defense;
+    const calc = this.authority.resolveDamage({
+      baseDamage: enemy.config.damage,
+      defense: playerDefense,
+    });
     const applied = this.playerHealth.takeDamage(calc.finalDamage);
     if (applied <= 0) {
       return 0;

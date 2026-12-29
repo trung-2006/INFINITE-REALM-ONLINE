@@ -13,9 +13,12 @@ export function GameCanvas() {
   const setProgression = useGameStore((state) => state.setProgression);
   const setSkills = useGameStore((state) => state.setSkills);
   const setInventory = useGameStore((state) => state.setInventory);
+  const setEquipment = useGameStore((state) => state.setEquipment);
   const toggleStatusPanel = useGameStore((state) => state.toggleStatusPanel);
   const inventoryPanelOpen = useGameStore((state) => state.inventoryPanelOpen);
   const setInventoryPanelOpen = useGameStore((state) => state.setInventoryPanelOpen);
+  const equipmentPanelOpen = useGameStore((state) => state.equipmentPanelOpen);
+  const setEquipmentPanelOpen = useGameStore((state) => state.setEquipmentPanelOpen);
   const setNearbyNpc = useGameStore((state) => state.setNearbyNpc);
   const setNearbyLoot = useGameStore((state) => state.setNearbyLoot);
   const setActiveDialogue = useGameStore((state) => state.setActiveDialogue);
@@ -35,6 +38,14 @@ export function GameCanvas() {
   const clearPendingInventoryUse = useGameStore((state) => state.clearPendingInventoryUse);
   const pendingInventoryDrop = useGameStore((state) => state.pendingInventoryDrop);
   const clearPendingInventoryDrop = useGameStore((state) => state.clearPendingInventoryDrop);
+  const pendingEquipFromInventory = useGameStore((state) => state.pendingEquipFromInventory);
+  const clearPendingEquipFromInventory = useGameStore(
+    (state) => state.clearPendingEquipFromInventory,
+  );
+  const pendingEquipById = useGameStore((state) => state.pendingEquipById);
+  const clearPendingEquipById = useGameStore((state) => state.clearPendingEquipById);
+  const pendingUnequipSlot = useGameStore((state) => state.pendingUnequipSlot);
+  const clearPendingUnequipSlot = useGameStore((state) => state.clearPendingUnequipSlot);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -70,11 +81,20 @@ export function GameCanvas() {
           onInventoryChange: (inventory) => {
             setInventory(inventory);
           },
+          onEquipmentChange: (equipment) => {
+            setEquipment(equipment);
+          },
           onToggleStatusPanel: () => {
             toggleStatusPanel();
           },
           onInventoryOpenChange: (open) => {
             setInventoryPanelOpen(open);
+            if (!open && document.activeElement instanceof HTMLButtonElement) {
+              document.activeElement.blur();
+            }
+          },
+          onEquipmentOpenChange: (open) => {
+            setEquipmentPanelOpen(open);
             if (!open && document.activeElement instanceof HTMLButtonElement) {
               document.activeElement.blur();
             }
@@ -108,6 +128,7 @@ export function GameCanvas() {
       setNearbyLoot(null);
       setActiveDialogue(null);
       setInventoryPanelOpen(false);
+      setEquipmentPanelOpen(false);
       instance?.dispose();
       if (engineRef.current === instance) {
         engineRef.current = null;
@@ -121,8 +142,10 @@ export function GameCanvas() {
     setProgression,
     setSkills,
     setInventory,
+    setEquipment,
     toggleStatusPanel,
     setInventoryPanelOpen,
+    setEquipmentPanelOpen,
     setNearbyNpc,
     setNearbyLoot,
     setActiveDialogue,
@@ -131,6 +154,10 @@ export function GameCanvas() {
   useEffect(() => {
     engineRef.current?.setInventoryOpen(inventoryPanelOpen);
   }, [inventoryPanelOpen]);
+
+  useEffect(() => {
+    engineRef.current?.setEquipmentOpen(equipmentPanelOpen);
+  }, [equipmentPanelOpen]);
 
   useEffect(() => {
     engineRef.current?.setMouseSensitivity(mouseSensitivity);
@@ -193,6 +220,30 @@ export function GameCanvas() {
     );
     clearPendingInventoryDrop();
   }, [pendingInventoryDrop, clearPendingInventoryDrop]);
+
+  useEffect(() => {
+    if (!pendingEquipFromInventory) {
+      return;
+    }
+    engineRef.current?.equipFromInventorySlot(pendingEquipFromInventory.slotIndex);
+    clearPendingEquipFromInventory();
+  }, [pendingEquipFromInventory, clearPendingEquipFromInventory]);
+
+  useEffect(() => {
+    if (!pendingEquipById) {
+      return;
+    }
+    engineRef.current?.equipItemById(pendingEquipById.itemId, pendingEquipById.slot);
+    clearPendingEquipById();
+  }, [pendingEquipById, clearPendingEquipById]);
+
+  useEffect(() => {
+    if (!pendingUnequipSlot) {
+      return;
+    }
+    engineRef.current?.unequipSlot(pendingUnequipSlot.slot);
+    clearPendingUnequipSlot();
+  }, [pendingUnequipSlot, clearPendingUnequipSlot]);
 
   return (
     <canvas

@@ -3,6 +3,7 @@ import type { ZoneId } from "../game/world/config/ZoneConfig";
 import { useGameStore } from "../stores/useGameStore";
 import { CharacterStatusPanel } from "./CharacterStatusPanel";
 import { DialogueBox } from "./DialogueBox";
+import { EquipmentPanel } from "./EquipmentPanel";
 import { InventoryPanel } from "./InventoryPanel";
 import { SkillHotbar } from "./SkillHotbar";
 import { RARITY_COLORS } from "../game/inventory/config/ItemConfig";
@@ -31,6 +32,8 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
   const toggleStatusPanel = useGameStore((state) => state.toggleStatusPanel);
   const inventoryPanelOpen = useGameStore((state) => state.inventoryPanelOpen);
   const toggleInventoryPanel = useGameStore((state) => state.toggleInventoryPanel);
+  const equipmentPanelOpen = useGameStore((state) => state.equipmentPanelOpen);
+  const toggleEquipmentPanel = useGameStore((state) => state.toggleEquipmentPanel);
   const mouseSensitivity = useGameStore((state) => state.mouseSensitivity);
   const setMouseSensitivity = useGameStore((state) => state.setMouseSensitivity);
   const requestSpawnAtZone = useGameStore((state) => state.requestSpawnAtZone);
@@ -39,6 +42,7 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
   const progression = useGameStore((state) => state.progression);
   const skills = useGameStore((state) => state.skills);
   const inventory = useGameStore((state) => state.inventory);
+  const equipment = useGameStore((state) => state.equipment);
   const nearbyNpc = useGameStore((state) => state.nearbyNpc);
   const nearbyLoot = useGameStore((state) => state.nearbyLoot);
   const activeDialogue = useGameStore((state) => state.activeDialogue);
@@ -150,6 +154,9 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
       {/* Center Inventory Panel (30 Slots + Gold + Item Inspector) */}
       <InventoryPanel />
 
+      {/* Center Equipment Panel (6 Gear Slots + Character Preview + Final Stats) */}
+      <EquipmentPanel />
+
       {/* Critical Hit Pop Notification */}
       {combat.lastCriticalText ? (
         <div className="hud-crit-toast" data-testid="hud-crit-toast" role="status">
@@ -203,7 +210,7 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
       ) : null}
 
       {/* Bottom-Center: Nearby NPC Interaction Prompt (Priority over Loot) */}
-      {!activeDialogue && !inventoryPanelOpen && nearbyNpc ? (
+      {!activeDialogue && !inventoryPanelOpen && !equipmentPanelOpen && nearbyNpc ? (
         <div
           className="hud-npc-prompt"
           data-testid="npc-interaction-prompt"
@@ -229,7 +236,7 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
       ) : null}
 
       {/* Bottom-Center: Nearby Ground Loot Pickup Prompt */}
-      {!activeDialogue && !inventoryPanelOpen && !nearbyNpc && nearbyLoot ? (
+      {!activeDialogue && !inventoryPanelOpen && !equipmentPanelOpen && !nearbyNpc && nearbyLoot ? (
         <div
           className="hud-npc-prompt hud-loot-prompt"
           data-testid="loot-interaction-prompt"
@@ -263,8 +270,8 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
         </div>
       ) : null}
 
-      {/* Floating Inventory / Loot Toast when Inventory Panel is closed */}
-      {!activeDialogue && !inventoryPanelOpen && inventory.feedbackMessage ? (
+      {/* Floating Inventory / Loot Toast when Inventory & Equipment Panels are closed */}
+      {!activeDialogue && !inventoryPanelOpen && !equipmentPanelOpen && inventory.feedbackMessage ? (
         <div
           className={`hud-loot-toast ${
             inventory.feedbackIsError ? "skill-feedback-error" : "skill-feedback-ok"
@@ -277,7 +284,12 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
       ) : null}
 
       {/* Bottom-Center: Contextual Landmark / Future Dungeon Interaction Prompt */}
-      {!activeDialogue && !inventoryPanelOpen && !nearbyNpc && !nearbyLoot && telemetry.nearbyInteraction ? (
+      {!activeDialogue &&
+      !inventoryPanelOpen &&
+      !equipmentPanelOpen &&
+      !nearbyNpc &&
+      !nearbyLoot &&
+      telemetry.nearbyInteraction ? (
         <div className="hud-interaction-banner" data-testid="hud-interaction-prompt">
           <strong>{telemetry.nearbyInteraction.label}</strong>
           <span>{telemetry.nearbyInteraction.description}</span>
@@ -296,6 +308,17 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
           >
             {telemetry.animationState}
           </span>
+          <button
+            type="button"
+            className={`hud-btn ${equipmentPanelOpen ? "hud-btn-active" : ""}`}
+            data-testid="toggle-equipment-btn"
+            onClick={toggleEquipmentPanel}
+          >
+            Gear [V]
+            <span className="hud-btn-count" data-testid="hud-gear-count">
+              {equipment.equippedCount}/6
+            </span>
+          </button>
           <button
             type="button"
             className={`hud-btn ${inventoryPanelOpen ? "hud-btn-active" : ""}`}
@@ -507,6 +530,10 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
           <div className="control-group">
             <kbd className="keycap">B</kbd>
             <span>Túi đồ</span>
+          </div>
+          <div className="control-group">
+            <kbd className="keycap">V</kbd>
+            <span>Trang bị</span>
           </div>
           <div className="control-group">
             <kbd className="keycap keycap-wide">Mouse</kbd>

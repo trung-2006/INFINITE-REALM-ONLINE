@@ -17,8 +17,11 @@ export function calculateDamage(input: DamageCalculationInput): DamageCalculatio
     return { finalDamage: 0, rawDamage: 0, mitigated: 0, isCritical: false };
   }
 
+  // Defense reduces incoming damage by 0.5 per Defense, capped at 75% mitigation
+  // and always leaves at least 1 damage so neither negative damage nor immortality can occur.
   const defense = Math.max(0, input.defense ?? 0);
-  const mitigated = Math.min(rawDamage - 1, defense * 0.5);
+  const maxMitigation = Math.min(Math.max(0, rawDamage - 1), rawDamage * 0.75);
+  const mitigated = Math.min(maxMitigation, defense * 0.5);
   const normalFinal = Math.max(1, Math.round(rawDamage - mitigated));
 
   const clampedCritChance = Math.min(0.5, Math.max(0, input.critChance ?? 0));

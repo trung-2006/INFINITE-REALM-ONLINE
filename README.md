@@ -2,7 +2,7 @@
 
 Dự án MMORPG 3D Anime Fantasy chạy trực tiếp trên trình duyệt, xây dựng theo kiến trúc monorepo với frontend 3D (Babylon.js 9), backend API (Express 5), máy chủ realtime (Colyseus 0.18) và định hướng hạ tầng dữ liệu (PostgreSQL + Prisma, Redis).
 
-> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 010** (Audit môi trường, Khởi tạo Monorepo, Nền tảng Web/API/Realtime/Shared, Third-Person Character Controller + 5 Animation, World Environment & Map System Floor 1 với 4 khu vực, Bugfix/Polish Task 005-B, NPC & Interaction Framework với **Aeliana** + 3D Nameplate, Enemy & Combat Framework với 3 Forest Wolf, Character Stats & Progression System, Skill System & Active Abilities phím `1–4`, và **Inventory & Loot System** với 30 ô túi đồ phím `B`, ví Gold, loot 3D rơi từ Forest Wolf nhặt bằng `E`, cùng bình hồi HP/MP — kiểm thử **34/34 PASS** trên GPU Chrome `132.1 FPS` avg, `552` meshes, `0` lỗi console).
+> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 011** (Audit môi trường, Khởi tạo Monorepo, Nền tảng Web/API/Realtime/Shared, Third-Person Character Controller + 5 Animation, World Environment & Map System Floor 1 với 4 khu vực, Bugfix/Polish Task 005-B, NPC & Interaction Framework với **Aeliana** + 3D Nameplate, Enemy & Combat Framework với 3 Forest Wolf, Character Stats & Progression System, Skill System & Active Abilities phím `1–4`, Inventory & Loot System phím `B`, và **Equipment & Character Gear System** với 6 vị trí trang bị phím `V`, so sánh chỉ số, phòng thủ Defense, cùng trang bị 3D gắn trực tiếp trên nhân vật — kiểm thử **35/35 PASS** trên GPU Chrome `133.6 FPS` avg, `552` meshes, `0` lỗi console).
 
 ---
 
@@ -52,7 +52,8 @@ INFINITE-REALM-ONLINE/
 │   ├── TASK_008_REPORT.md
 │   ├── TASK_009_REPORT.md
 │   ├── TASK_010_REPORT.md
-│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 010)
+│   ├── TASK_011_REPORT.md
+│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 011)
 ├── scripts/
 ├── .gitignore
 ├── .env.example
@@ -96,16 +97,17 @@ npm run build
 - `Chuột trái (LMB)` hoặc `J`: Đánh thường cận chiến (có cooldown, kiểm tra tầm & hướng đánh)
 - `1 / 2 / 3 / 4`: Sử dụng kỹ năng chủ động (`Crescent Slash` Lv.1, `Arcane Bolt` Lv.2, `Whirlwind` Lv.3, `Battle Focus` Lv.5)
 - `C`: Mở/đóng bảng Character Status (Level, EXP, cộng điểm STR/VIT/AGI/DEX & Derived Stats)
-- `B`: Mở/đóng Túi Đồ Inventory (30 ô, Gold, xem chi tiết, dùng vật phẩm tiêu hao, bỏ vật phẩm)
+- `B`: Mở/đóng Túi Đồ Inventory (30 ô, Gold, xem chi tiết, dùng vật phẩm tiêu hao, trang bị / bỏ vật phẩm)
+- `V`: Mở/đóng bảng Trang Bị Equipment (6 vị trí: Vũ khí, Mũ, Giáp thân, Găng tay, Giày, Phụ kiện & Final Stats)
 - `Mouse Drag` / `Scroll`: Xoay camera / thu phóng
 - Nút `Debug: ON/OFF`: Bật/tắt bảng telemetry & điểm spawn nhanh 4 zone
 - Nút `MP Test` (`/#mp-test`): Trang kiểm thử kết nối 2 client Colyseus vào room `world`
 
 ---
 
-## 5. Gallery ảnh chụp từng lượt chạy (Task 002 → Task 010)
+## 5. Gallery ảnh chụp từng lượt chạy (Task 002 → Task 011)
 
-Toàn bộ ảnh gốc (64 file PNG) được lưu trong thư mục [`docs/evidence/`](docs/evidence/).
+Toàn bộ ảnh gốc (70 file PNG) được lưu trong thư mục [`docs/evidence/`](docs/evidence/).
 
 ### Task 002 — Khởi tạo cấu trúc Monorepo
 ![VS Code Project Structure](docs/evidence/task002-vscode-structure.png)
@@ -174,6 +176,13 @@ Toàn bộ ảnh gốc (64 file PNG) được lưu trong thư mục [`docs/evide
 | Sau khi nhặt bằng `E` (`Bag 3/30`, `138 FPS`) | Character Status (`C`) + Inventory (`B`) + Skill Hotbar (Không chồng lấn) |
 | ![Loot Picked Up Toast](docs/evidence/task010/04_loot_picked_up_toast.png) | ![Inventory Status Hotbar Layout](docs/evidence/task010/06_inventory_status_hotbar_layout.png) |
 
+### Task 011 — Equipment & Character Gear System (6 Slots + Final Stats + Defense + 3D Visual Gear — 35/35 PASS)
+| So sánh chỉ số trong Túi Đồ (`ATK 25 → 33 (+8)`) | Bảng Trang Bị (`V`) + Character Status (`C`) đồng bộ `5/6` món |
+| :---: | :---: |
+| ![Inventory Equip Compare](docs/evidence/task011/02_inventory_equip_compare.png) | ![Equipment Equipped and Status](docs/evidence/task011/04_equipment_equipped_and_status.png) |
+| Nhân vật 3D đeo Kiếm, Mũ, Giáp, Găng tay, Giày | Chiến đấu thực tế (`-33 HP` & Defense giảm đòn `-8 HP` — `135 FPS`) |
+| ![Character 3D Visual Gear](docs/evidence/task011/05_character_3d_visual_gear.png) | ![Combat With Equipped Gear](docs/evidence/task011/06_combat_with_equipped_gear.png) |
+
 ---
 
 ## 6. Tài liệu & Báo cáo dự án
@@ -192,3 +201,4 @@ Toàn bộ ảnh gốc (64 file PNG) được lưu trong thư mục [`docs/evide
 - [docs/TASK_008_REPORT.md](docs/TASK_008_REPORT.md) — Task 008: Character Stats & Progression System
 - [docs/TASK_009_REPORT.md](docs/TASK_009_REPORT.md) — Task 009: Skill System & Active Abilities
 - [docs/TASK_010_REPORT.md](docs/TASK_010_REPORT.md) — Task 010: Inventory & Loot System
+- [docs/TASK_011_REPORT.md](docs/TASK_011_REPORT.md) — Task 011: Equipment & Character Gear System

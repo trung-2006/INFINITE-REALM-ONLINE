@@ -16,6 +16,7 @@ export class InputManager {
   private attackQueued = false;
   private statusToggleQueued = false;
   private inventoryToggleQueued = false;
+  private equipmentToggleQueued = false;
   private queuedSkillSlot: SkillSlotNumber | null = null;
   private isAttached = false;
   private attachedCanvas: HTMLCanvasElement | null = null;
@@ -51,6 +52,10 @@ export class InputManager {
     } else if (code === "KeyB") {
       if (!event.repeat && !this.pressedCodes.has("KeyB")) {
         this.inventoryToggleQueued = true;
+      }
+    } else if (code === "KeyV") {
+      if (!event.repeat && !this.pressedCodes.has("KeyV")) {
+        this.equipmentToggleQueued = true;
       }
     } else if (code === "Digit1" || code === "Digit2" || code === "Digit3" || code === "Digit4") {
       if (!event.repeat && !this.pressedCodes.has(code)) {
@@ -155,6 +160,7 @@ export class InputManager {
     this.attackQueued = false;
     this.statusToggleQueued = false;
     this.inventoryToggleQueued = false;
+    this.equipmentToggleQueued = false;
     this.queuedSkillSlot = null;
     this.pointerDownPos = null;
   }
@@ -204,6 +210,14 @@ export class InputManager {
       return false;
     }
     this.inventoryToggleQueued = false;
+    return true;
+  }
+
+  public consumeEquipmentTogglePress(): boolean {
+    if (!this.equipmentToggleQueued) {
+      return false;
+    }
+    this.equipmentToggleQueued = false;
     return true;
   }
 

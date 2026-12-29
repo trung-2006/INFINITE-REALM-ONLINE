@@ -20,6 +20,7 @@ export function CharacterStatusPanel() {
   const isOpen = useGameStore((state) => state.statusPanelOpen);
   const setStatusPanelOpen = useGameStore((state) => state.setStatusPanelOpen);
   const progression = useGameStore((state) => state.progression);
+  const equipment = useGameStore((state) => state.equipment);
   const playerHealth = useGameStore((state) => state.combat.playerHealth);
   const requestAllocateAttribute = useGameStore((state) => state.requestAllocateAttribute);
 
@@ -28,7 +29,8 @@ export function CharacterStatusPanel() {
   }
 
   const expPct = Math.max(0, Math.min(100, progression.expProgressRatio * 100));
-  const critPct = (progression.derivedStats.critChance * 100).toFixed(1);
+  const finalStats = equipment.finalStats;
+  const critPct = (finalStats.critChance * 100).toFixed(1);
 
   return (
     <aside
@@ -94,7 +96,12 @@ export function CharacterStatusPanel() {
                 <span>{row.hint}</span>
               </div>
               <div className="status-attr-control">
-                <code data-testid={`status-attr-${row.key}`}>{val}</code>
+                <code data-testid={`status-attr-${row.key}`}>
+                  {val}
+                  {equipment.bonus[row.key] > 0 ? (
+                    <span className="equip-stat-plus"> (+{equipment.bonus[row.key]})</span>
+                  ) : null}
+                </code>
                 <button
                   type="button"
                   className="status-plus-btn"
@@ -111,24 +118,27 @@ export function CharacterStatusPanel() {
         })}
       </div>
 
-      {/* Derived Combat & Survival Stats */}
+      {/* Derived Combat & Survival Stats (Base + Equipment Bonus) */}
       <div className="status-derived-box">
-        <span className="status-derived-heading">Chỉ số dẫn xuất (Derived Stats)</span>
+        <span className="status-derived-heading">Chỉ số tổng hợp (Final Stats)</span>
         <div className="status-derived-grid">
           <span>HP hiện tại / tối đa</span>
           <code data-testid="status-derived-hp">
-            {playerHealth.currentHp} / {playerHealth.maxHp}
+            {playerHealth.currentHp} / {finalStats.maxHp}
           </code>
 
           <span>Sát thương đánh thường</span>
-          <code data-testid="status-derived-damage">{progression.derivedStats.attackDamage}</code>
+          <code data-testid="status-derived-damage">{finalStats.attackDamage}</code>
+
+          <span>Phòng thủ (Defense)</span>
+          <code data-testid="status-derived-defense">{finalStats.defense}</code>
 
           <span>Thời gian hồi đòn (Cooldown)</span>
           <code data-testid="status-derived-cooldown">
-            {progression.derivedStats.attackCooldown.toFixed(3)}s
+            {finalStats.attackCooldown.toFixed(3)}s
           </code>
 
-          <span>Tỷ lệ chí mạng (x{progression.derivedStats.critMultiplier})</span>
+          <span>Tỷ lệ chí mạng (x{finalStats.critMultiplier})</span>
           <code data-testid="status-derived-crit">{critPct}%</code>
         </div>
       </div>

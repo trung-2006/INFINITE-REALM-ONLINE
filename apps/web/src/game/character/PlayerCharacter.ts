@@ -33,14 +33,26 @@ export interface ProceduralCharacterRig {
   readonly basePelvisY: number;
 }
 
+export interface EquipmentAttachmentPoints {
+  readonly weaponSocket: TransformNode;
+  readonly helmetSocket: TransformNode;
+  readonly chestSocket: TransformNode;
+  readonly leftGloveSocket: TransformNode;
+  readonly rightGloveSocket: TransformNode;
+  readonly leftBootSocket: TransformNode;
+  readonly rightBootSocket: TransformNode;
+  readonly accessorySocket: TransformNode;
+}
+
 /**
  * Abstraction layer between the Character Controller and the underlying 3D visual model.
- * Future GLB/GLTF models only need to implement this interface.
+ * Future GLB/GLTF models only need to implement this interface (and expose attachment sockets).
  */
 export interface ICharacterModel {
   readonly modelType: "procedural" | "gltf";
   readonly visualRoot: TransformNode;
   readonly rig?: ProceduralCharacterRig;
+  readonly attachmentPoints?: EquipmentAttachmentPoints;
   readonly animationGroups?: Map<string, AnimationGroup>;
   getShadowCasterMeshes(): AbstractMesh[];
   dispose(): void;
@@ -54,6 +66,7 @@ export class ProceduralAnimeCharacterModel implements ICharacterModel {
   public readonly modelType = "procedural" as const;
   public readonly visualRoot: TransformNode;
   public readonly rig: ProceduralCharacterRig;
+  public readonly attachmentPoints: EquipmentAttachmentPoints;
   private readonly meshes: Mesh[] = [];
   private readonly materials: StandardMaterial[] = [];
 
@@ -279,6 +292,50 @@ export class ProceduralAnimeCharacterModel implements ICharacterModel {
       rightLegPivot,
       rightShinPivot,
       basePelvisY,
+    };
+
+    // Dedicated Equipment attachment sockets (prepared for procedural gear & future GLB/GLTF swaps)
+    const weaponSocket = new TransformNode("equipSocket_WEAPON", scene);
+    weaponSocket.parent = rightForearmPivot;
+    weaponSocket.position = new Vector3(0, -0.26, 0.04);
+
+    const helmetSocket = new TransformNode("equipSocket_HELMET", scene);
+    helmetSocket.parent = headPivot;
+    helmetSocket.position = new Vector3(0, 0.28, 0);
+
+    const chestSocket = new TransformNode("equipSocket_CHEST", scene);
+    chestSocket.parent = torsoPivot;
+    chestSocket.position = new Vector3(0, 0.24, 0);
+
+    const leftGloveSocket = new TransformNode("equipSocket_GLOVES_L", scene);
+    leftGloveSocket.parent = leftForearmPivot;
+    leftGloveSocket.position = new Vector3(0, -0.15, 0);
+
+    const rightGloveSocket = new TransformNode("equipSocket_GLOVES_R", scene);
+    rightGloveSocket.parent = rightForearmPivot;
+    rightGloveSocket.position = new Vector3(0, -0.15, 0);
+
+    const leftBootSocket = new TransformNode("equipSocket_BOOTS_L", scene);
+    leftBootSocket.parent = leftShinPivot;
+    leftBootSocket.position = new Vector3(0, -0.22, 0);
+
+    const rightBootSocket = new TransformNode("equipSocket_BOOTS_R", scene);
+    rightBootSocket.parent = rightShinPivot;
+    rightBootSocket.position = new Vector3(0, -0.22, 0);
+
+    const accessorySocket = new TransformNode("equipSocket_ACCESSORY", scene);
+    accessorySocket.parent = torsoPivot;
+    accessorySocket.position = new Vector3(0, 0.41, 0.145);
+
+    this.attachmentPoints = {
+      weaponSocket,
+      helmetSocket,
+      chestSocket,
+      leftGloveSocket,
+      rightGloveSocket,
+      leftBootSocket,
+      rightBootSocket,
+      accessorySocket,
     };
   }
 

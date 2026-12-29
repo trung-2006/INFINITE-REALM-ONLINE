@@ -1,3 +1,7 @@
+import { EQUIPMENT_SLOT_LABELS } from "../game/equipment/config/EquipmentConfig";
+import { DEFAULT_EQUIPMENT_DATABASE } from "../game/equipment/EquipmentDatabase";
+import { compareEquipStats } from "../game/equipment/EquipmentStatsCalculator";
+import { EQUIPMENT_SLOT_ORDER } from "../game/equipment/types/Equipment.types";
 import { RARITY_COLORS, RARITY_LABELS } from "../game/inventory/config/ItemConfig";
 import { useGameStore } from "../stores/useGameStore";
 
@@ -10,11 +14,18 @@ export function InventoryPanel() {
   const isOpen = useGameStore((state) => state.inventoryPanelOpen);
   const activeDialogue = useGameStore((state) => state.activeDialogue);
   const setInventoryPanelOpen = useGameStore((state) => state.setInventoryPanelOpen);
+  const setEquipmentPanelOpen = useGameStore((state) => state.setEquipmentPanelOpen);
   const inventory = useGameStore((state) => state.inventory);
+  const equipment = useGameStore((state) => state.equipment);
+  const progression = useGameStore((state) => state.progression);
   const selectedSlotIndex = useGameStore((state) => state.selectedInventorySlot);
   const setSelectedSlot = useGameStore((state) => state.setSelectedInventorySlot);
   const requestUseSlot = useGameStore((state) => state.requestUseInventorySlot);
   const requestDropSlot = useGameStore((state) => state.requestDropInventorySlot);
+  const requestEquipFromInventorySlot = useGameStore(
+    (state) => state.requestEquipFromInventorySlot,
+  );
+  const requestUnequipSlot = useGameStore((state) => state.requestUnequipSlot);
   const playerHealth = useGameStore((state) => state.combat.playerHealth);
 
   if (!isOpen || activeDialogue) {
@@ -24,6 +35,15 @@ export function InventoryPanel() {
   const selectedSlot =
     selectedSlotIndex !== null ? (inventory.slots[selectedSlotIndex] ?? null) : null;
   const selectedItem = selectedSlot?.item ?? null;
+  const selectedEquipDef = selectedItem
+    ? DEFAULT_EQUIPMENT_DATABASE.getEquipment(selectedItem.id)
+    : null;
+  const equipComparison = selectedEquipDef
+    ? compareEquipStats(progression.attributes, equipment.equipped, selectedEquipDef)
+    : null;
+  const levelRequirementMet = selectedEquipDef
+    ? progression.level >= selectedEquipDef.requiredLevel
+    : true;
   const rarityColor = selectedItem ? RARITY_COLORS[selectedItem.rarity] : "#cbd5e1";
 
   return (
@@ -50,6 +70,15 @@ export function InventoryPanel() {
             <strong>{inventory.gold}</strong>
             <span>Gold</span>
           </div>
+          <button
+            type="button"
+            className="dialogue-close-btn"
+            data-testid="inventory-open-gear-btn"
+            onClick={() => setEquipmentPanelOpen(true)}
+          >
+            <span>Trang Bị</span>
+            <kbd className="dialogue-esc-kbd">V</kbd>
+          </button>
           <button
             type="button"
             className="dialogue-close-btn"
@@ -177,7 +206,57 @@ export function InventoryPanel() {
                     </code>
                   </>
                 ) : null}
+                {selectedEquipDef ? (
+                  <>
+                    <span>Vị trí</span>
+                    <code>{EQUIPMENT_SLOT_LABELS[selectedEquipDef.slot]}</code>
+                    <span>Yêu cầu Level</span>
+                    <code className={levelRequirementMet ? "equip-req-ok" : "equip-req-fail"}>
+                      Lv.{selectedEquipDef.requiredLevel}
+                      {!levelRequirementMet ? " (Chưa đủ)" : ""}
+                    </code>
+                  </>
+                ) : null}
               </div>
+
+              {selectedEquipDef && equipComparison ? (
+                <div className="inventory-compare-box" data-testid="inventory-equip-compare">
+                  <span className="inventory-compare-title">So sánh khi trang bị:</span>
+                  {equipComparison.delta.attackDamage !== 0 ? (
+                    <span className={equipComparison.delta.attackDamage > 0 ? "cmp-pos" : "cmp-neg"}>
+                      ATK: {equipComparison.before.attackDamage} → {equipComparison.after.attackDamage}{" "}
+                      ({equipComparison.delta.attackDamage > 0 ? "+" : ""}
+                      {equipComparison.delta.attackDamage})
+                    </span>
+                  ) : null}
+                  {equipComparison.delta.maxHp !== 0 ? (
+                    <span className={equipComparison.delta.maxHp > 0 ? "cmp-pos" : "cmp-neg"}>
+                      Max HP: {equipComparison.before.maxHp} → {equipComparison.after.maxHp} (
+                      {equipComparison.delta.maxHp > 0 ? "+" : ""}
+                      {equipComparison.delta.maxHp})
+                    </span>
+                  ) : null}
+                  {equipComparison.delta.defense !== 0 ? (
+                    <span className={equipComparison.delta.defense > 0 ? "cmp-pos" : "cmp-neg"}>
+                      DEF: {equipComparison.before.defense} → {equipComparison.after.defense} (
+                      {equipComparison.delta.defense > 0 ? "+" : ""}
+                      {equipComparison.delta.defense})
+                    </span>
+                  ) : null}
+                  {equipComparison.delta.attackCooldown !== 0 ? (
+                    <span className={equipComparison.delta.attackCooldown < 0 ? "cmp-pos" : "cmp-neg"}>
+                      CD: {equipComparison.before.attackCooldown.toFixed(3)}s →{" "}
+                      {equipComparison.after.attackCooldown.toFixed(3)}s
+                    </span>
+                  ) : null}
+                  {equipComparison.delta.critChance !== 0 ? (
+                    <span className={equipComparison.delta.critChance > 0 ? "cmp-pos" : "cmp-neg"}>
+                      Crit: {(equipComparison.before.critChance * 100).toFixed(1)}% →{" "}
+                      {(equipComparison.after.critChance * 100).toFixed(1)}%
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
 
               <div className="inventory-detail-actions">
                 {selectedItem.type === "CONSUMABLE" ? (
@@ -189,6 +268,17 @@ export function InventoryPanel() {
                     disabled={playerHealth.isDead}
                   >
                     Sử dụng (Use)
+                  </button>
+                ) : null}
+                {selectedItem.type === "EQUIPMENT" && selectedEquipDef ? (
+                  <button
+                    type="button"
+                    className="inventory-action-btn inventory-btn-equip"
+                    data-testid="inventory-equip-btn"
+                    onClick={() => requestEquipFromInventorySlot(selectedSlot.slotIndex)}
+                    disabled={playerHealth.isDead}
+                  >
+                    Trang bị (Equip)
                   </button>
                 ) : null}
                 <button
@@ -216,6 +306,35 @@ export function InventoryPanel() {
           )}
         </aside>
       </div>
+
+      {/* Currently Equipped Strip with Quick Unequip */}
+      {equipment.equippedCount > 0 ? (
+        <div className="inventory-equipped-strip" data-testid="inventory-equipped-strip">
+          <span className="inventory-equipped-strip-label">Đang trang bị ({equipment.equippedCount}/6):</span>
+          <div className="inventory-equipped-pills">
+            {EQUIPMENT_SLOT_ORDER.map((slot) => {
+              const eq = equipment.equipped[slot];
+              if (!eq) return null;
+              return (
+                <div key={slot} className="inventory-equipped-pill">
+                  <span style={{ color: RARITY_COLORS[eq.rarity] }}>
+                    {eq.icon} {eq.name}
+                  </span>
+                  <button
+                    type="button"
+                    className="inventory-mini-unequip"
+                    data-testid={`inventory-unequip-${slot}`}
+                    disabled={playerHealth.isDead}
+                    onClick={() => requestUnequipSlot(slot)}
+                  >
+                    Unequip
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }
