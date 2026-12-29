@@ -1,15 +1,17 @@
 import { Scene, ShadowGenerator, TransformNode, Vector3 } from "@babylonjs/core";
 import { createNPCModel, type NPCMaterialPalette } from "./models/NPCModelFactory";
+import { NPCNameplate } from "./NPCNameplate";
 import type { INPCModel, NPCConfig, NPCInteractionState } from "./types/NPC.types";
 
 /**
  * Runtime entity representing a single NPC in the 3D scene.
- * Separates NPC data/state from its swappable visual model (INPCModel).
+ * Owns its TransformNode, swappable 3D visual model (INPCModel), and 3D billboard NPCNameplate.
  */
 export class NPCEntity {
   public readonly config: NPCConfig;
   public readonly rootNode: TransformNode;
   private model: INPCModel;
+  private readonly nameplate: NPCNameplate;
   private readonly shadowGenerator?: ShadowGenerator;
   private interactionState: NPCInteractionState = "IDLE";
   private disposed = false;
@@ -31,6 +33,7 @@ export class NPCEntity {
     );
 
     this.model = createNPCModel(scene, config, this.rootNode, palette);
+    this.nameplate = new NPCNameplate(scene, config, this.rootNode);
     this.registerShadowCasters();
   }
 
@@ -40,6 +43,10 @@ export class NPCEntity {
 
   public getPosition(): Vector3 {
     return this.rootNode.position;
+  }
+
+  public getNameplate(): NPCNameplate {
+    return this.nameplate;
   }
 
   public getDistanceXZ(x: number, z: number): number {
@@ -91,6 +98,7 @@ export class NPCEntity {
       return;
     }
     this.model.updateIdle(dt, elapsedSeconds, this.interactionState);
+    this.nameplate.update(elapsedSeconds, this.interactionState);
   }
 
   public dispose(): void {
@@ -99,6 +107,7 @@ export class NPCEntity {
     }
     this.disposed = true;
     this.interactionState = "DISPOSED";
+    this.nameplate.dispose();
     this.model.dispose();
     this.rootNode.dispose();
   }

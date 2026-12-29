@@ -2,7 +2,7 @@
 
 Dự án MMORPG 3D Anime Fantasy chạy trực tiếp trên trình duyệt, xây dựng theo kiến trúc monorepo với frontend 3D (Babylon.js 9), backend API (Express 5), máy chủ realtime (Colyseus 0.18) và định hướng hạ tầng dữ liệu (PostgreSQL + Prisma, Redis).
 
-> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 006** (Audit môi trường, Khởi tạo Monorepo, Nền tảng Web/API/Realtime/Shared, Third-Person Character Controller + 5 Animation, World Environment & Map System Floor 1 với 4 khu vực, Bugfix/Polish Task 005-B, và NPC & Interaction Framework với 3 NPC phân biệt + hội thoại MMORPG đa nhánh, kiểm thử GPU Chrome `144.4 FPS`, `0` lỗi console).
+> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 006** (Audit môi trường, Khởi tạo Monorepo, Nền tảng Web/API/Realtime/Shared, Third-Person Character Controller + 5 Animation, World Environment & Map System Floor 1 với 4 khu vực, Bugfix/Polish Task 005-B, và NPC & Interaction Framework với **Aeliana** + 3D Billboard Nameplate + chặn tương tác xuyên tường + hội thoại MMORPG đa nhánh, kiểm thử **31/31 PASS** trên GPU Chrome `140.8–147 FPS`, `0` lỗi console).
 
 ---
 
@@ -131,12 +131,12 @@ Toàn bộ ảnh gốc (40 file PNG) được lưu trong thư mục [`docs/evide
 | Cầu gỗ ven hồ — góc nhìn trên cao (`β = 0.28`) | Tiếp xúc ngưỡng Portal Dungeon (`z = 122.75`) |
 | ![Pond Pier Overhead](docs/evidence/task005b/task005b-pier-overhead.png) | ![Dungeon Portal Contact](docs/evidence/task005b/task005b-dungeon-portal-contact.png) |
 
-### Task 006 — NPC & Interaction Framework (3 NPC + Hội thoại MMORPG — `144.4 FPS`)
-| Aether Guide & Prompt tương tác (`Press E`) | Giao diện hội thoại — Aether Guide |
+### Task 006 — NPC & Interaction Framework (Aeliana + 3D Nameplate + Hội thoại MMORPG — 31/31 PASS)
+| Aeliana + 3D Nameplate + Prompt `[E] Tương tác` | Giao diện hội thoại — Aeliana |
 | :---: | :---: |
-| ![Aether Guide Prompt](docs/evidence/task006/02_aether_guide_prompt.png) | ![Aether Guide Dialogue](docs/evidence/task006/03_aether_guide_dialogue.png) |
-| Blacksmith trước xưởng rèn (`145 FPS`) | Scholar & Hội thoại Dungeon Floor 1 (`139 FPS`) |
-| ![Blacksmith NPC](docs/evidence/task006/05_blacksmith_npc.png) | ![Scholar Dialogue](docs/evidence/task006/08_scholar_dialogue.png) |
+| ![Aeliana Prompt](docs/evidence/task006/02_aeliana_prompt.png) | ![Aeliana Dialogue Root](docs/evidence/task006/03_aeliana_dialogue_root.png) |
+| Phản hồi lựa chọn 1 (`Đây là nơi nào?`) | Blacksmith + 3D Nameplate (`144 FPS`) |
+| ![Aeliana Choice 1](docs/evidence/task006/04_aeliana_choice_where.png) | ![Blacksmith Nameplate](docs/evidence/task006/07_blacksmith_nameplate.png) |
 
 ---
 

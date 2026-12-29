@@ -85,7 +85,7 @@ export class GameEngine {
       this.worldManager.getShadowGenerator(),
     );
     this.npcManager.loadNPCsForMap(worldConfig.defaultMapId);
-    this.npcInteractionManager = new NPCInteractionManager(this.npcManager);
+    this.npcInteractionManager = new NPCInteractionManager(this.npcManager, this.physics);
     this.npcDialogueManager = new NPCDialogueManager();
 
     const defaultSpawn = this.worldManager.getDefaultSpawn();
@@ -126,7 +126,13 @@ export class GameEngine {
     );
 
     this.unsubscribeDialogue = this.npcDialogueManager.subscribe((dialogue) => {
-      this.controller.setControlLocked(dialogue !== null);
+      const isOpen = dialogue !== null;
+      const wasLocked = this.controller.isControlLocked();
+      this.controller.setControlLocked(isOpen);
+      if (wasLocked && !isOpen) {
+        // Reset held movement/action keys when leaving dialogue so no key can ever stick
+        this.input.resetAll();
+      }
       this.callbacks.onDialogueChange?.(dialogue);
     });
 
@@ -156,7 +162,7 @@ export class GameEngine {
         this.npcDialogueManager.getActiveNPCId(),
       );
 
-      // 3. Handle E key (edge-triggered, non-repeating) to open dialogue with nearest NPC
+      // 3. Handle E key (edge-triggered, non-repeating): open nearest NPC dialogue or advance single-choice node
       if (this.input.consumeInteractPress()) {
         if (!this.npcDialogueManager.isDialogueOpen()) {
           const nearestEntity = this.npcInteractionManager.getNearestInteractableEntity();
@@ -168,6 +174,13 @@ export class GameEngine {
               this.npcDialogueManager.getActiveNPCId(),
             );
           }
+        } else {
+          this.npcDialogueManager.continueWithKey();
+          nearbyNpc = this.npcInteractionManager.update(
+            preMovePos.x,
+            preMovePos.z,
+            this.npcDialogueManager.getActiveNPCId(),
+          );
         }
       }
 

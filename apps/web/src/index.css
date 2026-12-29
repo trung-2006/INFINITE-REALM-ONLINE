@@ -181,6 +181,28 @@ body {
   color: #b7c8eb;
 }
 
+@keyframes hudSlideUpFade {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@keyframes dialogueTextFade {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 /* Nearby NPC Interaction Prompt */
 .hud-npc-prompt {
   pointer-events: auto;
@@ -199,6 +221,7 @@ body {
     0 12px 30px rgba(0, 0, 0, 0.5),
     inset 0 0 18px rgba(122, 211, 255, 0.14);
   backdrop-filter: blur(10px);
+  animation: hudSlideUpFade 0.18s ease-out;
 }
 
 .hud-npc-prompt-icon {
@@ -264,6 +287,7 @@ body {
   backdrop-filter: blur(12px);
   display: grid;
   gap: 12px;
+  animation: hudSlideUpFade 0.2s ease-out;
 }
 
 .dialogue-top-accent {
@@ -355,6 +379,22 @@ body {
   font-size: 0.92rem;
   line-height: 1.55;
   color: #eaf2ff;
+  animation: dialogueTextFade 0.18s ease-out;
+}
+
+.dialogue-choice-label {
+  flex: 1;
+}
+
+.dialogue-continue-kbd {
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: rgba(8, 14, 30, 0.88);
+  border: 1px solid rgba(253, 230, 138, 0.55);
+  color: #fde68a;
 }
 
 .dialogue-choices {

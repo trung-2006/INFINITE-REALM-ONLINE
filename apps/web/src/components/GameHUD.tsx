@@ -90,7 +90,6 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
               <span className="hud-npc-prompt-role">{nearbyNpc.title}</span>
             </div>
             <div className="hud-npc-prompt-action" data-testid="npc-prompt-action">
-              <kbd className="keycap">E</kbd>
               <span>{nearbyNpc.promptText}</span>
             </div>
           </div>

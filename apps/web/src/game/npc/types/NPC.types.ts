@@ -8,7 +8,16 @@ export type NPCType = "GUIDE" | "BLACKSMITH" | "SCHOLAR" | "MERCHANT" | "QUEST_G
 
 export type NPCInteractionState = "IDLE" | "PLAYER_IN_RANGE" | "TALKING" | "DISPOSED";
 
-export type NPCVisualPreset = "aether_guide" | "blacksmith" | "scholar";
+export type NPCVisualPreset = "aeliana_guide" | "blacksmith" | "scholar";
+
+export interface NPCVisualConfig {
+  readonly preset: NPCVisualPreset;
+  readonly accentColor: string;
+  readonly icon: string;
+  readonly nameplateHeight: number;
+  /** Optional future GLB/GLTF asset path when production models replace procedural meshes. */
+  readonly gltfAssetPath?: string;
+}
 
 export type DialogueChoiceAction = "NEXT_NODE" | "RETURN_ROOT" | "END_DIALOGUE";
 
@@ -21,13 +30,16 @@ export interface DialogueChoice {
 
 export interface DialogueNode {
   readonly id: string;
+  readonly speaker?: string;
   readonly text: string;
   readonly choices: readonly DialogueChoice[];
 }
 
-export interface DialogueTree {
+export interface DialogueDefinition {
+  readonly dialogueId: string;
+  readonly npcId: string;
+  readonly speaker: string;
   readonly rootNodeId: string;
-  readonly greeting: string;
   readonly nodes: Readonly<Record<string, DialogueNode>>;
 }
 
@@ -39,7 +51,6 @@ export interface NPCConfig {
   readonly title: string;
   readonly description: string;
   readonly type: NPCType;
-  readonly visualPreset: NPCVisualPreset;
   readonly position: {
     readonly x: number;
     readonly y: number;
@@ -48,11 +59,8 @@ export interface NPCConfig {
   readonly rotationY: number;
   readonly interactionRadius: number;
   readonly colliderRadius: number;
-  readonly accentColor: string;
-  readonly icon: string;
-  /** Optional future GLB/GLTF asset path when production models replace procedural meshes. */
-  readonly gltfAssetPath?: string;
-  readonly dialogue: DialogueTree;
+  readonly dialogueId: string;
+  readonly visual: NPCVisualConfig;
 }
 
 /**
@@ -81,7 +89,9 @@ export interface NearbyNPCInfo {
 }
 
 export interface ActiveDialogueSnapshot {
+  readonly dialogueId: string;
   readonly npcId: string;
+  readonly speaker: string;
   readonly npcName: string;
   readonly npcTitle: string;
   readonly npcType: NPCType;
@@ -91,6 +101,7 @@ export interface ActiveDialogueSnapshot {
   readonly text: string;
   readonly choices: readonly DialogueChoice[];
   readonly isRootNode: boolean;
+  readonly canContinueWithKey: boolean;
 }
 
 /**
@@ -99,6 +110,6 @@ export interface ActiveDialogueSnapshot {
  */
 export interface INPCNetworkSyncAdapter {
   readonly mode: "client-only" | "colyseus-synced";
-  onDialogueOpened?(npcId: string): void;
-  onDialogueClosed?(npcId: string): void;
+  onDialogueOpened?(npcId: string, dialogueId: string): void;
+  onDialogueClosed?(npcId: string, dialogueId: string): void;
 }

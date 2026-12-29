@@ -96,6 +96,28 @@ export class GroundPhysics {
     };
   }
 
+  /**
+   * Checks whether the horizontal line segment (x1, z1) -> (x2, z2) is unobstructed by tall BoxColliders
+   * (such as building walls or city perimeter walls). Prevents interacting with NPCs through walls.
+   */
+  public hasLineOfSightXZ(
+    x1: number,
+    z1: number,
+    x2: number,
+    z2: number,
+    minBlockingHeight = 1.6,
+  ): boolean {
+    for (const box of this.boxColliders) {
+      if (box.maxY < minBlockingHeight) {
+        continue;
+      }
+      if (segmentIntersectsAABB2D(x1, z1, x2, z2, box.minX, box.maxX, box.minZ, box.maxZ)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   private getPlatformStepUp(platform: WalkablePlatform): number {
     return platform.maxStepUp ?? this.defaultStepUpTolerance;
   }
@@ -339,4 +361,45 @@ export class GroundPhysics {
       position.z *= scale;
     }
   }
+}
+
+/**
+ * Liang-Barsky slab test for 2D segment intersection with an axis-aligned bounding box.
+ */
+function segmentIntersectsAABB2D(
+  x1: number,
+  z1: number,
+  x2: number,
+  z2: number,
+  minX: number,
+  maxX: number,
+  minZ: number,
+  maxZ: number,
+): boolean {
+  const dx = x2 - x1;
+  const dz = z2 - z1;
+  let tMin = 0;
+  let tMax = 1;
+
+  const clip = (p: number, q: number): boolean => {
+    if (Math.abs(p) < 1e-8) {
+      return q >= 0;
+    }
+    const r = q / p;
+    if (p < 0) {
+      if (r > tMax) return false;
+      if (r > tMin) tMin = r;
+    } else {
+      if (r < tMin) return false;
+      if (r < tMax) tMax = r;
+    }
+    return true;
+  };
+
+  return (
+    clip(-dx, x1 - minX) &&
+    clip(dx, maxX - x1) &&
+    clip(-dz, z1 - minZ) &&
+    clip(dz, maxZ - z1)
+  );
 }

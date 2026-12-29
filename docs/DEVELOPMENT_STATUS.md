@@ -16,8 +16,8 @@
 | Task 004 | Third-Person Character Controller | **Hoàn thành** | Game Director đã nghiệm thu; báo cáo tại `docs/TASK_004_REPORT.md` |
 | Task 005 | World Environment & Map System | **Hoàn thành (đã sửa lỗi tại 005-B)** | Kiến trúc World/Map/Zone/Spawn, bản đồ Floor 1 gồm 4 zone (`STARTING_CITY`, `OUTSKIRTS`, `MYSTIC_FOREST`, `DUNGEON_GATE`), 105 colliders + world bounds, HUD tên zone & tọa độ (`docs/TASK_005_REPORT.md`) |
 | Task 005-A | World System Validation | **Hoàn thành** | Kiểm thử bổ sung trên Chrome GPU (`docs/TASK_005A_VALIDATION_REPORT.md`), xác nhận các lỗi cần vá cho Task 005-B |
-| Task 005-B | World System Bugfix & Polish | **Hoàn thành** | Game Director đã nghiệm thu; sửa hoàn chỉnh `WalkablePlatform`, đồng bộ `maxZ = 124.0` với collider cổng Dungeon, khép kín 100% Zone Coverage, tạo khoảng hở viền hồ + trụ cầu gỗ (`docs/TASK_005B_REPORT.md`) |
-| Task 006 | NPC & Interaction Framework | **Chờ phê duyệt** | Triển khai module `apps/web/src/game/npc/` (data-driven), 3 NPC phân biệt tại `STARTING_CITY` (`Aether Guide`, `Blacksmith`, `Scholar`), phát hiện phạm vi & chọn NPC gần nhất, phím `E`/`Escape`, khóa/mở movement khi hội thoại, giao diện Dialogue MMORPG; `typecheck` & `build` 4/4 workspace PASS, E2E GPU Chrome `144.4 FPS`, `0` lỗi console (`docs/TASK_006_REPORT.md`) |
+| Task 005-B | World System Bugfix & Polish | **Completed / Accepted** | Game Director đã nghiệm thu; sửa hoàn chỉnh `WalkablePlatform`, đồng bộ `maxZ = 124.0` với collider cổng Dungeon, khép kín 100% Zone Coverage, tạo khoảng hở viền hồ + trụ cầu gỗ (`docs/TASK_005B_REPORT.md`) |
+| Task 006 | NPC & Interaction Framework | **Chờ nghiệm thu** | Triển khai `NPCConfig`, `NPCModelFactory`, `NPCNameplate` (3D Billboard), `NPCManager`, `NPCInteractionManager` (chọn NPC gần nhất + chặn xuyên tường `hasLineOfSightXZ`), `NPCDialogueManager` (data-driven theo `dialogueId`), `DialogueBox` MMORPG; NPC đầu tiên **Aeliana** (`npc_aethelgard_guide_001`) + Blacksmith + Scholar; **31/31** hạng mục kiểm thử PASS, `typecheck` & `build` 4/4 workspace PASS, GPU Chrome `140.8–147 FPS`, `492` meshes, `0` console error (`docs/TASK_006_REPORT.md`) |
 
 ---
 
@@ -32,7 +32,7 @@
 | Realtime server (`apps/realtime`) | Hoàn thành (nền tảng) | Colyseus 0.18; Room `world`, state `players`, `GET /health` |
 | Frontend (`apps/web`) — Character Controller | Hoàn thành (Task 004) | `GameEngine`, `ThirdPersonCamera`, `PlayerCharacter`, `CharacterController`, `CharacterAnimator`, `InputManager`, `GroundPhysics` |
 | Frontend (`apps/web`) — World & Map System | Hoàn thành (Task 005 / 005-B) | `WorldManager`, `MapManager`, `ZoneManager`, `SpawnManager`, `WorldConfig`, `MapConfig`, `ZoneConfig`; Floor 1 với 4 zone, instancing, 105 colliders + 5 platforms + world bounds, HUD zone & tọa độ |
-| Frontend (`apps/web`) — NPC & Interaction Framework | Đã triển khai (Task 006 — chờ duyệt) | `NPCManager`, `NPCEntity`, `NPCInteractionManager`, `NPCDialogueManager`, `NPCModelFactory`, `NPCConfig`, `DialogueBox`; 3 NPC (`Aether Guide`, `Blacksmith`, `Scholar`) chạy phía client, hội thoại đa nhánh, khóa/mở điều khiển |
+| Frontend (`apps/web`) — NPC & Interaction Framework | Đã triển khai (Task 006 — chờ nghiệm thu) | `NPCConfig`, `NPCModelFactory`, `NPCNameplate`, `NPCManager`, `NPCEntity`, `NPCInteractionManager` (+ wall LOS), `NPCDialogueManager`, `DialogueBox`; **Aeliana** (`npc_aethelgard_guide_001`) + Blacksmith + Scholar chạy phía client |
 | Multiplayer sync movement & NPC sync | Chưa triển khai | Đã có seam `INPCNetworkSyncAdapter`; ngoài phạm vi Task 006 |
 | Dungeon gameplay | Chưa triển khai | Mới có cổng & vị trí tương tác dự kiến |
 | Database (PostgreSQL + Prisma) | Chưa triển khai | PostgreSQL thiếu `bin` + service (xem `docs/PROJECT_AUDIT.md`) |

@@ -1,14 +1,16 @@
+import type { GroundPhysics } from "../physics/GroundPhysics";
 import type { NPCEntity } from "./NPCEntity";
 import type { NPCManager } from "./NPCManager";
 import type { NearbyNPCInfo, NPCConfig } from "./types/NPC.types";
 
 /**
- * Minimal candidate interface so nearest-NPC detection can be unit-tested cleanly without a WebGL scene.
+ * Minimal candidate interface so nearest-NPC detection & wall line-of-sight
+ * can be unit-tested cleanly without a WebGL scene.
  */
 export interface InteractableNPCCandidate {
   readonly config: Pick<
     NPCConfig,
-    "id" | "name" | "title" | "type" | "icon" | "accentColor" | "interactionRadius"
+    "id" | "name" | "title" | "type" | "position" | "interactionRadius" | "visual"
   >;
   isDisposed(): boolean;
   getDistanceXZ(x: number, z: number): number;
@@ -19,10 +21,13 @@ export interface NearestNPCMatch<T extends InteractableNPCCandidate> {
   readonly info: NearbyNPCInfo;
 }
 
+export type LineOfSightChecker = (x1: number, z1: number, x2: number, z2: number) => boolean;
+
 /**
  * Pure nearest-NPC selector:
  * - Ignores disposed NPCs
  * - Ignores NPCs outside their interactionRadius
+ * - Prevents interacting through walls when a line-of-sight checker is provided
  * - Selects the strictly closest NPC (deterministic tie-break by id)
  */
 export function findNearestInteractableNPC<T extends InteractableNPCCandidate>(
@@ -30,6 +35,7 @@ export function findNearestInteractableNPC<T extends InteractableNPCCandidate>(
   playerZ: number,
   candidates: readonly T[],
   isInteractionBlocked: boolean,
+  hasLineOfSight?: LineOfSightChecker,
 ): NearestNPCMatch<T> | null {
   if (isInteractionBlocked) {
     return null;
@@ -45,6 +51,13 @@ export function findNearestInteractableNPC<T extends InteractableNPCCandidate>(
 
     const distance = candidate.getDistanceXZ(playerX, playerZ);
     if (distance > candidate.config.interactionRadius) {
+      continue;
+    }
+
+    if (
+      hasLineOfSight &&
+      !hasLineOfSight(playerX, playerZ, candidate.config.position.x, candidate.config.position.z)
+    ) {
       continue;
     }
 
@@ -71,26 +84,29 @@ export function findNearestInteractableNPC<T extends InteractableNPCCandidate>(
       name: bestNpc.config.name,
       title: bestNpc.config.title,
       type: bestNpc.config.type,
-      icon: bestNpc.config.icon,
-      accentColor: bestNpc.config.accentColor,
+      icon: bestNpc.config.visual.icon,
+      accentColor: bestNpc.config.visual.accentColor,
       distance: bestDistance,
       interactionRadius: bestNpc.config.interactionRadius,
-      promptText: "Press E to interact",
+      promptText: "[E] Tương tác",
     },
   };
 }
 
 /**
  * Tracks proximity between the player and active NPCs in the world,
- * selecting the nearest valid NPC and maintaining per-NPC interaction states.
+ * prevents interacting through solid walls, selects the nearest valid NPC,
+ * and maintains per-NPC interaction states.
  */
 export class NPCInteractionManager {
   private readonly npcManager: NPCManager;
+  private readonly physics?: GroundPhysics;
   private currentNearestNpc: NPCEntity | null = null;
   private currentNearbyInfo: NearbyNPCInfo | null = null;
 
-  constructor(npcManager: NPCManager) {
+  constructor(npcManager: NPCManager, physics?: GroundPhysics) {
     this.npcManager = npcManager;
+    this.physics = physics;
   }
 
   public update(
@@ -100,7 +116,17 @@ export class NPCInteractionManager {
   ): NearbyNPCInfo | null {
     const activeNpcs = this.npcManager.getActiveNPCs();
     const isDialogueOpen = activeDialogueNpcId !== null;
-    const match = findNearestInteractableNPC(playerX, playerZ, activeNpcs, isDialogueOpen);
+    const losChecker: LineOfSightChecker | undefined = this.physics
+      ? (x1, z1, x2, z2) => this.physics!.hasLineOfSightXZ(x1, z1, x2, z2)
+      : undefined;
+
+    const match = findNearestInteractableNPC(
+      playerX,
+      playerZ,
+      activeNpcs,
+      isDialogueOpen,
+      losChecker,
+    );
 
     this.currentNearestNpc = match?.npc ?? null;
     this.currentNearbyInfo = match?.info ?? null;

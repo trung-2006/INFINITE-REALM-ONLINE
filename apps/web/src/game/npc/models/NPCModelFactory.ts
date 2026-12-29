@@ -159,7 +159,7 @@ class ProceduralAnimeNPCModel implements INPCModel {
   private readonly meshes: Mesh[] = [];
   private readonly rig: ProceduralNPCRig;
   private readonly phaseOffset: number;
-  private readonly preset: NPCConfig["visualPreset"];
+  private readonly preset: NPCConfig["visual"]["preset"];
 
   constructor(
     scene: Scene,
@@ -167,17 +167,17 @@ class ProceduralAnimeNPCModel implements INPCModel {
     parent: TransformNode,
     palette: NPCMaterialPalette,
   ) {
-    this.preset = config.visualPreset;
+    this.preset = config.visual.preset;
     this.phaseOffset =
-      config.visualPreset === "aether_guide" ? 0 : config.visualPreset === "blacksmith" ? 2.1 : 4.2;
+      config.visual.preset === "aeliana_guide" ? 0 : config.visual.preset === "blacksmith" ? 2.1 : 4.2;
 
     const prefix = `npc_${config.id}`;
     this.visualRoot = new TransformNode(`${prefix}_visualRoot`, scene);
     this.visualRoot.parent = parent;
     this.visualRoot.rotation.y = config.rotationY;
 
-    const isBlacksmith = config.visualPreset === "blacksmith";
-    const isScholar = config.visualPreset === "scholar";
+    const isBlacksmith = config.visual.preset === "blacksmith";
+    const isScholar = config.visual.preset === "scholar";
     const scaleX = isBlacksmith ? 1.14 : isScholar ? 0.96 : 0.98;
     const baseBodyY = isBlacksmith ? 0.9 : 0.88;
 
@@ -245,8 +245,8 @@ class ProceduralAnimeNPCModel implements INPCModel {
       foot.material = palette.bootDarkMat;
     }
 
-    // Robe skirt for Aether Guide & Scholar, or heavy blacksmith apron
-    if (isScholar || config.visualPreset === "aether_guide") {
+    // Robe skirt for Aeliana Guide & Scholar, or heavy blacksmith apron
+    if (isScholar || config.visual.preset === "aeliana_guide") {
       const robeSkirt = this.track(
         MeshBuilder.CreateCylinder(
           `${prefix}_robeSkirt`,
@@ -312,7 +312,7 @@ class ProceduralAnimeNPCModel implements INPCModel {
     chest.material = primaryMat;
 
     // Role-specific shoulder/mantle details
-    if (config.visualPreset === "aether_guide") {
+    if (config.visual.preset === "aeliana_guide") {
       const mantle = this.track(
         MeshBuilder.CreateCylinder(
           `${prefix}_guideMantle`,
@@ -407,7 +407,7 @@ class ProceduralAnimeNPCModel implements INPCModel {
     bangs.rotation.x = 0.18;
     bangs.material = hairMat;
 
-    if (config.visualPreset === "aether_guide") {
+    if (config.visual.preset === "aeliana_guide") {
       // Flowing long hair + celestial gold circlet
       const backHair = this.track(
         MeshBuilder.CreateCylinder(
@@ -503,7 +503,7 @@ class ProceduralAnimeNPCModel implements INPCModel {
     const propPivot = new TransformNode(`${prefix}_propPivot`, scene);
     let basePropY = 0;
 
-    if (config.visualPreset === "aether_guide") {
+    if (config.visual.preset === "aeliana_guide") {
       // Celestial Guide Staff held in right hand
       rightArmPivot.rotation.x = -0.35;
       propPivot.parent = rightArmPivot;
@@ -601,8 +601,8 @@ class ProceduralAnimeNPCModel implements INPCModel {
       tomeRune.material = palette.scholarRuneMat;
     }
 
-    // Subtle floating overhead NPC marker crystal (visible from gameplay camera)
-    const baseIndicatorY = isScholar ? 2.58 : 2.38;
+    // Subtle floating overhead NPC marker crystal positioned cleanly below the billboard Nameplate
+    const baseIndicatorY = isScholar ? 2.42 : 2.18;
     const indicatorPivot = new TransformNode(`${prefix}_indicatorPivot`, scene);
     indicatorPivot.parent = this.visualRoot;
     indicatorPivot.position.y = baseIndicatorY;

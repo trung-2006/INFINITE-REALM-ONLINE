@@ -18,7 +18,7 @@ export function DialogueBox() {
       className="dialogue-box"
       data-testid="npc-dialogue-box"
       role="dialog"
-      aria-label={`Hội thoại với ${activeDialogue.npcName}`}
+      aria-label={`Hội thoại với ${activeDialogue.speaker}`}
     >
       <div
         className="dialogue-top-accent"
@@ -42,7 +42,7 @@ export function DialogueBox() {
           </span>
           <div className="dialogue-speaker-meta">
             <h2 className="dialogue-npc-name" data-testid="dialogue-npc-name">
-              {activeDialogue.npcName}
+              {activeDialogue.speaker}
             </h2>
             <span className="dialogue-npc-title" data-testid="dialogue-npc-title">
               {activeDialogue.npcTitle}
@@ -62,7 +62,7 @@ export function DialogueBox() {
         </button>
       </header>
 
-      <p className="dialogue-text" data-testid="dialogue-text">
+      <p key={activeDialogue.nodeId} className="dialogue-text" data-testid="dialogue-text">
         {activeDialogue.text}
       </p>
 
@@ -91,7 +91,10 @@ export function DialogueBox() {
                   ? "↩"
                   : "▸"}
             </span>
-            <span>{choice.label}</span>
+            <span className="dialogue-choice-label">{choice.label}</span>
+            {activeDialogue.canContinueWithKey ? (
+              <kbd className="dialogue-continue-kbd">E</kbd>
+            ) : null}
           </button>
         ))}
       </div>
