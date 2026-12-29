@@ -45,6 +45,19 @@ export class SkillResource {
     this.currentMp = Math.min(this.maxMp, this.currentMp + this.regenPerSecond * dt);
   }
 
+  /**
+   * Instant MP restoration (e.g., Mana Potion) while player is alive, clamped to maxMp.
+   */
+  public restore(amount: number, isPlayerDead: boolean): number {
+    if (isPlayerDead || amount <= 0 || this.currentMp >= this.maxMp - 1e-6) {
+      return 0;
+    }
+    const missing = this.maxMp - this.currentMp;
+    const restored = Math.min(missing, amount);
+    this.currentMp = Math.min(this.maxMp, this.currentMp + restored);
+    return Math.round(restored);
+  }
+
   public getSnapshot(): PlayerMPSnapshot {
     return {
       currentMp: Math.floor(this.currentMp),

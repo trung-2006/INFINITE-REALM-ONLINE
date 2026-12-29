@@ -2,7 +2,7 @@
 
 Dự án MMORPG 3D Anime Fantasy chạy trực tiếp trên trình duyệt, xây dựng theo kiến trúc monorepo với frontend 3D (Babylon.js 9), backend API (Express 5), máy chủ realtime (Colyseus 0.18) và định hướng hạ tầng dữ liệu (PostgreSQL + Prisma, Redis).
 
-> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 009** (Audit môi trường, Khởi tạo Monorepo, Nền tảng Web/API/Realtime/Shared, Third-Person Character Controller + 5 Animation, World Environment & Map System Floor 1 với 4 khu vực, Bugfix/Polish Task 005-B, NPC & Interaction Framework với **Aeliana** + 3D Nameplate, Enemy & Combat Framework với 3 Forest Wolf, Character Stats & Progression System, và **Skill System & Active Abilities** với MP `100/100` hồi `5 MP/s`, 4 kỹ năng chủ động phím `1–4`, Skill Hotbar UI & VFX tự dispose — kiểm thử **34/34 PASS** trên GPU Chrome `125.8 FPS` avg, `552` meshes, `0` lỗi console).
+> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 010** (Audit môi trường, Khởi tạo Monorepo, Nền tảng Web/API/Realtime/Shared, Third-Person Character Controller + 5 Animation, World Environment & Map System Floor 1 với 4 khu vực, Bugfix/Polish Task 005-B, NPC & Interaction Framework với **Aeliana** + 3D Nameplate, Enemy & Combat Framework với 3 Forest Wolf, Character Stats & Progression System, Skill System & Active Abilities phím `1–4`, và **Inventory & Loot System** với 30 ô túi đồ phím `B`, ví Gold, loot 3D rơi từ Forest Wolf nhặt bằng `E`, cùng bình hồi HP/MP — kiểm thử **34/34 PASS** trên GPU Chrome `132.1 FPS` avg, `552` meshes, `0` lỗi console).
 
 ---
 
@@ -51,7 +51,8 @@ INFINITE-REALM-ONLINE/
 │   ├── TASK_007_REPORT.md
 │   ├── TASK_008_REPORT.md
 │   ├── TASK_009_REPORT.md
-│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 009)
+│   ├── TASK_010_REPORT.md
+│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 010)
 ├── scripts/
 ├── .gitignore
 ├── .env.example
@@ -90,20 +91,21 @@ npm run build
 - `W / A / S / D`: Di chuyển theo hướng camera
 - `Shift`: Chạy nhanh
 - `Space`: Nhảy
-- `E`: Tương tác mở hội thoại với NPC trong phạm vi
-- `Escape`: Đóng hộp thoại NPC
+- `E`: Tương tác mở hội thoại với NPC hoặc nhặt vật phẩm rơi trên mặt đất (ưu tiên Dialogue → NPC → Loot)
+- `Escape`: Đóng hộp thoại NPC hoặc Túi Đồ
 - `Chuột trái (LMB)` hoặc `J`: Đánh thường cận chiến (có cooldown, kiểm tra tầm & hướng đánh)
 - `1 / 2 / 3 / 4`: Sử dụng kỹ năng chủ động (`Crescent Slash` Lv.1, `Arcane Bolt` Lv.2, `Whirlwind` Lv.3, `Battle Focus` Lv.5)
 - `C`: Mở/đóng bảng Character Status (Level, EXP, cộng điểm STR/VIT/AGI/DEX & Derived Stats)
+- `B`: Mở/đóng Túi Đồ Inventory (30 ô, Gold, xem chi tiết, dùng vật phẩm tiêu hao, bỏ vật phẩm)
 - `Mouse Drag` / `Scroll`: Xoay camera / thu phóng
 - Nút `Debug: ON/OFF`: Bật/tắt bảng telemetry & điểm spawn nhanh 4 zone
 - Nút `MP Test` (`/#mp-test`): Trang kiểm thử kết nối 2 client Colyseus vào room `world`
 
 ---
 
-## 5. Gallery ảnh chụp từng lượt chạy (Task 002 → Task 009)
+## 5. Gallery ảnh chụp từng lượt chạy (Task 002 → Task 010)
 
-Toàn bộ ảnh gốc (58 file PNG) được lưu trong thư mục [`docs/evidence/`](docs/evidence/).
+Toàn bộ ảnh gốc (64 file PNG) được lưu trong thư mục [`docs/evidence/`](docs/evidence/).
 
 ### Task 002 — Khởi tạo cấu trúc Monorepo
 ![VS Code Project Structure](docs/evidence/task002-vscode-structure.png)
@@ -165,6 +167,13 @@ Toàn bộ ảnh gốc (58 file PNG) được lưu trong thư mục [`docs/evide
 | Lên `Level 2` mở khóa `Arcane Bolt` (`2`) | Arcane Bolt trúng Forest Wolf (`-35 HP`, CD `3.8s`) |
 | ![Level 2 Arcane Bolt Unlocked](docs/evidence/task009/04_level2_arcane_bolt_unlocked.png) | ![Arcane Bolt Cast](docs/evidence/task009/05_arcane_bolt_cast.png) |
 
+### Task 010 — Inventory & Loot System (30 Slots + Gold + 3D Ground Loot + Potions — 34/34 PASS)
+| Mở Túi Đồ (`B` — 30 ô, `0 Gold`, chi tiết vật phẩm) | Rơi `Wolf Fang ×2` + Prompt `[E] Nhặt vật phẩm` (`127 FPS`) |
+| :---: | :---: |
+| ![Inventory Item Detail](docs/evidence/task010/02_inventory_item_detail.png) | ![Wolf Loot Drop Prompt](docs/evidence/task010/03_wolf_loot_drop_prompt.png) |
+| Sau khi nhặt bằng `E` (`Bag 3/30`, `138 FPS`) | Character Status (`C`) + Inventory (`B`) + Skill Hotbar (Không chồng lấn) |
+| ![Loot Picked Up Toast](docs/evidence/task010/04_loot_picked_up_toast.png) | ![Inventory Status Hotbar Layout](docs/evidence/task010/06_inventory_status_hotbar_layout.png) |
+
 ---
 
 ## 6. Tài liệu & Báo cáo dự án
@@ -182,3 +191,4 @@ Toàn bộ ảnh gốc (58 file PNG) được lưu trong thư mục [`docs/evide
 - [docs/TASK_007_REPORT.md](docs/TASK_007_REPORT.md) — Task 007: Enemy & Combat Framework
 - [docs/TASK_008_REPORT.md](docs/TASK_008_REPORT.md) — Task 008: Character Stats & Progression System
 - [docs/TASK_009_REPORT.md](docs/TASK_009_REPORT.md) — Task 009: Skill System & Active Abilities
+- [docs/TASK_010_REPORT.md](docs/TASK_010_REPORT.md) — Task 010: Inventory & Loot System

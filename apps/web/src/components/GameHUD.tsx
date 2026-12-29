@@ -3,7 +3,9 @@ import type { ZoneId } from "../game/world/config/ZoneConfig";
 import { useGameStore } from "../stores/useGameStore";
 import { CharacterStatusPanel } from "./CharacterStatusPanel";
 import { DialogueBox } from "./DialogueBox";
+import { InventoryPanel } from "./InventoryPanel";
 import { SkillHotbar } from "./SkillHotbar";
+import { RARITY_COLORS } from "../game/inventory/config/ItemConfig";
 
 interface GameHUDProps {
   readonly onOpenMultiplayerTest: () => void;
@@ -27,6 +29,8 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
   const toggleDebug = useGameStore((state) => state.toggleDebug);
   const statusPanelOpen = useGameStore((state) => state.statusPanelOpen);
   const toggleStatusPanel = useGameStore((state) => state.toggleStatusPanel);
+  const inventoryPanelOpen = useGameStore((state) => state.inventoryPanelOpen);
+  const toggleInventoryPanel = useGameStore((state) => state.toggleInventoryPanel);
   const mouseSensitivity = useGameStore((state) => state.mouseSensitivity);
   const setMouseSensitivity = useGameStore((state) => state.setMouseSensitivity);
   const requestSpawnAtZone = useGameStore((state) => state.requestSpawnAtZone);
@@ -34,7 +38,9 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
   const combat = useGameStore((state) => state.combat);
   const progression = useGameStore((state) => state.progression);
   const skills = useGameStore((state) => state.skills);
+  const inventory = useGameStore((state) => state.inventory);
   const nearbyNpc = useGameStore((state) => state.nearbyNpc);
+  const nearbyLoot = useGameStore((state) => state.nearbyLoot);
   const activeDialogue = useGameStore((state) => state.activeDialogue);
 
   const keys = telemetry.activeKeys;
@@ -141,6 +147,9 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
       {/* Character Status Panel (Left-Side Non-Blocking Drawer) */}
       <CharacterStatusPanel />
 
+      {/* Center Inventory Panel (30 Slots + Gold + Item Inspector) */}
+      <InventoryPanel />
+
       {/* Critical Hit Pop Notification */}
       {combat.lastCriticalText ? (
         <div className="hud-crit-toast" data-testid="hud-crit-toast" role="status">
@@ -193,8 +202,8 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
         </div>
       ) : null}
 
-      {/* Bottom-Center: Nearby NPC Interaction Prompt */}
-      {!activeDialogue && nearbyNpc ? (
+      {/* Bottom-Center: Nearby NPC Interaction Prompt (Priority over Loot) */}
+      {!activeDialogue && !inventoryPanelOpen && nearbyNpc ? (
         <div
           className="hud-npc-prompt"
           data-testid="npc-interaction-prompt"
@@ -219,8 +228,56 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
         </div>
       ) : null}
 
+      {/* Bottom-Center: Nearby Ground Loot Pickup Prompt */}
+      {!activeDialogue && !inventoryPanelOpen && !nearbyNpc && nearbyLoot ? (
+        <div
+          className="hud-npc-prompt hud-loot-prompt"
+          data-testid="loot-interaction-prompt"
+          style={{ borderColor: RARITY_COLORS[nearbyLoot.rarity] }}
+        >
+          <span
+            className="hud-npc-prompt-icon"
+            style={{
+              color: RARITY_COLORS[nearbyLoot.rarity],
+              borderColor: RARITY_COLORS[nearbyLoot.rarity],
+            }}
+            aria-hidden="true"
+          >
+            {nearbyLoot.icon}
+          </span>
+          <div className="hud-npc-prompt-info">
+            <div className="hud-npc-prompt-title-row">
+              <strong
+                data-testid="loot-prompt-name"
+                style={{ color: RARITY_COLORS[nearbyLoot.rarity] }}
+              >
+                {nearbyLoot.itemName}
+                {nearbyLoot.quantity > 1 ? ` ×${nearbyLoot.quantity}` : ""}
+              </strong>
+              <span className="hud-npc-prompt-role">{nearbyLoot.distance.toFixed(1)}m</span>
+            </div>
+            <div className="hud-npc-prompt-action" data-testid="loot-prompt-action">
+              <span>[E] Nhặt vật phẩm</span>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Floating Inventory / Loot Toast when Inventory Panel is closed */}
+      {!activeDialogue && !inventoryPanelOpen && inventory.feedbackMessage ? (
+        <div
+          className={`hud-loot-toast ${
+            inventory.feedbackIsError ? "skill-feedback-error" : "skill-feedback-ok"
+          }`}
+          data-testid="hud-inventory-toast"
+          role="status"
+        >
+          {inventory.feedbackMessage}
+        </div>
+      ) : null}
+
       {/* Bottom-Center: Contextual Landmark / Future Dungeon Interaction Prompt */}
-      {!activeDialogue && !nearbyNpc && telemetry.nearbyInteraction ? (
+      {!activeDialogue && !inventoryPanelOpen && !nearbyNpc && !nearbyLoot && telemetry.nearbyInteraction ? (
         <div className="hud-interaction-banner" data-testid="hud-interaction-prompt">
           <strong>{telemetry.nearbyInteraction.label}</strong>
           <span>{telemetry.nearbyInteraction.description}</span>
@@ -239,6 +296,17 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
           >
             {telemetry.animationState}
           </span>
+          <button
+            type="button"
+            className={`hud-btn ${inventoryPanelOpen ? "hud-btn-active" : ""}`}
+            data-testid="toggle-inventory-btn"
+            onClick={toggleInventoryPanel}
+          >
+            Bag [B]
+            <span className="hud-btn-count" data-testid="hud-bag-count">
+              {inventory.usedSlots}/{inventory.capacity}
+            </span>
+          </button>
           <button
             type="button"
             className={`hud-btn ${statusPanelOpen ? "hud-btn-active" : ""}`}
@@ -435,6 +503,10 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
           <div className="control-group">
             <kbd className="keycap">C</kbd>
             <span>Chỉ số</span>
+          </div>
+          <div className="control-group">
+            <kbd className="keycap">B</kbd>
+            <span>Túi đồ</span>
           </div>
           <div className="control-group">
             <kbd className="keycap keycap-wide">Mouse</kbd>

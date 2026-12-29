@@ -20,6 +20,7 @@ export class EnemyEntity {
   private hitFlashTimer = 0;
   private deathFadeTimer = 0;
   private rewardGranted = false;
+  private lootClaimed = false;
   private disposed = false;
 
   constructor(
@@ -122,6 +123,18 @@ export class EnemyEntity {
   }
 
   /**
+   * Guards loot generation so loot is rolled at most once per death cycle.
+   * Reset cleanly on respawn() without coupling loot table config into EnemyEntity.
+   */
+  public claimLootOnce(): boolean {
+    if (this.disposed || !this.health.isDead() || this.lootClaimed) {
+      return false;
+    }
+    this.lootClaimed = true;
+    return true;
+  }
+
+  /**
    * Restores enemy to spawn position with full HP and active IDLE AI.
    */
   public respawn(): void {
@@ -130,6 +143,7 @@ export class EnemyEntity {
     }
     this.health.reset();
     this.rewardGranted = false;
+    this.lootClaimed = false;
     this.rootNode.position.set(
       this.config.spawnPosition.x,
       this.config.spawnPosition.y,

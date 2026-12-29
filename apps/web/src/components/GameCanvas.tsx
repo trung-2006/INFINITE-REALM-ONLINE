@@ -12,8 +12,12 @@ export function GameCanvas() {
   const setCombat = useGameStore((state) => state.setCombat);
   const setProgression = useGameStore((state) => state.setProgression);
   const setSkills = useGameStore((state) => state.setSkills);
+  const setInventory = useGameStore((state) => state.setInventory);
   const toggleStatusPanel = useGameStore((state) => state.toggleStatusPanel);
+  const inventoryPanelOpen = useGameStore((state) => state.inventoryPanelOpen);
+  const setInventoryPanelOpen = useGameStore((state) => state.setInventoryPanelOpen);
   const setNearbyNpc = useGameStore((state) => state.setNearbyNpc);
+  const setNearbyLoot = useGameStore((state) => state.setNearbyLoot);
   const setActiveDialogue = useGameStore((state) => state.setActiveDialogue);
   const mouseSensitivity = useGameStore((state) => state.mouseSensitivity);
   const pendingZoneSpawn = useGameStore((state) => state.pendingZoneSpawn);
@@ -27,6 +31,10 @@ export function GameCanvas() {
   );
   const pendingSkillCast = useGameStore((state) => state.pendingSkillCast);
   const clearPendingSkillCast = useGameStore((state) => state.clearPendingSkillCast);
+  const pendingInventoryUse = useGameStore((state) => state.pendingInventoryUse);
+  const clearPendingInventoryUse = useGameStore((state) => state.clearPendingInventoryUse);
+  const pendingInventoryDrop = useGameStore((state) => state.pendingInventoryDrop);
+  const clearPendingInventoryDrop = useGameStore((state) => state.clearPendingInventoryDrop);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -59,11 +67,23 @@ export function GameCanvas() {
           onSkillsChange: (skills) => {
             setSkills(skills);
           },
+          onInventoryChange: (inventory) => {
+            setInventory(inventory);
+          },
           onToggleStatusPanel: () => {
             toggleStatusPanel();
           },
+          onInventoryOpenChange: (open) => {
+            setInventoryPanelOpen(open);
+            if (!open && document.activeElement instanceof HTMLButtonElement) {
+              document.activeElement.blur();
+            }
+          },
           onNearbyNpcChange: (nearbyNpc) => {
             setNearbyNpc(nearbyNpc);
+          },
+          onNearbyLootChange: (nearbyLoot) => {
+            setNearbyLoot(nearbyLoot);
           },
           onDialogueChange: (dialogue) => {
             setActiveDialogue(dialogue);
@@ -85,7 +105,9 @@ export function GameCanvas() {
 
     return () => {
       setNearbyNpc(null);
+      setNearbyLoot(null);
       setActiveDialogue(null);
+      setInventoryPanelOpen(false);
       instance?.dispose();
       if (engineRef.current === instance) {
         engineRef.current = null;
@@ -98,10 +120,17 @@ export function GameCanvas() {
     setCombat,
     setProgression,
     setSkills,
+    setInventory,
     toggleStatusPanel,
+    setInventoryPanelOpen,
     setNearbyNpc,
+    setNearbyLoot,
     setActiveDialogue,
   ]);
+
+  useEffect(() => {
+    engineRef.current?.setInventoryOpen(inventoryPanelOpen);
+  }, [inventoryPanelOpen]);
 
   useEffect(() => {
     engineRef.current?.setMouseSensitivity(mouseSensitivity);
@@ -145,6 +174,25 @@ export function GameCanvas() {
     engineRef.current?.castSkillBySlot(pendingSkillCast.slot);
     clearPendingSkillCast();
   }, [pendingSkillCast, clearPendingSkillCast]);
+
+  useEffect(() => {
+    if (!pendingInventoryUse) {
+      return;
+    }
+    engineRef.current?.useInventorySlot(pendingInventoryUse.slotIndex);
+    clearPendingInventoryUse();
+  }, [pendingInventoryUse, clearPendingInventoryUse]);
+
+  useEffect(() => {
+    if (!pendingInventoryDrop) {
+      return;
+    }
+    engineRef.current?.dropInventorySlot(
+      pendingInventoryDrop.slotIndex,
+      pendingInventoryDrop.quantity,
+    );
+    clearPendingInventoryDrop();
+  }, [pendingInventoryDrop, clearPendingInventoryDrop]);
 
   return (
     <canvas

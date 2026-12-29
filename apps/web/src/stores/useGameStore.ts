@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import type { CombatHUDState } from "../game/combat/Combat.types";
+import { INVENTORY_CAPACITY } from "../game/inventory/config/ItemConfig";
+import type { InventoryHUDState, NearbyLootInfo } from "../game/inventory/types/Item.types";
 import type { ActiveDialogueSnapshot, NearbyNPCInfo } from "../game/npc/types/NPC.types";
 import { DEFAULT_PROGRESSION_CONFIG } from "../game/progression/config/ProgressionConfig";
 import { calculateDerivedStats } from "../game/progression/DerivedStatsCalculator";
@@ -165,6 +167,23 @@ const DEFAULT_SKILLS_STATE: SkillHUDState = {
   feedbackTimestamp: null,
 };
 
+const DEFAULT_INVENTORY_STATE: InventoryHUDState = {
+  capacity: INVENTORY_CAPACITY,
+  usedSlots: 0,
+  isFull: false,
+  gold: 0,
+  slots: Array.from({ length: INVENTORY_CAPACITY }, (_, slotIndex) => ({
+    slotIndex,
+    itemId: null,
+    quantity: 0,
+    item: null,
+  })),
+  feedbackMessage: null,
+  feedbackIsError: false,
+  feedbackTimestamp: null,
+  activeDropCount: 0,
+};
+
 export interface PendingDialogueChoice {
   readonly choiceId: string;
   readonly seq: number;
@@ -180,36 +199,58 @@ export interface PendingSkillCast {
   readonly seq: number;
 }
 
+export interface PendingInventoryUse {
+  readonly slotIndex: number;
+  readonly seq: number;
+}
+
+export interface PendingInventoryDrop {
+  readonly slotIndex: number;
+  readonly quantity: number;
+  readonly seq: number;
+}
+
 interface GameStore {
   engineStatus: EngineStatus;
   engineError: string | null;
   sceneInfo: SceneInfo;
   debugEnabled: boolean;
   statusPanelOpen: boolean;
+  inventoryPanelOpen: boolean;
+  selectedInventorySlot: number | null;
   mouseSensitivity: number;
   telemetry: GameplayTelemetry;
   combat: CombatHUDState;
   progression: ProgressionSnapshot;
   skills: SkillHUDState;
+  inventory: InventoryHUDState;
   nearbyNpc: NearbyNPCInfo | null;
+  nearbyLoot: NearbyLootInfo | null;
   activeDialogue: ActiveDialogueSnapshot | null;
   pendingZoneSpawn: ZoneId | null;
   pendingDialogueChoice: PendingDialogueChoice | null;
   pendingDialogueCloseSeq: number;
   pendingAttributeAllocation: PendingAttributeAllocation | null;
   pendingSkillCast: PendingSkillCast | null;
+  pendingInventoryUse: PendingInventoryUse | null;
+  pendingInventoryDrop: PendingInventoryDrop | null;
   setEngineStatus: (status: EngineStatus, error?: string) => void;
   setSceneInfo: (info: SceneInfo) => void;
   toggleDebug: () => void;
   setDebugEnabled: (enabled: boolean) => void;
   toggleStatusPanel: () => void;
   setStatusPanelOpen: (open: boolean) => void;
+  toggleInventoryPanel: () => void;
+  setInventoryPanelOpen: (open: boolean) => void;
+  setSelectedInventorySlot: (slotIndex: number | null) => void;
   setMouseSensitivity: (sensitivity: number) => void;
   setTelemetry: (telemetry: GameplayTelemetry) => void;
   setCombat: (combat: CombatHUDState) => void;
   setProgression: (progression: ProgressionSnapshot) => void;
   setSkills: (skills: SkillHUDState) => void;
+  setInventory: (inventory: InventoryHUDState) => void;
   setNearbyNpc: (nearbyNpc: NearbyNPCInfo | null) => void;
+  setNearbyLoot: (nearbyLoot: NearbyLootInfo | null) => void;
   setActiveDialogue: (dialogue: ActiveDialogueSnapshot | null) => void;
   requestSpawnAtZone: (zoneId: ZoneId) => void;
   clearPendingZoneSpawn: () => void;
@@ -220,6 +261,10 @@ interface GameStore {
   clearPendingAttributeAllocation: () => void;
   requestCastSkill: (slot: SkillSlotNumber) => void;
   clearPendingSkillCast: () => void;
+  requestUseInventorySlot: (slotIndex: number) => void;
+  clearPendingInventoryUse: () => void;
+  requestDropInventorySlot: (slotIndex: number, quantity?: number) => void;
+  clearPendingInventoryDrop: () => void;
 }
 
 export const useGameStore = create<GameStore>((set) => ({
@@ -228,18 +273,24 @@ export const useGameStore = create<GameStore>((set) => ({
   sceneInfo: { meshCount: 0, colliderCount: 0, npcCount: 0, enemyCount: 0 },
   debugEnabled: true,
   statusPanelOpen: false,
+  inventoryPanelOpen: false,
+  selectedInventorySlot: null,
   mouseSensitivity: 1.0,
   telemetry: DEFAULT_TELEMETRY,
   combat: DEFAULT_COMBAT_STATE,
   progression: DEFAULT_PROGRESSION_STATE,
   skills: DEFAULT_SKILLS_STATE,
+  inventory: DEFAULT_INVENTORY_STATE,
   nearbyNpc: null,
+  nearbyLoot: null,
   activeDialogue: null,
   pendingZoneSpawn: null,
   pendingDialogueChoice: null,
   pendingDialogueCloseSeq: 0,
   pendingAttributeAllocation: null,
   pendingSkillCast: null,
+  pendingInventoryUse: null,
+  pendingInventoryDrop: null,
   setEngineStatus: (status, error) =>
     set({
       engineStatus: status,
@@ -250,13 +301,21 @@ export const useGameStore = create<GameStore>((set) => ({
   setDebugEnabled: (enabled) => set({ debugEnabled: enabled }),
   toggleStatusPanel: () => set((state) => ({ statusPanelOpen: !state.statusPanelOpen })),
   setStatusPanelOpen: (open) => set({ statusPanelOpen: open }),
+  toggleInventoryPanel: () =>
+    set((state) => ({
+      inventoryPanelOpen: state.activeDialogue ? false : !state.inventoryPanelOpen,
+    })),
+  setInventoryPanelOpen: (open) => set({ inventoryPanelOpen: open }),
+  setSelectedInventorySlot: (slotIndex) => set({ selectedInventorySlot: slotIndex }),
   setMouseSensitivity: (sensitivity) =>
     set({ mouseSensitivity: Math.min(2.5, Math.max(0.4, sensitivity)) }),
   setTelemetry: (telemetry) => set({ telemetry }),
   setCombat: (combat) => set({ combat }),
   setProgression: (progression) => set({ progression }),
   setSkills: (skills) => set({ skills }),
+  setInventory: (inventory) => set({ inventory }),
   setNearbyNpc: (nearbyNpc) => set({ nearbyNpc }),
+  setNearbyLoot: (nearbyLoot) => set({ nearbyLoot }),
   setActiveDialogue: (activeDialogue) => set({ activeDialogue }),
   requestSpawnAtZone: (zoneId) => set({ pendingZoneSpawn: zoneId }),
   clearPendingZoneSpawn: () => set({ pendingZoneSpawn: null }),
@@ -288,4 +347,21 @@ export const useGameStore = create<GameStore>((set) => ({
       },
     })),
   clearPendingSkillCast: () => set({ pendingSkillCast: null }),
+  requestUseInventorySlot: (slotIndex) =>
+    set((state) => ({
+      pendingInventoryUse: {
+        slotIndex,
+        seq: (state.pendingInventoryUse?.seq ?? 0) + 1,
+      },
+    })),
+  clearPendingInventoryUse: () => set({ pendingInventoryUse: null }),
+  requestDropInventorySlot: (slotIndex, quantity = 1) =>
+    set((state) => ({
+      pendingInventoryDrop: {
+        slotIndex,
+        quantity,
+        seq: (state.pendingInventoryDrop?.seq ?? 0) + 1,
+      },
+    })),
+  clearPendingInventoryDrop: () => set({ pendingInventoryDrop: null }),
 }));

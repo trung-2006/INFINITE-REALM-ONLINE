@@ -44,6 +44,20 @@ export class PlayerHealth {
     return applied;
   }
 
+  /**
+   * Restores HP while player is alive, strictly clamped to maxHp.
+   * Never revives a DEAD player and never exceeds maxHp.
+   */
+  public heal(amount: number): number {
+    if (this.isDead() || amount <= 0 || this.currentHp >= this.maxHp) {
+      return 0;
+    }
+    const missing = this.maxHp - this.currentHp;
+    const restored = Math.min(missing, Math.round(amount));
+    this.currentHp = Math.min(this.maxHp, this.currentHp + restored);
+    return restored;
+  }
+
   public getSnapshot(): PlayerHealthSnapshot {
     const dead = this.isDead();
     return {

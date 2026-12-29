@@ -26,6 +26,7 @@ export interface CombatCallbacks {
   readonly onPlayerHurtAnim?: () => void;
   readonly onPlayerDeath?: () => void;
   readonly onPlayerLevelUp?: (newLevel: number, pointsGained: number) => void;
+  readonly onEnemyKilled?: (enemy: EnemyEntity) => void;
 }
 
 /**
@@ -238,6 +239,7 @@ export class CombatManager {
       if (killed) {
         killedEnemyIds.push(enemy.getId());
         this.enemyManager.notifyEnemyKilled(enemy);
+        this.callbacks.onEnemyKilled?.(enemy);
         this.effects?.spawnDeathBurst(ePos);
         this.pushEvent(
           "system",
@@ -342,6 +344,7 @@ export class CombatManager {
     let levelsGained = 0;
     if (killed) {
       this.enemyManager.notifyEnemyKilled(enemy);
+      this.callbacks.onEnemyKilled?.(enemy);
       this.effects?.spawnDeathBurst(ePos);
       this.pushEvent(
         "system",

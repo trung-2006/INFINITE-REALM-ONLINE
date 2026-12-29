@@ -16,6 +16,11 @@ import { CombatManager } from "../combat/CombatManager";
 import { PlayerHealth } from "../combat/PlayerHealth";
 import { EnemyManager } from "../enemy/EnemyManager";
 import { InputManager } from "../input/InputManager";
+import { STARTER_CONSUMABLES } from "../inventory/config/ItemConfig";
+import { InventoryManager } from "../inventory/InventoryManager";
+import { ItemUseManager } from "../inventory/ItemUseManager";
+import { LootDropManager } from "../inventory/LootDropManager";
+import type { InventoryHUDState, NearbyLootInfo } from "../inventory/types/Item.types";
 import { NPCDialogueManager } from "../npc/NPCDialogueManager";
 import { NPCInteractionManager } from "../npc/NPCInteractionManager";
 import { NPCManager } from "../npc/NPCManager";
@@ -41,8 +46,11 @@ export interface GameEngineCallbacks {
   readonly onCombatChange?: (combat: CombatHUDState) => void;
   readonly onProgressionChange?: (progression: ProgressionSnapshot) => void;
   readonly onSkillsChange?: (skills: SkillHUDState) => void;
+  readonly onInventoryChange?: (inventory: InventoryHUDState) => void;
   readonly onToggleStatusPanel?: () => void;
+  readonly onInventoryOpenChange?: (open: boolean) => void;
   readonly onNearbyNpcChange?: (nearbyNpc: NearbyNPCInfo | null) => void;
+  readonly onNearbyLootChange?: (nearbyLoot: NearbyLootInfo | null) => void;
   readonly onDialogueChange?: (dialogue: ActiveDialogueSnapshot | null) => void;
 }
 
@@ -69,18 +77,24 @@ export class GameEngine {
   private readonly combatEffects: CombatEffects;
   private readonly combatManager: CombatManager;
   private readonly skillManager: SkillManager;
+  private readonly inventoryManager: InventoryManager;
+  private readonly itemUseManager: ItemUseManager;
+  private readonly lootDropManager: LootDropManager;
   private readonly character: PlayerCharacter;
   private readonly camera: ThirdPersonCamera;
   private readonly controller: CharacterController;
   private readonly callbacks: GameEngineCallbacks;
 
   private isDisposed = false;
+  private inventoryOpen = false;
   private elapsedSeconds = 0;
   private telemetryAccumulator = 0;
   private lastTelemetry: GameplayTelemetry | null = null;
   private lastNearbyNpcId: string | null = null;
+  private lastNearbyLootKey: string | null = null;
   private unsubscribeDialogue: (() => void) | null = null;
   private unsubscribeProgression: (() => void) | null = null;
+  private unsubscribeInventory: (() => void) | null = null;
 
   private readonly handleResize = (): void => {
     if (!this.isDisposed) {
@@ -160,6 +174,12 @@ export class GameEngine {
       new CharacterAnimator(),
     );
 
+    this.inventoryManager = new InventoryManager();
+    for (const starter of STARTER_CONSUMABLES) {
+      this.inventoryManager.addItem(starter.itemId, starter.quantity, true);
+    }
+    this.lootDropManager = new LootDropManager(this.scene, this.physics, this.inventoryManager);
+
     this.combatManager = new CombatManager(this.enemyManager, this.playerHealth, this.physics, {
       progression: this.progressionManager,
       effects: this.combatEffects,
@@ -171,7 +191,17 @@ export class GameEngine {
           if (this.npcDialogueManager.isDialogueOpen()) {
             this.npcDialogueManager.closeDialogue();
           }
+          if (this.inventoryOpen) {
+            this.setInventoryOpen(false);
+          }
           this.input.resetAll();
+        },
+        onEnemyKilled: (enemy) => {
+          const drops = this.lootDropManager.spawnLootForEnemy(enemy);
+          if (drops.length > 0) {
+            const label = drops.map((d) => `${d.item.name} ×${d.getQuantity()}`).join(", ");
+            this.combatManager.pushSystemEvent(`${enemy.config.name} rơi vật phẩm: ${label}`);
+          }
         },
       },
     });
@@ -188,6 +218,17 @@ export class GameEngine {
       },
     );
 
+    this.itemUseManager = new ItemUseManager(
+      this.inventoryManager.itemDb,
+      this.playerHealth,
+      this.skillManager.mp,
+    );
+    this.inventoryManager.setItemUseManager(this.itemUseManager);
+
+    this.unsubscribeInventory = this.inventoryManager.subscribe((snapshot) => {
+      this.callbacks.onInventoryChange?.(snapshot);
+    });
+
     this.unsubscribeProgression = this.progressionManager.subscribe((snapshot) => {
       this.playerHealth.setMaxHp(snapshot.derivedStats.maxHp);
       this.callbacks.onProgressionChange?.(snapshot);
@@ -197,9 +238,13 @@ export class GameEngine {
 
     this.unsubscribeDialogue = this.npcDialogueManager.subscribe((dialogue) => {
       const isOpen = dialogue !== null;
+      if (isOpen && this.inventoryOpen) {
+        this.setInventoryOpen(false);
+      }
       const wasLocked = this.controller.isControlLocked();
-      this.controller.setControlLocked(isOpen);
-      if (wasLocked && !isOpen) {
+      const shouldLock = isOpen || this.inventoryOpen;
+      this.controller.setControlLocked(shouldLock);
+      if (wasLocked && !shouldLock) {
         // Reset held movement/action keys when leaving dialogue so no key can ever stick
         this.input.resetAll();
       }
@@ -218,16 +263,26 @@ export class GameEngine {
       const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
       this.elapsedSeconds += dt;
 
-      // 1. Handle Escape (close dialogue) and KeyC (toggle Character Status panel)
-      if (this.input.consumeCancelPress() && this.npcDialogueManager.isDialogueOpen()) {
-        this.npcDialogueManager.closeDialogue();
+      // 1. Handle Escape (close dialogue or inventory), KeyC (Status) & KeyB (Inventory)
+      if (this.input.consumeCancelPress()) {
+        if (this.npcDialogueManager.isDialogueOpen()) {
+          this.npcDialogueManager.closeDialogue();
+        } else if (this.inventoryOpen) {
+          this.setInventoryOpen(false);
+        }
       }
       if (this.input.consumeStatusTogglePress()) {
         this.callbacks.onToggleStatusPanel?.();
       }
+      if (this.input.consumeInventoryTogglePress()) {
+        if (!this.npcDialogueManager.isDialogueOpen()) {
+          this.setInventoryOpen(!this.inventoryOpen);
+        }
+      }
 
-      // 2. Update NPC idle animations and proximity detection
+      // 2. Update NPC idle animations, ground loot drops, and proximity detection
       this.npcManager.update(dt, this.elapsedSeconds);
+      this.lootDropManager.update(dt, this.elapsedSeconds);
       const preMovePos = this.character.getPosition();
       let nearbyNpc = this.npcInteractionManager.update(
         preMovePos.x,
@@ -235,26 +290,36 @@ export class GameEngine {
         this.npcDialogueManager.getActiveNPCId(),
       );
 
-      // 3. Handle E key (edge-triggered, non-repeating): open nearest NPC dialogue or advance single-choice node
+      let combatStateDirty = false;
+      let skillStateDirty = false;
+
+      // 3. Handle E key with strict single-target priority:
+      //    Priority 1: Open Dialogue -> continue/close dialogue
+      //    Priority 2: Nearest valid NPC -> open NPC dialogue
+      //    Priority 3: Nearest valid Loot -> pick up loot into Inventory
       if (this.input.consumeInteractPress()) {
-        if (!this.playerHealth.isDead()) {
-          if (!this.npcDialogueManager.isDialogueOpen()) {
-            const nearestEntity = this.npcInteractionManager.getNearestInteractableEntity();
-            if (nearestEntity) {
-              this.npcDialogueManager.openDialogue(nearestEntity);
-              nearbyNpc = this.npcInteractionManager.update(
-                preMovePos.x,
-                preMovePos.z,
-                this.npcDialogueManager.getActiveNPCId(),
-              );
-            }
-          } else {
-            this.npcDialogueManager.continueWithKey();
+        if (this.npcDialogueManager.isDialogueOpen()) {
+          this.npcDialogueManager.continueWithKey();
+          nearbyNpc = this.npcInteractionManager.update(
+            preMovePos.x,
+            preMovePos.z,
+            this.npcDialogueManager.getActiveNPCId(),
+          );
+        } else if (!this.playerHealth.isDead() && !this.inventoryOpen) {
+          const nearestEntity = this.npcInteractionManager.getNearestInteractableEntity();
+          if (nearestEntity) {
+            this.npcDialogueManager.openDialogue(nearestEntity);
             nearbyNpc = this.npcInteractionManager.update(
               preMovePos.x,
               preMovePos.z,
               this.npcDialogueManager.getActiveNPCId(),
             );
+          } else {
+            const pickup = this.lootDropManager.tryPickupNearest(preMovePos.x, preMovePos.z);
+            if (pickup.pickedUp || pickup.reason === "INVENTORY_FULL") {
+              this.combatManager.pushSystemEvent(pickup.message);
+              combatStateDirty = true;
+            }
           }
         }
       }
@@ -265,12 +330,23 @@ export class GameEngine {
         this.callbacks.onNearbyNpcChange?.(nearbyNpc);
       }
 
+      // Suppress Loot prompt whenever Dialogue/Inventory is open or an NPC has E priority
+      const nearbyLoot =
+        !this.npcDialogueManager.isDialogueOpen() && !this.inventoryOpen && !nearbyNpc
+          ? this.lootDropManager.findNearestLoot(preMovePos.x, preMovePos.z)
+          : null;
+      const nextLootKey = nearbyLoot ? `${nearbyLoot.dropId}:${nearbyLoot.quantity}` : null;
+      if (nextLootKey !== this.lastNearbyLootKey) {
+        this.lastNearbyLootKey = nextLootKey;
+        this.callbacks.onNearbyLootChange?.(nearbyLoot);
+      }
+
       // 4. Handle Player Normal Attack (Left Click / J) & Active Skills (1–4)
       this.combatManager.update(dt);
       const isActionBlocked =
-        this.npcDialogueManager.isDialogueOpen() || this.playerHealth.isDead();
-      let combatStateDirty = false;
-      let skillStateDirty = false;
+        this.npcDialogueManager.isDialogueOpen() ||
+        this.inventoryOpen ||
+        this.playerHealth.isDead();
 
       if (this.input.consumeAttackPress()) {
         const outcome = this.combatManager.tryPlayerAttack(
@@ -295,8 +371,10 @@ export class GameEngine {
         combatStateDirty = true;
       }
 
-      // 5. Keep controller lock synced with dialogue & life state, then step player, enemies, skills, VFX & world
-      this.controller.setControlLocked(this.npcDialogueManager.isDialogueOpen());
+      // 5. Keep controller lock synced with dialogue, inventory & life state, then step player, enemies, skills, VFX & world
+      this.controller.setControlLocked(
+        this.npcDialogueManager.isDialogueOpen() || this.inventoryOpen,
+      );
       const snapshot = this.controller.update(dt);
       const charPos = this.character.getPosition();
 
@@ -369,6 +447,7 @@ export class GameEngine {
         this.callbacks.onTelemetry?.(telemetry);
         this.callbacks.onCombatChange?.(this.combatManager.getHUDState(charPos));
         this.callbacks.onSkillsChange?.(this.skillManager.getHUDState());
+        this.callbacks.onInventoryChange?.(this.inventoryManager.getInventorySnapshot());
       }
     });
 
@@ -382,7 +461,57 @@ export class GameEngine {
     );
     this.callbacks.onProgressionChange?.(this.progressionManager.getSnapshot());
     this.callbacks.onSkillsChange?.(this.skillManager.getHUDState());
+    this.callbacks.onInventoryChange?.(this.inventoryManager.getInventorySnapshot());
     this.callbacks.onCombatChange?.(this.combatManager.getHUDState(this.character.getPosition()));
+  }
+
+  public setInventoryOpen(open: boolean): void {
+    if (this.isDisposed) {
+      return;
+    }
+    const nextOpen = open && !this.npcDialogueManager.isDialogueOpen();
+    if (this.inventoryOpen === nextOpen) {
+      return;
+    }
+    const wasLocked = this.controller.isControlLocked();
+    this.inventoryOpen = nextOpen;
+    const shouldLock = this.npcDialogueManager.isDialogueOpen() || this.inventoryOpen;
+    this.controller.setControlLocked(shouldLock);
+    if (wasLocked && !shouldLock) {
+      this.input.resetAll();
+    } else if (shouldLock) {
+      // Clear queued attack/skill/jump presses when opening inventory
+      this.input.resetAll();
+    }
+    this.callbacks.onInventoryOpenChange?.(this.inventoryOpen);
+  }
+
+  public useInventorySlot(slotIndex: number): boolean {
+    if (this.isDisposed) {
+      return false;
+    }
+    const result = this.inventoryManager.useItem(slotIndex);
+    if (result.used) {
+      this.combatManager.pushSystemEvent(result.message);
+    }
+    const charPos = this.character.getPosition();
+    this.callbacks.onInventoryChange?.(this.inventoryManager.getInventorySnapshot());
+    this.callbacks.onCombatChange?.(this.combatManager.getHUDState(charPos));
+    this.callbacks.onSkillsChange?.(this.skillManager.getHUDState());
+    return result.used;
+  }
+
+  public dropInventorySlot(slotIndex: number, quantity = 1): boolean {
+    if (this.isDisposed) {
+      return false;
+    }
+    const result = this.inventoryManager.removeItemAtSlot(slotIndex, quantity);
+    if (result.success) {
+      this.combatManager.pushSystemEvent(result.message);
+      this.callbacks.onCombatChange?.(this.combatManager.getHUDState(this.character.getPosition()));
+    }
+    this.callbacks.onInventoryChange?.(this.inventoryManager.getInventorySnapshot());
+    return result.success;
   }
 
   public castSkillBySlot(slot: SkillSlotNumber): boolean {
@@ -390,7 +519,9 @@ export class GameEngine {
       return false;
     }
     const isActionBlocked =
-      this.npcDialogueManager.isDialogueOpen() || this.playerHealth.isDead();
+      this.npcDialogueManager.isDialogueOpen() ||
+      this.inventoryOpen ||
+      this.playerHealth.isDead();
     const charPos = this.character.getPosition();
     const result = this.skillManager.tryUseSkillBySlot(
       slot,
@@ -470,6 +601,10 @@ export class GameEngine {
     this.unsubscribeDialogue = null;
     this.unsubscribeProgression?.();
     this.unsubscribeProgression = null;
+    this.unsubscribeInventory?.();
+    this.unsubscribeInventory = null;
+    this.lootDropManager.dispose();
+    this.inventoryManager.dispose();
     this.progressionManager.dispose();
     this.npcDialogueManager.dispose();
     this.npcInteractionManager.reset();
