@@ -1,7 +1,8 @@
 # DEVELOPMENT STATUS — INFINITE REALM ONLINE
 
 - **Cập nhật lần cuối:** 2026-12-29
-- **Đường dẫn project:** `C:\Projects\INFINITE-REALM-ONLINE` (Game Director phê duyệt chuyển từ `D:\Projects\INFINITE-REALM-ONLINE` do máy không có ổ `D:`)
+- **Đường dẫn chính thức:** `C:\Projects\INFINITE-REALM-ONLINE` (Game Director phê duyệt Phương án 2; máy không có ổ `D:`)
+- **Ghi chú chuyển đường dẫn:** Toàn bộ project Task 002 đã nằm tại đường dẫn chính thức `C:\Projects\INFINITE-REALM-ONLINE`. Thư mục cũ `C:\Users\Admin\.gemini\antigravity\scratch\INFINITE-REALM-ONLINE` chỉ còn bản gốc `docs/PROJECT_AUDIT.md` và được giữ nguyên (không xóa) cho đến khi có xác nhận.
 
 ---
 
