@@ -11,6 +11,7 @@ export function GameCanvas() {
   const setTelemetry = useGameStore((state) => state.setTelemetry);
   const setCombat = useGameStore((state) => state.setCombat);
   const setProgression = useGameStore((state) => state.setProgression);
+  const setSkills = useGameStore((state) => state.setSkills);
   const toggleStatusPanel = useGameStore((state) => state.toggleStatusPanel);
   const setNearbyNpc = useGameStore((state) => state.setNearbyNpc);
   const setActiveDialogue = useGameStore((state) => state.setActiveDialogue);
@@ -24,6 +25,8 @@ export function GameCanvas() {
   const clearPendingAttributeAllocation = useGameStore(
     (state) => state.clearPendingAttributeAllocation,
   );
+  const pendingSkillCast = useGameStore((state) => state.pendingSkillCast);
+  const clearPendingSkillCast = useGameStore((state) => state.clearPendingSkillCast);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -52,6 +55,9 @@ export function GameCanvas() {
           },
           onProgressionChange: (progression) => {
             setProgression(progression);
+          },
+          onSkillsChange: (skills) => {
+            setSkills(skills);
           },
           onToggleStatusPanel: () => {
             toggleStatusPanel();
@@ -91,6 +97,7 @@ export function GameCanvas() {
     setTelemetry,
     setCombat,
     setProgression,
+    setSkills,
     toggleStatusPanel,
     setNearbyNpc,
     setActiveDialogue,
@@ -130,6 +137,14 @@ export function GameCanvas() {
     engineRef.current?.allocateAttribute(pendingAttributeAllocation.attribute);
     clearPendingAttributeAllocation();
   }, [pendingAttributeAllocation, clearPendingAttributeAllocation]);
+
+  useEffect(() => {
+    if (!pendingSkillCast) {
+      return;
+    }
+    engineRef.current?.castSkillBySlot(pendingSkillCast.slot);
+    clearPendingSkillCast();
+  }, [pendingSkillCast, clearPendingSkillCast]);
 
   return (
     <canvas

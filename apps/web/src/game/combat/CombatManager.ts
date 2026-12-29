@@ -43,6 +43,7 @@ export class CombatManager {
   private readonly callbacks: CombatCallbacks;
 
   private attackCooldownRemaining = 0;
+  private damageBonusMultiplier = 1;
   private lastEngagedEnemyId: string | null = null;
   private eventSeq = 0;
   private readonly recentEvents: CombatLogEvent[] = [];
@@ -79,6 +80,18 @@ export class CombatManager {
     return this.progression
       ? this.progression.getDerivedStats().attackCooldown
       : this.attackConfig.cooldownSeconds;
+  }
+
+  public setDamageBonusMultiplier(multiplier: number): void {
+    this.damageBonusMultiplier = Math.max(0.1, multiplier);
+  }
+
+  public getDamageBonusMultiplier(): number {
+    return this.damageBonusMultiplier;
+  }
+
+  public pushSystemEvent(text: string): void {
+    this.pushEvent("system", text);
   }
 
   public update(dt: number): void {
@@ -186,6 +199,7 @@ export class CombatManager {
 
       const calc = this.authority.resolveDamage({
         baseDamage: effectiveDamage,
+        multiplier: this.damageBonusMultiplier,
         critChance: effectiveCritChance,
         critMultiplier: effectiveCritMultiplier,
         critRoll: critRollOverride,
@@ -261,6 +275,98 @@ export class CombatManager {
       killedEnemyIds,
       reason: hitEnemyIds.length > 0 ? "HIT" : "MISS",
     };
+  }
+
+  /**
+   * Resolves a validated active skill hit on a single living enemy through the unified
+   * combat authority (STR + DEX Crit x2 + Battle Focus bonus + claimKillReward EXP).
+   */
+  public applySkillHitOnEnemy(
+    enemy: EnemyEntity,
+    skillName: string,
+    skillDamageMultiplier: number,
+    playerPos: Vector3,
+    critRollOverride?: number,
+  ): {
+    readonly applied: number;
+    readonly isCritical: boolean;
+    readonly killed: boolean;
+    readonly expGained: number;
+    readonly levelsGained: number;
+  } {
+    if (enemy.isDead() || enemy.isDisposed() || this.playerHealth.isDead()) {
+      return { applied: 0, isCritical: false, killed: false, expGained: 0, levelsGained: 0 };
+    }
+
+    const derived = this.progression?.getDerivedStats();
+    const effectiveBaseDamage = derived ? derived.attackDamage : this.attackConfig.baseDamage;
+    const effectiveCritChance = derived ? derived.critChance : 0;
+    const effectiveCritMultiplier = derived ? derived.critMultiplier : 2;
+
+    const calc = this.authority.resolveDamage({
+      baseDamage: effectiveBaseDamage,
+      multiplier: skillDamageMultiplier * this.damageBonusMultiplier,
+      critChance: effectiveCritChance,
+      critMultiplier: effectiveCritMultiplier,
+      critRoll: critRollOverride,
+    });
+
+    const { applied, killed } = enemy.receiveDamage(calc.finalDamage);
+    if (applied <= 0) {
+      return { applied: 0, isCritical: false, killed: false, expGained: 0, levelsGained: 0 };
+    }
+
+    const ePos = enemy.getPosition();
+    this.lastEngagedEnemyId = enemy.getId();
+    this.effects?.spawnHitBurst(ePos, calc.isCritical);
+
+    if (calc.isCritical) {
+      this.lastCriticalText = `CRITICAL ${skillName}! -${applied} HP`;
+      this.lastCriticalTimestamp = Date.now();
+      this.pushEvent(
+        "crit",
+        `CRITICAL ${skillName}! Trúng ${enemy.config.name}: -${applied} HP (${enemy.health.getCurrentHp()}/${enemy.health.maxHp})`,
+        applied,
+        true,
+      );
+    } else {
+      this.pushEvent(
+        "player",
+        `${skillName} trúng ${enemy.config.name}: -${applied} HP (${enemy.health.getCurrentHp()}/${enemy.health.maxHp})`,
+        applied,
+        false,
+      );
+    }
+
+    let expGained = 0;
+    let levelsGained = 0;
+    if (killed) {
+      this.enemyManager.notifyEnemyKilled(enemy);
+      this.effects?.spawnDeathBurst(ePos);
+      this.pushEvent(
+        "system",
+        `${enemy.config.name} đã bị tiêu diệt! (Hồi sinh sau ${enemy.config.respawnSeconds}s)`,
+      );
+
+      const rewardExp = enemy.claimKillReward();
+      if (rewardExp > 0 && this.progression) {
+        const expResult = this.progression.grantExp(rewardExp, true);
+        expGained = expResult.expGained;
+        levelsGained = expResult.levelsGained;
+        this.pushEvent("exp", `+${expResult.expGained} EXP từ ${enemy.config.name}`);
+
+        if (expResult.levelsGained > 0) {
+          this.effects?.spawnLevelUpBurst(playerPos);
+          this.pushEvent(
+            "levelup",
+            `LÊN CẤP! Đạt Level ${expResult.newLevel} (+${expResult.attributePointsGained} điểm thuộc tính)`,
+          );
+          this.callbacks.onPlayerLevelUp?.(expResult.newLevel, expResult.attributePointsGained);
+        }
+      }
+    }
+
+    return { applied, isCritical: calc.isCritical, killed, expGained, levelsGained };
   }
 
   /**

@@ -1,4 +1,5 @@
 import type { ActiveKeysSnapshot } from "../../stores/useGameStore";
+import type { SkillSlotNumber } from "../skills/types/Skill.types";
 
 export interface MovementInputState {
   readonly forward: number; // +1 forward (W), -1 backward (S)
@@ -14,6 +15,7 @@ export class InputManager {
   private cancelQueued = false;
   private attackQueued = false;
   private statusToggleQueued = false;
+  private queuedSkillSlot: SkillSlotNumber | null = null;
   private isAttached = false;
   private attachedCanvas: HTMLCanvasElement | null = null;
   private pointerDownPos: { x: number; y: number; time: number } | null = null;
@@ -44,6 +46,11 @@ export class InputManager {
     } else if (code === "KeyC") {
       if (!event.repeat && !this.pressedCodes.has("KeyC")) {
         this.statusToggleQueued = true;
+      }
+    } else if (code === "Digit1" || code === "Digit2" || code === "Digit3" || code === "Digit4") {
+      if (!event.repeat && !this.pressedCodes.has(code)) {
+        const slot = Number(code.charAt(5)) as SkillSlotNumber;
+        this.queuedSkillSlot = slot;
       }
     }
 
@@ -142,6 +149,7 @@ export class InputManager {
     this.cancelQueued = false;
     this.attackQueued = false;
     this.statusToggleQueued = false;
+    this.queuedSkillSlot = null;
     this.pointerDownPos = null;
   }
 
@@ -183,6 +191,15 @@ export class InputManager {
     }
     this.statusToggleQueued = false;
     return true;
+  }
+
+  public consumeSkillSlotPress(): SkillSlotNumber | null {
+    if (this.queuedSkillSlot === null) {
+      return null;
+    }
+    const slot = this.queuedSkillSlot;
+    this.queuedSkillSlot = null;
+    return slot;
   }
 
   public getMovementState(): MovementInputState {

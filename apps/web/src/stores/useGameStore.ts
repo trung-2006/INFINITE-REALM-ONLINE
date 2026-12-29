@@ -4,6 +4,8 @@ import type { ActiveDialogueSnapshot, NearbyNPCInfo } from "../game/npc/types/NP
 import { DEFAULT_PROGRESSION_CONFIG } from "../game/progression/config/ProgressionConfig";
 import { calculateDerivedStats } from "../game/progression/DerivedStatsCalculator";
 import type { AttributeKey, ProgressionSnapshot } from "../game/progression/types/Progression.types";
+import { PLAYER_MP_CONFIG, SKILL_CONFIGS } from "../game/skills/config/SkillConfig";
+import type { SkillHUDState, SkillSlotNumber } from "../game/skills/types/Skill.types";
 import type { ZoneId } from "../game/world/config/ZoneConfig";
 
 export type EngineStatus = "idle" | "ready" | "error";
@@ -131,6 +133,38 @@ const DEFAULT_PROGRESSION_STATE: ProgressionSnapshot = {
   lastLevelUpTimestamp: null,
 };
 
+const DEFAULT_SKILLS_STATE: SkillHUDState = {
+  mp: {
+    currentMp: PLAYER_MP_CONFIG.initialMp,
+    maxMp: PLAYER_MP_CONFIG.maxMp,
+    regenPerSecond: PLAYER_MP_CONFIG.regenPerSecond,
+    ratio: 1,
+  },
+  slots: SKILL_CONFIGS.map((skill) => ({
+    id: skill.id,
+    slot: skill.slot,
+    keyLabel: skill.keyLabel,
+    name: skill.name,
+    shortName: skill.shortName,
+    icon: skill.icon,
+    accentColor: skill.accentColor,
+    unlockLevel: skill.unlockLevel,
+    isUnlocked: DEFAULT_PROGRESSION_CONFIG.initialLevel >= skill.unlockLevel,
+    mpCost: skill.mpCost,
+    hasEnoughMp: PLAYER_MP_CONFIG.initialMp >= skill.mpCost,
+    cooldownRemaining: 0,
+    cooldownTotal: skill.cooldownSeconds,
+    isOnCooldown: false,
+    isBuffActive: false,
+    buffRemaining: 0,
+  })),
+  activeBuff: null,
+  lastSkillEvent: null,
+  feedbackMessage: null,
+  feedbackIsError: false,
+  feedbackTimestamp: null,
+};
+
 export interface PendingDialogueChoice {
   readonly choiceId: string;
   readonly seq: number;
@@ -138,6 +172,11 @@ export interface PendingDialogueChoice {
 
 export interface PendingAttributeAllocation {
   readonly attribute: AttributeKey;
+  readonly seq: number;
+}
+
+export interface PendingSkillCast {
+  readonly slot: SkillSlotNumber;
   readonly seq: number;
 }
 
@@ -151,12 +190,14 @@ interface GameStore {
   telemetry: GameplayTelemetry;
   combat: CombatHUDState;
   progression: ProgressionSnapshot;
+  skills: SkillHUDState;
   nearbyNpc: NearbyNPCInfo | null;
   activeDialogue: ActiveDialogueSnapshot | null;
   pendingZoneSpawn: ZoneId | null;
   pendingDialogueChoice: PendingDialogueChoice | null;
   pendingDialogueCloseSeq: number;
   pendingAttributeAllocation: PendingAttributeAllocation | null;
+  pendingSkillCast: PendingSkillCast | null;
   setEngineStatus: (status: EngineStatus, error?: string) => void;
   setSceneInfo: (info: SceneInfo) => void;
   toggleDebug: () => void;
@@ -167,6 +208,7 @@ interface GameStore {
   setTelemetry: (telemetry: GameplayTelemetry) => void;
   setCombat: (combat: CombatHUDState) => void;
   setProgression: (progression: ProgressionSnapshot) => void;
+  setSkills: (skills: SkillHUDState) => void;
   setNearbyNpc: (nearbyNpc: NearbyNPCInfo | null) => void;
   setActiveDialogue: (dialogue: ActiveDialogueSnapshot | null) => void;
   requestSpawnAtZone: (zoneId: ZoneId) => void;
@@ -176,6 +218,8 @@ interface GameStore {
   requestCloseDialogue: () => void;
   requestAllocateAttribute: (attribute: AttributeKey) => void;
   clearPendingAttributeAllocation: () => void;
+  requestCastSkill: (slot: SkillSlotNumber) => void;
+  clearPendingSkillCast: () => void;
 }
 
 export const useGameStore = create<GameStore>((set) => ({
@@ -188,12 +232,14 @@ export const useGameStore = create<GameStore>((set) => ({
   telemetry: DEFAULT_TELEMETRY,
   combat: DEFAULT_COMBAT_STATE,
   progression: DEFAULT_PROGRESSION_STATE,
+  skills: DEFAULT_SKILLS_STATE,
   nearbyNpc: null,
   activeDialogue: null,
   pendingZoneSpawn: null,
   pendingDialogueChoice: null,
   pendingDialogueCloseSeq: 0,
   pendingAttributeAllocation: null,
+  pendingSkillCast: null,
   setEngineStatus: (status, error) =>
     set({
       engineStatus: status,
@@ -209,6 +255,7 @@ export const useGameStore = create<GameStore>((set) => ({
   setTelemetry: (telemetry) => set({ telemetry }),
   setCombat: (combat) => set({ combat }),
   setProgression: (progression) => set({ progression }),
+  setSkills: (skills) => set({ skills }),
   setNearbyNpc: (nearbyNpc) => set({ nearbyNpc }),
   setActiveDialogue: (activeDialogue) => set({ activeDialogue }),
   requestSpawnAtZone: (zoneId) => set({ pendingZoneSpawn: zoneId }),
@@ -233,4 +280,12 @@ export const useGameStore = create<GameStore>((set) => ({
       },
     })),
   clearPendingAttributeAllocation: () => set({ pendingAttributeAllocation: null }),
+  requestCastSkill: (slot) =>
+    set((state) => ({
+      pendingSkillCast: {
+        slot,
+        seq: (state.pendingSkillCast?.seq ?? 0) + 1,
+      },
+    })),
+  clearPendingSkillCast: () => set({ pendingSkillCast: null }),
 }));

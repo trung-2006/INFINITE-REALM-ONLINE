@@ -3,6 +3,7 @@ import type { ZoneId } from "../game/world/config/ZoneConfig";
 import { useGameStore } from "../stores/useGameStore";
 import { CharacterStatusPanel } from "./CharacterStatusPanel";
 import { DialogueBox } from "./DialogueBox";
+import { SkillHotbar } from "./SkillHotbar";
 
 interface GameHUDProps {
   readonly onOpenMultiplayerTest: () => void;
@@ -32,6 +33,7 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
   const telemetry = useGameStore((state) => state.telemetry);
   const combat = useGameStore((state) => state.combat);
   const progression = useGameStore((state) => state.progression);
+  const skills = useGameStore((state) => state.skills);
   const nearbyNpc = useGameStore((state) => state.nearbyNpc);
   const activeDialogue = useGameStore((state) => state.activeDialogue);
 
@@ -40,6 +42,7 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
     0,
     Math.min(100, (combat.playerHealth.currentHp / Math.max(1, combat.playerHealth.maxHp)) * 100),
   );
+  const playerMpPct = Math.max(0, Math.min(100, skills.mp.ratio * 100));
   const expPct = Math.max(0, Math.min(100, progression.expProgressRatio * 100));
   const showLevelUpBanner =
     progression.lastLevelUpTimestamp !== null &&
@@ -111,6 +114,15 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
           </div>
           <div className="hud-hp-track">
             <div className="hud-hp-fill hud-hp-fill-player" style={{ width: `${playerHpPct}%` }} />
+          </div>
+          <div className="hud-mp-row" data-testid="player-mp-bar" aria-label="Player Mana">
+            <span className="hud-mp-label">MP</span>
+            <div className="hud-hp-track hud-mp-track">
+              <div className="hud-hp-fill hud-mp-fill" style={{ width: `${playerMpPct}%` }} />
+            </div>
+            <code className="hud-mp-text" data-testid="player-mp-text">
+              {skills.mp.currentMp}/{skills.mp.maxMp}
+            </code>
           </div>
           <div className="hud-exp-row">
             <span className="hud-lv-pill" data-testid="hud-player-level">
@@ -378,6 +390,9 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
         </aside>
       ) : null}
 
+      {/* Bottom-Center: 4-Slot Skill Hotbar & Active Buff / Feedback */}
+      <SkillHotbar />
+
       {/* Bottom-Center: MMORPG NPC Dialogue Overlay */}
       <DialogueBox />
 
@@ -412,6 +427,10 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
               LMB / J
             </kbd>
             <span>Tấn công</span>
+          </div>
+          <div className="control-group">
+            <kbd className="keycap keycap-wide">1–4</kbd>
+            <span>Kỹ năng</span>
           </div>
           <div className="control-group">
             <kbd className="keycap">C</kbd>

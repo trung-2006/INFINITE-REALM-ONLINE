@@ -2,7 +2,7 @@
 
 Dự án MMORPG 3D Anime Fantasy chạy trực tiếp trên trình duyệt, xây dựng theo kiến trúc monorepo với frontend 3D (Babylon.js 9), backend API (Express 5), máy chủ realtime (Colyseus 0.18) và định hướng hạ tầng dữ liệu (PostgreSQL + Prisma, Redis).
 
-> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 008** (Audit môi trường, Khởi tạo Monorepo, Nền tảng Web/API/Realtime/Shared, Third-Person Character Controller + 5 Animation, World Environment & Map System Floor 1 với 4 khu vực, Bugfix/Polish Task 005-B, NPC & Interaction Framework với **Aeliana** + 3D Nameplate, Enemy & Combat Framework với 3 Forest Wolf, và **Character Stats & Progression System** với Level/EXP, STR/VIT/AGI/DEX, Derived Stats, Critical Hit x2 & bảng Character Status `C` — kiểm thử **33/33 PASS** trên GPU Chrome `128.8–146 FPS`, `0` lỗi console).
+> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 009** (Audit môi trường, Khởi tạo Monorepo, Nền tảng Web/API/Realtime/Shared, Third-Person Character Controller + 5 Animation, World Environment & Map System Floor 1 với 4 khu vực, Bugfix/Polish Task 005-B, NPC & Interaction Framework với **Aeliana** + 3D Nameplate, Enemy & Combat Framework với 3 Forest Wolf, Character Stats & Progression System, và **Skill System & Active Abilities** với MP `100/100` hồi `5 MP/s`, 4 kỹ năng chủ động phím `1–4`, Skill Hotbar UI & VFX tự dispose — kiểm thử **34/34 PASS** trên GPU Chrome `125.8 FPS` avg, `552` meshes, `0` lỗi console).
 
 ---
 
@@ -50,7 +50,8 @@ INFINITE-REALM-ONLINE/
 │   ├── TASK_006_REPORT.md
 │   ├── TASK_007_REPORT.md
 │   ├── TASK_008_REPORT.md
-│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 008)
+│   ├── TASK_009_REPORT.md
+│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 009)
 ├── scripts/
 ├── .gitignore
 ├── .env.example
@@ -92,6 +93,7 @@ npm run build
 - `E`: Tương tác mở hội thoại với NPC trong phạm vi
 - `Escape`: Đóng hộp thoại NPC
 - `Chuột trái (LMB)` hoặc `J`: Đánh thường cận chiến (có cooldown, kiểm tra tầm & hướng đánh)
+- `1 / 2 / 3 / 4`: Sử dụng kỹ năng chủ động (`Crescent Slash` Lv.1, `Arcane Bolt` Lv.2, `Whirlwind` Lv.3, `Battle Focus` Lv.5)
 - `C`: Mở/đóng bảng Character Status (Level, EXP, cộng điểm STR/VIT/AGI/DEX & Derived Stats)
 - `Mouse Drag` / `Scroll`: Xoay camera / thu phóng
 - Nút `Debug: ON/OFF`: Bật/tắt bảng telemetry & điểm spawn nhanh 4 zone
@@ -99,9 +101,9 @@ npm run build
 
 ---
 
-## 5. Gallery ảnh chụp từng lượt chạy (Task 002 → Task 008)
+## 5. Gallery ảnh chụp từng lượt chạy (Task 002 → Task 009)
 
-Toàn bộ ảnh gốc (52 file PNG) được lưu trong thư mục [`docs/evidence/`](docs/evidence/).
+Toàn bộ ảnh gốc (58 file PNG) được lưu trong thư mục [`docs/evidence/`](docs/evidence/).
 
 ### Task 002 — Khởi tạo cấu trúc Monorepo
 ![VS Code Project Structure](docs/evidence/task002-vscode-structure.png)
@@ -156,6 +158,13 @@ Toàn bộ ảnh gốc (52 file PNG) được lưu trong thư mục [`docs/evide
 | Sau khi cộng 5 điểm (`STR 12, VIT 11, AGI 11, DEX 11`) | Kiểm chứng Max HP `110` từ VIT (`0/110 DEAD` — `146 FPS`) |
 | ![Status After Allocation](docs/evidence/task008/05_status_after_allocation.png) | ![Combat Upgraded Stats](docs/evidence/task008/06_combat_upgraded_stats.png) |
 
+### Task 009 — Skill System & Active Abilities (MP `100/100` + 4 Kỹ năng phím `1–4` + Hotbar UI — 34/34 PASS)
+| HUD khởi tạo (`MP 100/100` + 4 ô Hotbar) | Crescent Slash (`1` — `-45 HP`, `-20 MP`, CD `4.8s`) |
+| :---: | :---: |
+| ![Skill Hotbar Initial](docs/evidence/task009/01_skill_hotbar_initial.png) | ![Crescent Slash VFX](docs/evidence/task009/03_crescent_slash_vfx_and_cd.png) |
+| Lên `Level 2` mở khóa `Arcane Bolt` (`2`) | Arcane Bolt trúng Forest Wolf (`-35 HP`, CD `3.8s`) |
+| ![Level 2 Arcane Bolt Unlocked](docs/evidence/task009/04_level2_arcane_bolt_unlocked.png) | ![Arcane Bolt Cast](docs/evidence/task009/05_arcane_bolt_cast.png) |
+
 ---
 
 ## 6. Tài liệu & Báo cáo dự án
@@ -172,3 +181,4 @@ Toàn bộ ảnh gốc (52 file PNG) được lưu trong thư mục [`docs/evide
 - [docs/TASK_006_REPORT.md](docs/TASK_006_REPORT.md) — Task 006: NPC & Interaction Framework
 - [docs/TASK_007_REPORT.md](docs/TASK_007_REPORT.md) — Task 007: Enemy & Combat Framework
 - [docs/TASK_008_REPORT.md](docs/TASK_008_REPORT.md) — Task 008: Character Stats & Progression System
+- [docs/TASK_009_REPORT.md](docs/TASK_009_REPORT.md) — Task 009: Skill System & Active Abilities

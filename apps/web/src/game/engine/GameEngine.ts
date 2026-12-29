@@ -23,6 +23,8 @@ import type { ActiveDialogueSnapshot, NearbyNPCInfo } from "../npc/types/NPC.typ
 import { GroundPhysics } from "../physics/GroundPhysics";
 import { ProgressionManager } from "../progression/ProgressionManager";
 import type { AttributeKey, ProgressionSnapshot } from "../progression/types/Progression.types";
+import { SkillManager } from "../skills/SkillManager";
+import type { SkillHUDState, SkillSlotNumber } from "../skills/types/Skill.types";
 import { DEFAULT_WORLD_CONFIG, type WorldConfig } from "../world/config/WorldConfig";
 import type { ZoneId } from "../world/config/ZoneConfig";
 import { WorldManager } from "../world/WorldManager";
@@ -38,6 +40,7 @@ export interface GameEngineCallbacks {
   readonly onTelemetry?: (telemetry: GameplayTelemetry) => void;
   readonly onCombatChange?: (combat: CombatHUDState) => void;
   readonly onProgressionChange?: (progression: ProgressionSnapshot) => void;
+  readonly onSkillsChange?: (skills: SkillHUDState) => void;
   readonly onToggleStatusPanel?: () => void;
   readonly onNearbyNpcChange?: (nearbyNpc: NearbyNPCInfo | null) => void;
   readonly onDialogueChange?: (dialogue: ActiveDialogueSnapshot | null) => void;
@@ -65,6 +68,7 @@ export class GameEngine {
   private readonly playerHealth: PlayerHealth;
   private readonly combatEffects: CombatEffects;
   private readonly combatManager: CombatManager;
+  private readonly skillManager: SkillManager;
   private readonly character: PlayerCharacter;
   private readonly camera: ThirdPersonCamera;
   private readonly controller: CharacterController;
@@ -172,9 +176,22 @@ export class GameEngine {
       },
     });
 
+    this.skillManager = new SkillManager(
+      this.scene,
+      this.enemyManager,
+      this.combatManager,
+      this.progressionManager,
+      this.playerHealth,
+      this.physics,
+      {
+        onPlayerCastAnim: () => this.controller.triggerAttackAnim(),
+      },
+    );
+
     this.unsubscribeProgression = this.progressionManager.subscribe((snapshot) => {
       this.playerHealth.setMaxHp(snapshot.derivedStats.maxHp);
       this.callbacks.onProgressionChange?.(snapshot);
+      this.callbacks.onSkillsChange?.(this.skillManager.getHUDState());
       this.callbacks.onCombatChange?.(this.combatManager.getHUDState(this.character.getPosition()));
     });
 
@@ -248,11 +265,13 @@ export class GameEngine {
         this.callbacks.onNearbyNpcChange?.(nearbyNpc);
       }
 
-      // 4. Handle Player Normal Attack (Left Click / J) & Combat Cooldown
+      // 4. Handle Player Normal Attack (Left Click / J) & Active Skills (1–4)
       this.combatManager.update(dt);
       const isActionBlocked =
         this.npcDialogueManager.isDialogueOpen() || this.playerHealth.isDead();
       let combatStateDirty = false;
+      let skillStateDirty = false;
+
       if (this.input.consumeAttackPress()) {
         const outcome = this.combatManager.tryPlayerAttack(
           preMovePos,
@@ -264,10 +283,27 @@ export class GameEngine {
         }
       }
 
-      // 5. Keep controller lock synced with dialogue & life state, then step player, enemies, VFX & world
+      const skillSlot = this.input.consumeSkillSlotPress();
+      if (skillSlot !== null) {
+        this.skillManager.tryUseSkillBySlot(
+          skillSlot,
+          preMovePos,
+          this.character.getRotationY(),
+          isActionBlocked,
+        );
+        skillStateDirty = true;
+        combatStateDirty = true;
+      }
+
+      // 5. Keep controller lock synced with dialogue & life state, then step player, enemies, skills, VFX & world
       this.controller.setControlLocked(this.npcDialogueManager.isDialogueOpen());
       const snapshot = this.controller.update(dt);
       const charPos = this.character.getPosition();
+
+      if (this.skillManager.update(dt, charPos)) {
+        combatStateDirty = true;
+        skillStateDirty = true;
+      }
 
       this.enemyManager.update(
         dt,
@@ -293,6 +329,9 @@ export class GameEngine {
 
       if (combatStateDirty) {
         this.callbacks.onCombatChange?.(this.combatManager.getHUDState(charPos));
+      }
+      if (skillStateDirty) {
+        this.callbacks.onSkillsChange?.(this.skillManager.getHUDState());
       }
 
       this.telemetryAccumulator += dt;
@@ -329,6 +368,7 @@ export class GameEngine {
         this.lastTelemetry = telemetry;
         this.callbacks.onTelemetry?.(telemetry);
         this.callbacks.onCombatChange?.(this.combatManager.getHUDState(charPos));
+        this.callbacks.onSkillsChange?.(this.skillManager.getHUDState());
       }
     });
 
@@ -341,7 +381,26 @@ export class GameEngine {
       this.enemyManager.getEnemyCount(),
     );
     this.callbacks.onProgressionChange?.(this.progressionManager.getSnapshot());
+    this.callbacks.onSkillsChange?.(this.skillManager.getHUDState());
     this.callbacks.onCombatChange?.(this.combatManager.getHUDState(this.character.getPosition()));
+  }
+
+  public castSkillBySlot(slot: SkillSlotNumber): boolean {
+    if (this.isDisposed) {
+      return false;
+    }
+    const isActionBlocked =
+      this.npcDialogueManager.isDialogueOpen() || this.playerHealth.isDead();
+    const charPos = this.character.getPosition();
+    const result = this.skillManager.tryUseSkillBySlot(
+      slot,
+      charPos,
+      this.character.getRotationY(),
+      isActionBlocked,
+    );
+    this.callbacks.onSkillsChange?.(this.skillManager.getHUDState());
+    this.callbacks.onCombatChange?.(this.combatManager.getHUDState(charPos));
+    return result.success;
   }
 
   public allocateAttribute(attribute: AttributeKey): boolean {
@@ -415,6 +474,7 @@ export class GameEngine {
     this.npcDialogueManager.dispose();
     this.npcInteractionManager.reset();
     this.npcManager.dispose();
+    this.skillManager.dispose();
     this.combatEffects.dispose();
     this.enemyManager.dispose();
     this.input.dispose();
