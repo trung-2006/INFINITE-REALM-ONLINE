@@ -1,6 +1,9 @@
 import { create } from "zustand";
 import type { CombatHUDState } from "../game/combat/Combat.types";
 import type { ActiveDialogueSnapshot, NearbyNPCInfo } from "../game/npc/types/NPC.types";
+import { DEFAULT_PROGRESSION_CONFIG } from "../game/progression/config/ProgressionConfig";
+import { calculateDerivedStats } from "../game/progression/DerivedStatsCalculator";
+import type { AttributeKey, ProgressionSnapshot } from "../game/progression/types/Progression.types";
 import type { ZoneId } from "../game/world/config/ZoneConfig";
 
 export type EngineStatus = "idle" | "ready" | "error";
@@ -107,10 +110,34 @@ const DEFAULT_COMBAT_STATE: CombatHUDState = {
   attackCooldownRemaining: 0,
   attackCooldownTotal: 0.55,
   recentEvents: [],
+  lastCriticalText: null,
+  lastCriticalTimestamp: null,
+};
+
+const DEFAULT_PROGRESSION_STATE: ProgressionSnapshot = {
+  level: DEFAULT_PROGRESSION_CONFIG.initialLevel,
+  maxLevel: DEFAULT_PROGRESSION_CONFIG.maxLevel,
+  exp: DEFAULT_PROGRESSION_CONFIG.initialExp,
+  expRequired: DEFAULT_PROGRESSION_CONFIG.expBasePerLevel * DEFAULT_PROGRESSION_CONFIG.initialLevel,
+  expProgressRatio: 0,
+  attributePoints: DEFAULT_PROGRESSION_CONFIG.initialAttributePoints,
+  attributes: { ...DEFAULT_PROGRESSION_CONFIG.initialAttributes },
+  maxAttributeValue: DEFAULT_PROGRESSION_CONFIG.maxAttributeValue,
+  derivedStats: calculateDerivedStats(
+    DEFAULT_PROGRESSION_CONFIG.initialAttributes,
+    DEFAULT_PROGRESSION_CONFIG,
+  ),
+  totalKills: 0,
+  lastLevelUpTimestamp: null,
 };
 
 export interface PendingDialogueChoice {
   readonly choiceId: string;
+  readonly seq: number;
+}
+
+export interface PendingAttributeAllocation {
+  readonly attribute: AttributeKey;
   readonly seq: number;
 }
 
@@ -119,21 +146,27 @@ interface GameStore {
   engineError: string | null;
   sceneInfo: SceneInfo;
   debugEnabled: boolean;
+  statusPanelOpen: boolean;
   mouseSensitivity: number;
   telemetry: GameplayTelemetry;
   combat: CombatHUDState;
+  progression: ProgressionSnapshot;
   nearbyNpc: NearbyNPCInfo | null;
   activeDialogue: ActiveDialogueSnapshot | null;
   pendingZoneSpawn: ZoneId | null;
   pendingDialogueChoice: PendingDialogueChoice | null;
   pendingDialogueCloseSeq: number;
+  pendingAttributeAllocation: PendingAttributeAllocation | null;
   setEngineStatus: (status: EngineStatus, error?: string) => void;
   setSceneInfo: (info: SceneInfo) => void;
   toggleDebug: () => void;
   setDebugEnabled: (enabled: boolean) => void;
+  toggleStatusPanel: () => void;
+  setStatusPanelOpen: (open: boolean) => void;
   setMouseSensitivity: (sensitivity: number) => void;
   setTelemetry: (telemetry: GameplayTelemetry) => void;
   setCombat: (combat: CombatHUDState) => void;
+  setProgression: (progression: ProgressionSnapshot) => void;
   setNearbyNpc: (nearbyNpc: NearbyNPCInfo | null) => void;
   setActiveDialogue: (dialogue: ActiveDialogueSnapshot | null) => void;
   requestSpawnAtZone: (zoneId: ZoneId) => void;
@@ -141,6 +174,8 @@ interface GameStore {
   requestSelectDialogueChoice: (choiceId: string) => void;
   clearPendingDialogueChoice: () => void;
   requestCloseDialogue: () => void;
+  requestAllocateAttribute: (attribute: AttributeKey) => void;
+  clearPendingAttributeAllocation: () => void;
 }
 
 export const useGameStore = create<GameStore>((set) => ({
@@ -148,14 +183,17 @@ export const useGameStore = create<GameStore>((set) => ({
   engineError: null,
   sceneInfo: { meshCount: 0, colliderCount: 0, npcCount: 0, enemyCount: 0 },
   debugEnabled: true,
+  statusPanelOpen: false,
   mouseSensitivity: 1.0,
   telemetry: DEFAULT_TELEMETRY,
   combat: DEFAULT_COMBAT_STATE,
+  progression: DEFAULT_PROGRESSION_STATE,
   nearbyNpc: null,
   activeDialogue: null,
   pendingZoneSpawn: null,
   pendingDialogueChoice: null,
   pendingDialogueCloseSeq: 0,
+  pendingAttributeAllocation: null,
   setEngineStatus: (status, error) =>
     set({
       engineStatus: status,
@@ -164,10 +202,13 @@ export const useGameStore = create<GameStore>((set) => ({
   setSceneInfo: (info) => set({ sceneInfo: info }),
   toggleDebug: () => set((state) => ({ debugEnabled: !state.debugEnabled })),
   setDebugEnabled: (enabled) => set({ debugEnabled: enabled }),
+  toggleStatusPanel: () => set((state) => ({ statusPanelOpen: !state.statusPanelOpen })),
+  setStatusPanelOpen: (open) => set({ statusPanelOpen: open }),
   setMouseSensitivity: (sensitivity) =>
     set({ mouseSensitivity: Math.min(2.5, Math.max(0.4, sensitivity)) }),
   setTelemetry: (telemetry) => set({ telemetry }),
   setCombat: (combat) => set({ combat }),
+  setProgression: (progression) => set({ progression }),
   setNearbyNpc: (nearbyNpc) => set({ nearbyNpc }),
   setActiveDialogue: (activeDialogue) => set({ activeDialogue }),
   requestSpawnAtZone: (zoneId) => set({ pendingZoneSpawn: zoneId }),
@@ -184,4 +225,12 @@ export const useGameStore = create<GameStore>((set) => ({
     set((state) => ({
       pendingDialogueCloseSeq: state.pendingDialogueCloseSeq + 1,
     })),
+  requestAllocateAttribute: (attribute) =>
+    set((state) => ({
+      pendingAttributeAllocation: {
+        attribute,
+        seq: (state.pendingAttributeAllocation?.seq ?? 0) + 1,
+      },
+    })),
+  clearPendingAttributeAllocation: () => set({ pendingAttributeAllocation: null }),
 }));

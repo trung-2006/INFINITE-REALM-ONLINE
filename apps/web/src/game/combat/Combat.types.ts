@@ -13,20 +13,28 @@ export interface DamageCalculationInput {
   readonly baseDamage: number;
   readonly defense?: number;
   readonly multiplier?: number;
+  /** Critical hit probability in [0, 0.5]. */
+  readonly critChance?: number;
+  /** Critical hit damage multiplier (default 2x). */
+  readonly critMultiplier?: number;
+  /** Optional deterministic roll in [0, 1) for testing. */
+  readonly critRoll?: number;
 }
 
 export interface DamageCalculationResult {
   readonly finalDamage: number;
   readonly rawDamage: number;
   readonly mitigated: number;
+  readonly isCritical: boolean;
 }
 
 export interface CombatLogEvent {
   readonly id: number;
   readonly timestamp: number;
-  readonly source: "player" | "enemy" | "system";
+  readonly source: "player" | "crit" | "enemy" | "exp" | "levelup" | "system";
   readonly text: string;
   readonly damage?: number;
+  readonly isCritical?: boolean;
 }
 
 export interface CombatHUDState {
@@ -35,6 +43,8 @@ export interface CombatHUDState {
   readonly attackCooldownRemaining: number;
   readonly attackCooldownTotal: number;
   readonly recentEvents: readonly CombatLogEvent[];
+  readonly lastCriticalText: string | null;
+  readonly lastCriticalTimestamp: number | null;
 }
 
 export interface PlayerAttackConfig {
@@ -49,6 +59,9 @@ export interface PlayerAttackOutcome {
   readonly performed: boolean;
   readonly hitCount: number;
   readonly totalDamage: number;
+  readonly hadCritical: boolean;
+  readonly expGained: number;
+  readonly levelsGained: number;
   readonly hitEnemyIds: readonly string[];
   readonly killedEnemyIds: readonly string[];
   readonly reason?: "COOLDOWN" | "ACTION_BLOCKED" | "PLAYER_DEAD" | "MISS" | "HIT";

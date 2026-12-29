@@ -10,6 +10,8 @@ export function GameCanvas() {
   const setSceneInfo = useGameStore((state) => state.setSceneInfo);
   const setTelemetry = useGameStore((state) => state.setTelemetry);
   const setCombat = useGameStore((state) => state.setCombat);
+  const setProgression = useGameStore((state) => state.setProgression);
+  const toggleStatusPanel = useGameStore((state) => state.toggleStatusPanel);
   const setNearbyNpc = useGameStore((state) => state.setNearbyNpc);
   const setActiveDialogue = useGameStore((state) => state.setActiveDialogue);
   const mouseSensitivity = useGameStore((state) => state.mouseSensitivity);
@@ -18,6 +20,10 @@ export function GameCanvas() {
   const pendingDialogueChoice = useGameStore((state) => state.pendingDialogueChoice);
   const clearPendingDialogueChoice = useGameStore((state) => state.clearPendingDialogueChoice);
   const pendingDialogueCloseSeq = useGameStore((state) => state.pendingDialogueCloseSeq);
+  const pendingAttributeAllocation = useGameStore((state) => state.pendingAttributeAllocation);
+  const clearPendingAttributeAllocation = useGameStore(
+    (state) => state.clearPendingAttributeAllocation,
+  );
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -43,6 +49,12 @@ export function GameCanvas() {
           },
           onCombatChange: (combat) => {
             setCombat(combat);
+          },
+          onProgressionChange: (progression) => {
+            setProgression(progression);
+          },
+          onToggleStatusPanel: () => {
+            toggleStatusPanel();
           },
           onNearbyNpcChange: (nearbyNpc) => {
             setNearbyNpc(nearbyNpc);
@@ -73,7 +85,16 @@ export function GameCanvas() {
         engineRef.current = null;
       }
     };
-  }, [setEngineStatus, setSceneInfo, setTelemetry, setCombat, setNearbyNpc, setActiveDialogue]);
+  }, [
+    setEngineStatus,
+    setSceneInfo,
+    setTelemetry,
+    setCombat,
+    setProgression,
+    toggleStatusPanel,
+    setNearbyNpc,
+    setActiveDialogue,
+  ]);
 
   useEffect(() => {
     engineRef.current?.setMouseSensitivity(mouseSensitivity);
@@ -101,6 +122,14 @@ export function GameCanvas() {
     }
     engineRef.current?.closeDialogue();
   }, [pendingDialogueCloseSeq]);
+
+  useEffect(() => {
+    if (!pendingAttributeAllocation) {
+      return;
+    }
+    engineRef.current?.allocateAttribute(pendingAttributeAllocation.attribute);
+    clearPendingAttributeAllocation();
+  }, [pendingAttributeAllocation, clearPendingAttributeAllocation]);
 
   return (
     <canvas

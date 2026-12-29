@@ -21,6 +21,8 @@ import { NPCInteractionManager } from "../npc/NPCInteractionManager";
 import { NPCManager } from "../npc/NPCManager";
 import type { ActiveDialogueSnapshot, NearbyNPCInfo } from "../npc/types/NPC.types";
 import { GroundPhysics } from "../physics/GroundPhysics";
+import { ProgressionManager } from "../progression/ProgressionManager";
+import type { AttributeKey, ProgressionSnapshot } from "../progression/types/Progression.types";
 import { DEFAULT_WORLD_CONFIG, type WorldConfig } from "../world/config/WorldConfig";
 import type { ZoneId } from "../world/config/ZoneConfig";
 import { WorldManager } from "../world/WorldManager";
@@ -35,6 +37,8 @@ export interface GameEngineCallbacks {
   readonly onError?: (message: string) => void;
   readonly onTelemetry?: (telemetry: GameplayTelemetry) => void;
   readonly onCombatChange?: (combat: CombatHUDState) => void;
+  readonly onProgressionChange?: (progression: ProgressionSnapshot) => void;
+  readonly onToggleStatusPanel?: () => void;
   readonly onNearbyNpcChange?: (nearbyNpc: NearbyNPCInfo | null) => void;
   readonly onDialogueChange?: (dialogue: ActiveDialogueSnapshot | null) => void;
 }
@@ -57,6 +61,7 @@ export class GameEngine {
   private readonly npcInteractionManager: NPCInteractionManager;
   private readonly npcDialogueManager: NPCDialogueManager;
   private readonly enemyManager: EnemyManager;
+  private readonly progressionManager: ProgressionManager;
   private readonly playerHealth: PlayerHealth;
   private readonly combatEffects: CombatEffects;
   private readonly combatManager: CombatManager;
@@ -71,6 +76,7 @@ export class GameEngine {
   private lastTelemetry: GameplayTelemetry | null = null;
   private lastNearbyNpcId: string | null = null;
   private unsubscribeDialogue: (() => void) | null = null;
+  private unsubscribeProgression: (() => void) | null = null;
 
   private readonly handleResize = (): void => {
     if (!this.isDisposed) {
@@ -109,7 +115,8 @@ export class GameEngine {
       this.worldManager.getShadowGenerator(),
     );
     this.enemyManager.loadEnemiesForMap(worldConfig.defaultMapId);
-    this.playerHealth = new PlayerHealth(100);
+    this.progressionManager = new ProgressionManager();
+    this.playerHealth = new PlayerHealth(this.progressionManager.getDerivedStats().maxHp);
     this.combatEffects = new CombatEffects(this.scene);
 
     const defaultSpawn = this.worldManager.getDefaultSpawn();
@@ -150,6 +157,7 @@ export class GameEngine {
     );
 
     this.combatManager = new CombatManager(this.enemyManager, this.playerHealth, this.physics, {
+      progression: this.progressionManager,
       effects: this.combatEffects,
       callbacks: {
         onPlayerAttackAnim: () => this.controller.triggerAttackAnim(),
@@ -162,6 +170,12 @@ export class GameEngine {
           this.input.resetAll();
         },
       },
+    });
+
+    this.unsubscribeProgression = this.progressionManager.subscribe((snapshot) => {
+      this.playerHealth.setMaxHp(snapshot.derivedStats.maxHp);
+      this.callbacks.onProgressionChange?.(snapshot);
+      this.callbacks.onCombatChange?.(this.combatManager.getHUDState(this.character.getPosition()));
     });
 
     this.unsubscribeDialogue = this.npcDialogueManager.subscribe((dialogue) => {
@@ -187,9 +201,12 @@ export class GameEngine {
       const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
       this.elapsedSeconds += dt;
 
-      // 1. Handle Escape to close active NPC dialogue
+      // 1. Handle Escape (close dialogue) and KeyC (toggle Character Status panel)
       if (this.input.consumeCancelPress() && this.npcDialogueManager.isDialogueOpen()) {
         this.npcDialogueManager.closeDialogue();
+      }
+      if (this.input.consumeStatusTogglePress()) {
+        this.callbacks.onToggleStatusPanel?.();
       }
 
       // 2. Update NPC idle animations and proximity detection
@@ -323,7 +340,19 @@ export class GameEngine {
       this.npcManager.getNPCCount(),
       this.enemyManager.getEnemyCount(),
     );
+    this.callbacks.onProgressionChange?.(this.progressionManager.getSnapshot());
     this.callbacks.onCombatChange?.(this.combatManager.getHUDState(this.character.getPosition()));
+  }
+
+  public allocateAttribute(attribute: AttributeKey): boolean {
+    if (this.isDisposed) {
+      return false;
+    }
+    const result = this.progressionManager.allocateAttribute(
+      attribute,
+      this.playerHealth.isDead(),
+    );
+    return result.allocated;
   }
 
   public spawnAtZone(zoneId: ZoneId): void {
@@ -380,6 +409,9 @@ export class GameEngine {
     this.engine.stopRenderLoop();
     this.unsubscribeDialogue?.();
     this.unsubscribeDialogue = null;
+    this.unsubscribeProgression?.();
+    this.unsubscribeProgression = null;
+    this.progressionManager.dispose();
     this.npcDialogueManager.dispose();
     this.npcInteractionManager.reset();
     this.npcManager.dispose();

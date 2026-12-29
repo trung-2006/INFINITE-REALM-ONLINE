@@ -1,6 +1,7 @@
 import { GAME_NAME } from "@infinite-realm/shared";
 import type { ZoneId } from "../game/world/config/ZoneConfig";
 import { useGameStore } from "../stores/useGameStore";
+import { CharacterStatusPanel } from "./CharacterStatusPanel";
 import { DialogueBox } from "./DialogueBox";
 
 interface GameHUDProps {
@@ -23,11 +24,14 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
   const enemyCount = useGameStore((state) => state.sceneInfo.enemyCount ?? 0);
   const debugEnabled = useGameStore((state) => state.debugEnabled);
   const toggleDebug = useGameStore((state) => state.toggleDebug);
+  const statusPanelOpen = useGameStore((state) => state.statusPanelOpen);
+  const toggleStatusPanel = useGameStore((state) => state.toggleStatusPanel);
   const mouseSensitivity = useGameStore((state) => state.mouseSensitivity);
   const setMouseSensitivity = useGameStore((state) => state.setMouseSensitivity);
   const requestSpawnAtZone = useGameStore((state) => state.requestSpawnAtZone);
   const telemetry = useGameStore((state) => state.telemetry);
   const combat = useGameStore((state) => state.combat);
+  const progression = useGameStore((state) => state.progression);
   const nearbyNpc = useGameStore((state) => state.nearbyNpc);
   const activeDialogue = useGameStore((state) => state.activeDialogue);
 
@@ -36,6 +40,10 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
     0,
     Math.min(100, (combat.playerHealth.currentHp / Math.max(1, combat.playerHealth.maxHp)) * 100),
   );
+  const expPct = Math.max(0, Math.min(100, progression.expProgressRatio * 100));
+  const showLevelUpBanner =
+    progression.lastLevelUpTimestamp !== null &&
+    Date.now() - progression.lastLevelUpTimestamp < 4200;
   const targetEnemy = combat.targetEnemy;
   const enemyHpPct = targetEnemy
     ? Math.max(0, Math.min(100, (targetEnemy.currentHp / Math.max(1, targetEnemy.maxHp)) * 100))
@@ -104,8 +112,39 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
           <div className="hud-hp-track">
             <div className="hud-hp-fill hud-hp-fill-player" style={{ width: `${playerHpPct}%` }} />
           </div>
+          <div className="hud-exp-row">
+            <span className="hud-lv-pill" data-testid="hud-player-level">
+              LV {progression.level}
+            </span>
+            <div className="hud-hp-track hud-exp-track">
+              <div className="hud-hp-fill status-exp-fill" style={{ width: `${expPct}%` }} />
+            </div>
+            <code className="hud-exp-text" data-testid="hud-exp-text">
+              {progression.exp}/{progression.expRequired}
+            </code>
+          </div>
         </div>
       </div>
+
+      {/* Character Status Panel (Left-Side Non-Blocking Drawer) */}
+      <CharacterStatusPanel />
+
+      {/* Critical Hit Pop Notification */}
+      {combat.lastCriticalText ? (
+        <div className="hud-crit-toast" data-testid="hud-crit-toast" role="status">
+          ⚡ {combat.lastCriticalText}
+        </div>
+      ) : null}
+
+      {/* Level Up Banner */}
+      {showLevelUpBanner ? (
+        <div className="hud-levelup-banner" data-testid="hud-levelup-banner" role="status">
+          <strong>LEVEL UP! — CẤP {progression.level}</strong>
+          <span>
+            Nhận +5 điểm thuộc tính (hiện có {progression.attributePoints} điểm · nhấn C để cộng)
+          </span>
+        </div>
+      ) : null}
 
       {/* Top-Center: Enemy Target Frame */}
       {targetEnemy ? (
@@ -188,6 +227,19 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
           >
             {telemetry.animationState}
           </span>
+          <button
+            type="button"
+            className={`hud-btn ${statusPanelOpen ? "hud-btn-active" : ""}`}
+            data-testid="toggle-status-btn"
+            onClick={toggleStatusPanel}
+          >
+            Status [C]
+            {progression.attributePoints > 0 ? (
+              <span className="hud-btn-badge" data-testid="hud-status-badge">
+                +{progression.attributePoints}
+              </span>
+            ) : null}
+          </button>
           <button
             type="button"
             className={`hud-btn ${debugEnabled ? "hud-btn-active" : ""}`}
@@ -360,6 +412,10 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
               LMB / J
             </kbd>
             <span>Tấn công</span>
+          </div>
+          <div className="control-group">
+            <kbd className="keycap">C</kbd>
+            <span>Chỉ số</span>
           </div>
           <div className="control-group">
             <kbd className="keycap keycap-wide">Mouse</kbd>

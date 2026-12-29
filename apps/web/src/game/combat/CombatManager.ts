@@ -2,6 +2,7 @@ import type { Vector3 } from "@babylonjs/core";
 import type { EnemyEntity } from "../enemy/EnemyEntity";
 import type { EnemyManager } from "../enemy/EnemyManager";
 import type { GroundPhysics } from "../physics/GroundPhysics";
+import type { ProgressionManager } from "../progression/ProgressionManager";
 import type {
   CombatHUDState,
   CombatLogEvent,
@@ -24,16 +25,18 @@ export interface CombatCallbacks {
   readonly onPlayerAttackAnim?: () => void;
   readonly onPlayerHurtAnim?: () => void;
   readonly onPlayerDeath?: () => void;
+  readonly onPlayerLevelUp?: (newLevel: number, pointsGained: number) => void;
 }
 
 /**
- * Coordinates player normal attacks, enemy melee hits, cooldowns, range/facing/LOS checks,
- * target tracking, and combat feedback snapshots cleanly separated from React UI.
+ * Coordinates player normal attacks, derived stats (STR/AGI/DEX), critical hits,
+ * EXP kill rewards, enemy melee hits, cooldowns, range/facing/LOS checks, and HUD feedback.
  */
 export class CombatManager {
   private readonly enemyManager: EnemyManager;
   private readonly playerHealth: PlayerHealth;
   private readonly physics: GroundPhysics;
+  private readonly progression?: ProgressionManager;
   private readonly effects?: CombatEffects;
   private readonly attackConfig: PlayerAttackConfig;
   private readonly authority: ICombatAuthority;
@@ -43,12 +46,15 @@ export class CombatManager {
   private lastEngagedEnemyId: string | null = null;
   private eventSeq = 0;
   private readonly recentEvents: CombatLogEvent[] = [];
+  private lastCriticalText: string | null = null;
+  private lastCriticalTimestamp: number | null = null;
 
   constructor(
     enemyManager: EnemyManager,
     playerHealth: PlayerHealth,
     physics: GroundPhysics,
     options: {
+      readonly progression?: ProgressionManager;
       readonly effects?: CombatEffects;
       readonly attackConfig?: PlayerAttackConfig;
       readonly authority?: ICombatAuthority;
@@ -58,6 +64,7 @@ export class CombatManager {
     this.enemyManager = enemyManager;
     this.playerHealth = playerHealth;
     this.physics = physics;
+    this.progression = options.progression;
     this.effects = options.effects;
     this.attackConfig = options.attackConfig ?? DEFAULT_PLAYER_ATTACK_CONFIG;
     this.authority = options.authority ?? new ClientPrototypeCombatAuthority();
@@ -68,6 +75,12 @@ export class CombatManager {
     return Math.max(0, this.attackCooldownRemaining);
   }
 
+  public getCurrentCooldownTotal(): number {
+    return this.progression
+      ? this.progression.getDerivedStats().attackCooldown
+      : this.attackConfig.cooldownSeconds;
+  }
+
   public update(dt: number): void {
     if (this.attackCooldownRemaining > 0) {
       this.attackCooldownRemaining = Math.max(0, this.attackCooldownRemaining - dt);
@@ -75,20 +88,25 @@ export class CombatManager {
   }
 
   /**
-   * Executes a player normal melee attack when valid:
+   * Executes a player normal melee attack using live derived stats (STR, AGI, DEX):
    * - Rejects when player is DEAD, action-blocked (e.g. dialogue open), or on cooldown
    * - Checks melee range, player facing cone, and wall line-of-sight
+   * - Supports x2 Critical Hits and awards EXP on kill (guaranteed single-claim per death)
    */
   public tryPlayerAttack(
     playerPos: Vector3,
     playerYaw: number,
     isActionBlocked: boolean,
+    critRollOverride?: number,
   ): PlayerAttackOutcome {
     if (this.playerHealth.isDead()) {
       return {
         performed: false,
         hitCount: 0,
         totalDamage: 0,
+        hadCritical: false,
+        expGained: 0,
+        levelsGained: 0,
         hitEnemyIds: [],
         killedEnemyIds: [],
         reason: "PLAYER_DEAD",
@@ -100,6 +118,9 @@ export class CombatManager {
         performed: false,
         hitCount: 0,
         totalDamage: 0,
+        hadCritical: false,
+        expGained: 0,
+        levelsGained: 0,
         hitEnemyIds: [],
         killedEnemyIds: [],
         reason: "ACTION_BLOCKED",
@@ -111,13 +132,22 @@ export class CombatManager {
         performed: false,
         hitCount: 0,
         totalDamage: 0,
+        hadCritical: false,
+        expGained: 0,
+        levelsGained: 0,
         hitEnemyIds: [],
         killedEnemyIds: [],
         reason: "COOLDOWN",
       };
     }
 
-    this.attackCooldownRemaining = this.attackConfig.cooldownSeconds;
+    const derived = this.progression?.getDerivedStats();
+    const effectiveDamage = derived ? derived.attackDamage : this.attackConfig.baseDamage;
+    const effectiveCooldown = derived ? derived.attackCooldown : this.attackConfig.cooldownSeconds;
+    const effectiveCritChance = derived ? derived.critChance : 0;
+    const effectiveCritMultiplier = derived ? derived.critMultiplier : 2;
+
+    this.attackCooldownRemaining = effectiveCooldown;
     this.callbacks.onPlayerAttackAnim?.();
     this.effects?.spawnPlayerSlash(playerPos, playerYaw);
 
@@ -127,6 +157,9 @@ export class CombatManager {
     const hitEnemyIds: string[] = [];
     const killedEnemyIds: string[] = [];
     let totalDamage = 0;
+    let hadCritical = false;
+    let totalExpGained = 0;
+    let totalLevelsGained = 0;
 
     for (const enemy of this.enemyManager.getAliveEnemies()) {
       const ePos = enemy.getPosition();
@@ -151,7 +184,12 @@ export class CombatManager {
         continue;
       }
 
-      const calc = this.authority.resolveDamage({ baseDamage: this.attackConfig.baseDamage });
+      const calc = this.authority.resolveDamage({
+        baseDamage: effectiveDamage,
+        critChance: effectiveCritChance,
+        critMultiplier: effectiveCritMultiplier,
+        critRoll: critRollOverride,
+      });
       const { applied, killed } = enemy.receiveDamage(calc.finalDamage);
       if (applied <= 0) {
         continue;
@@ -159,14 +197,29 @@ export class CombatManager {
 
       hitEnemyIds.push(enemy.getId());
       totalDamage += applied;
+      if (calc.isCritical) {
+        hadCritical = true;
+        this.lastCriticalText = `CRITICAL HIT! -${applied} HP`;
+        this.lastCriticalTimestamp = Date.now();
+      }
       this.lastEngagedEnemyId = enemy.getId();
-      this.effects?.spawnHitBurst(ePos);
+      this.effects?.spawnHitBurst(ePos, calc.isCritical);
 
-      this.pushEvent(
-        "player",
-        `Đánh trúng ${enemy.config.name}: -${applied} HP (${enemy.health.getCurrentHp()}/${enemy.health.maxHp})`,
-        applied,
-      );
+      if (calc.isCritical) {
+        this.pushEvent(
+          "crit",
+          `CRITICAL HIT! Đánh trúng ${enemy.config.name}: -${applied} HP (${enemy.health.getCurrentHp()}/${enemy.health.maxHp})`,
+          applied,
+          true,
+        );
+      } else {
+        this.pushEvent(
+          "player",
+          `Đánh trúng ${enemy.config.name}: -${applied} HP (${enemy.health.getCurrentHp()}/${enemy.health.maxHp})`,
+          applied,
+          false,
+        );
+      }
 
       if (killed) {
         killedEnemyIds.push(enemy.getId());
@@ -176,6 +229,24 @@ export class CombatManager {
           "system",
           `${enemy.config.name} đã bị tiêu diệt! (Hồi sinh sau ${enemy.config.respawnSeconds}s)`,
         );
+
+        // Award EXP exactly once per death via EnemyEntity.claimKillReward()
+        const rewardExp = enemy.claimKillReward();
+        if (rewardExp > 0 && this.progression) {
+          const expResult = this.progression.grantExp(rewardExp, true);
+          totalExpGained += expResult.expGained;
+          totalLevelsGained += expResult.levelsGained;
+          this.pushEvent("exp", `+${expResult.expGained} EXP từ ${enemy.config.name}`);
+
+          if (expResult.levelsGained > 0) {
+            this.effects?.spawnLevelUpBurst(playerPos);
+            this.pushEvent(
+              "levelup",
+              `LÊN CẤP! Đạt Level ${expResult.newLevel} (+${expResult.attributePointsGained} điểm thuộc tính)`,
+            );
+            this.callbacks.onPlayerLevelUp?.(expResult.newLevel, expResult.attributePointsGained);
+          }
+        }
       }
     }
 
@@ -183,6 +254,9 @@ export class CombatManager {
       performed: true,
       hitCount: hitEnemyIds.length,
       totalDamage,
+      hadCritical,
+      expGained: totalExpGained,
+      levelsGained: totalLevelsGained,
       hitEnemyIds,
       killedEnemyIds,
       reason: hitEnemyIds.length > 0 ? "HIT" : "MISS",
@@ -214,11 +288,12 @@ export class CombatManager {
     }
 
     this.lastEngagedEnemyId = enemy.getId();
-    this.effects?.spawnHitBurst(playerPos);
+    this.effects?.spawnHitBurst(playerPos, false);
     this.pushEvent(
       "enemy",
-      `${enemy.config.name} tấn công bạn: -${applied} HP (${this.playerHealth.getCurrentHp()}/${this.playerHealth.maxHp})`,
+      `${enemy.config.name} tấn công bạn: -${applied} HP (${this.playerHealth.getCurrentHp()}/${this.playerHealth.getMaxHp()})`,
       applied,
+      false,
     );
 
     if (this.playerHealth.isDead()) {
@@ -238,17 +313,21 @@ export class CombatManager {
 
   public getHUDState(playerPos: Vector3): CombatHUDState {
     const targetEnemy = this.selectDisplayTarget(playerPos);
+    const critStillFresh =
+      this.lastCriticalTimestamp !== null && Date.now() - this.lastCriticalTimestamp < 1600;
+
     return {
       playerHealth: this.playerHealth.getSnapshot(),
       targetEnemy: targetEnemy ? targetEnemy.toTargetSnapshot(playerPos) : null,
       attackCooldownRemaining: this.getAttackCooldownRemaining(),
-      attackCooldownTotal: this.attackConfig.cooldownSeconds,
+      attackCooldownTotal: this.getCurrentCooldownTotal(),
       recentEvents: [...this.recentEvents],
+      lastCriticalText: critStillFresh ? this.lastCriticalText : null,
+      lastCriticalTimestamp: critStillFresh ? this.lastCriticalTimestamp : null,
     };
   }
 
   private selectDisplayTarget(playerPos: Vector3): EnemyEntity | null {
-    // 1. Prefer the last engaged enemy if still nearby (even briefly right after death so 0/100 HP is visible)
     if (this.lastEngagedEnemyId) {
       const engaged = this.enemyManager.getEnemyById(this.lastEngagedEnemyId);
       if (engaged && engaged.getDistanceXZ(playerPos.x, playerPos.z) <= 15) {
@@ -256,7 +335,6 @@ export class CombatManager {
       }
     }
 
-    // 2. Otherwise select the closest alive enemy within 13m with clear LOS
     let best: EnemyEntity | null = null;
     let bestDist = 13.0;
     for (const enemy of this.enemyManager.getAliveEnemies()) {
@@ -272,16 +350,22 @@ export class CombatManager {
     return best;
   }
 
-  private pushEvent(source: CombatLogEvent["source"], text: string, damage?: number): void {
+  private pushEvent(
+    source: CombatLogEvent["source"],
+    text: string,
+    damage?: number,
+    isCritical?: boolean,
+  ): void {
     this.recentEvents.unshift({
       id: ++this.eventSeq,
       timestamp: Date.now(),
       source,
       text,
       damage,
+      isCritical,
     });
-    if (this.recentEvents.length > 5) {
-      this.recentEvents.length = 5;
+    if (this.recentEvents.length > 6) {
+      this.recentEvents.length = 6;
     }
   }
 }

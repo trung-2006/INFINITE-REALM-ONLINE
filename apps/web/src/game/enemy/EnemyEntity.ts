@@ -19,6 +19,7 @@ export class EnemyEntity {
   private readonly shadowGenerator?: ShadowGenerator;
   private hitFlashTimer = 0;
   private deathFadeTimer = 0;
+  private rewardGranted = false;
   private disposed = false;
 
   constructor(
@@ -109,6 +110,18 @@ export class EnemyEntity {
   }
 
   /**
+   * Claims the EXP reward for this death exactly once.
+   * Prevents double-granting EXP for the same death; reset cleanly on respawn().
+   */
+  public claimKillReward(): number {
+    if (this.disposed || !this.health.isDead() || this.rewardGranted) {
+      return 0;
+    }
+    this.rewardGranted = true;
+    return Math.max(0, this.config.expReward);
+  }
+
+  /**
    * Restores enemy to spawn position with full HP and active IDLE AI.
    */
   public respawn(): void {
@@ -116,6 +129,7 @@ export class EnemyEntity {
       return;
     }
     this.health.reset();
+    this.rewardGranted = false;
     this.rootNode.position.set(
       this.config.spawnPosition.x,
       this.config.spawnPosition.y,

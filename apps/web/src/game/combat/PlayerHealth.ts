@@ -1,17 +1,23 @@
 import type { PlayerHealthSnapshot } from "./Combat.types";
 
 /**
- * Pure Player Health state.
- * Guarantees HP never drops below 0 and transitions to DEAD at 0 HP.
- * (No automatic player respawn in Task 007 per specification.)
+ * Pure Player Health state integrated with VIT-derived Max HP.
+ * Guarantees:
+ * - Current HP is always in [0, maxHp]
+ * - Increasing maxHp updates maxHp without over-inflating or reviving a DEAD player
+ * - Transitions to DEAD at 0 HP (no automatic respawn)
  */
 export class PlayerHealth {
-  public readonly maxHp: number;
+  private maxHp: number;
   private currentHp: number;
 
   constructor(maxHp = 100) {
-    this.maxHp = Math.max(1, maxHp);
+    this.maxHp = Math.max(1, Math.round(maxHp));
     this.currentHp = this.maxHp;
+  }
+
+  public getMaxHp(): number {
+    return this.maxHp;
   }
 
   public getCurrentHp(): number {
@@ -20,6 +26,13 @@ export class PlayerHealth {
 
   public isDead(): boolean {
     return this.currentHp <= 0;
+  }
+
+  public setMaxHp(nextMaxHp: number): void {
+    const safeMax = Math.max(1, Math.round(nextMaxHp));
+    this.maxHp = safeMax;
+    // Keep currentHp valid within [0, maxHp]; never revive a DEAD player (0 stays 0)
+    this.currentHp = Math.max(0, Math.min(this.currentHp, this.maxHp));
   }
 
   public takeDamage(amount: number): number {

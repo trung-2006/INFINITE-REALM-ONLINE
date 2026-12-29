@@ -18,7 +18,8 @@
 | Task 005-A | World System Validation | **Hoàn thành** | Kiểm thử bổ sung trên Chrome GPU (`docs/TASK_005A_VALIDATION_REPORT.md`), xác nhận các lỗi cần vá cho Task 005-B |
 | Task 005-B | World System Bugfix & Polish | **Completed / Accepted** | Game Director đã nghiệm thu; sửa hoàn chỉnh `WalkablePlatform`, đồng bộ `maxZ = 124.0` với collider cổng Dungeon, khép kín 100% Zone Coverage, tạo khoảng hở viền hồ + trụ cầu gỗ (`docs/TASK_005B_REPORT.md`) |
 | Task 006 | NPC & Interaction Framework | **Completed / Accepted** | Game Director đã nghiệm thu; triển khai `NPCConfig`, `NPCModelFactory`, `NPCNameplate` (3D Billboard), `NPCManager`, `NPCInteractionManager` (+ chặn xuyên tường), `NPCDialogueManager`, `DialogueBox` MMORPG với Aeliana (`npc_aethelgard_guide_001`) + Blacksmith + Scholar (`docs/TASK_006_REPORT.md`) |
-| Task 007 | Enemy & Combat Framework | **Chờ nghiệm thu** | Triển khai `apps/web/src/game/enemy/` (3 Forest Wolf tại `OUTSKIRTS`, 7-state AI FSM, 3D HP bar, respawn 8s) & `apps/web/src/game/combat/` (`CombatManager`, `DamageCalculator`, `PlayerHealth`, `CombatEffects`, đánh thường `LMB/J`, cooldown, facing & wall LOS); **32/32** test PASS, `typecheck` & `build` 4/4 workspace PASS, GPU Chrome `137.8–147 FPS`, `552` meshes, `0` console error (`docs/TASK_007_REPORT.md`) |
+| Task 007 | Enemy & Combat Framework | **Completed / Accepted** | Game Director đã nghiệm thu; triển khai 3 Forest Wolf tại `OUTSKIRTS`, 7-state AI FSM, 3D HP bar, respawn 8s, `CombatManager`, `DamageCalculator`, `PlayerHealth`, `CombatEffects` (`docs/TASK_007_REPORT.md`) |
+| Task 008 | Character Stats & Progression System | **Chờ nghiệm thu** | Triển khai `apps/web/src/game/progression/` (`ProgressionConfig`, `CharacterAttributes`, `LevelProgression`, `DerivedStatsCalculator`, `ProgressionManager`), EXP reward Forest Wolf (`25 EXP`), Level Up `+5` điểm, STR/VIT/AGI/DEX -> Derived Stats (damage, maxHp, cooldown min `0.25s`, crit max `50%` x2), `CharacterStatusPanel` (`KeyC`), EXP bar & Level Up banner; **33/33** test PASS, `typecheck` & `build` 4/4 workspace PASS, `552` meshes, `128.8–146 FPS`, `0` console error (`docs/TASK_008_REPORT.md`) |
 
 ---
 
@@ -34,8 +35,9 @@
 | Frontend (`apps/web`) — Character Controller | Hoàn thành (Task 004) | `GameEngine`, `ThirdPersonCamera`, `PlayerCharacter`, `CharacterController`, `CharacterAnimator`, `InputManager`, `GroundPhysics` |
 | Frontend (`apps/web`) — World & Map System | Hoàn thành (Task 005 / 005-B) | `WorldManager`, `MapManager`, `ZoneManager`, `SpawnManager`, `WorldConfig`, `MapConfig`, `ZoneConfig`; Floor 1 với 4 zone, instancing, 105 colliders + 5 platforms + world bounds, HUD zone & tọa độ |
 | Frontend (`apps/web`) — NPC & Interaction Framework | Hoàn thành (Task 006 — Accepted) | `NPCConfig`, `NPCModelFactory`, `NPCNameplate`, `NPCManager`, `NPCEntity`, `NPCInteractionManager` (+ wall LOS), `NPCDialogueManager`, `DialogueBox`; **Aeliana** (`npc_aethelgard_guide_001`) + Blacksmith + Scholar |
-| Frontend (`apps/web`) — Enemy & Combat Framework | Đã triển khai (Task 007 — chờ nghiệm thu) | `EnemyManager`, `EnemyEntity`, `EnemyAIController` (7 states), `EnemyHealth` + 3D HP bar, `EnemySpawner` (8s), `CombatManager`, `DamageCalculator`, `PlayerHealth`, `CombatEffects`; 3 Forest Wolf tại `OUTSKIRTS`, HUD Player/Target HP & combat feedback |
-| Multiplayer sync (movement / NPC / combat) | Chưa triển khai | Đã có seam `INPCNetworkSyncAdapter`, `IEnemyNetworkSyncAdapter`, `ICombatAuthority`; ngoài phạm vi Task 007 |
+| Frontend (`apps/web`) — Enemy & Combat Framework | Hoàn thành (Task 007 — Accepted) | `EnemyManager`, `EnemyEntity`, `EnemyAIController` (7 states), `EnemyHealth` + 3D HP bar, `EnemySpawner` (8s), `CombatManager`, `DamageCalculator` (+ Crit x2), `PlayerHealth` (+ VIT Max HP), `CombatEffects` |
+| Frontend (`apps/web`) — Character Stats & Progression | Đã triển khai (Task 008 — chờ nghiệm thu) | `ProgressionManager`, `LevelProgression`, `CharacterAttributes`, `DerivedStatsCalculator`, `ProgressionConfig`, `CharacterStatusPanel` (`KeyC`); Level/EXP, STR/VIT/AGI/DEX, EXP kill reward, Level Up banner |
+| Multiplayer sync (movement / NPC / combat / stats) | Chưa triển khai | Đã có seam `INPCNetworkSyncAdapter`, `IEnemyNetworkSyncAdapter`, `ICombatAuthority`, `IProgressionPersistenceAdapter`; ngoài phạm vi Task 008 |
 | Dungeon gameplay & Boss | Chưa triển khai | Mới có cổng & vị trí tương tác dự kiến |
 | Database (PostgreSQL + Prisma) | Chưa triển khai | PostgreSQL thiếu `bin` + service (xem `docs/PROJECT_AUDIT.md`) |
 | Redis & Docker | Chưa triển khai | Chưa cài Redis và Docker |
@@ -60,5 +62,5 @@
 
 ## 4. Bước tiếp theo dự kiến (chờ Game Director phê duyệt)
 
-1. Game Director kiểm tra và nghiệm thu Task 007 (`docs/TASK_007_REPORT.md` và ảnh bằng chứng tại `docs/evidence/task007/`).
-2. Chờ chỉ đạo chính thức cho Task 008.
+1. Game Director kiểm tra và nghiệm thu Task 008 (`docs/TASK_008_REPORT.md` và ảnh bằng chứng tại `docs/evidence/task008/`).
+2. Chờ chỉ đạo chính thức cho Task 009.

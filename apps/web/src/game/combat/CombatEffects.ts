@@ -20,8 +20,10 @@ export class CombatEffects {
   private readonly scene: Scene;
   private readonly slashMat: StandardMaterial;
   private readonly hitMat: StandardMaterial;
+  private readonly critMat: StandardMaterial;
   private readonly deathMat: StandardMaterial;
   private readonly respawnMat: StandardMaterial;
+  private readonly levelUpMat: StandardMaterial;
   private readonly activeEffects: TransientEffect[] = [];
   private disposed = false;
   private effectSeq = 0;
@@ -30,8 +32,10 @@ export class CombatEffects {
     this.scene = scene;
     this.slashMat = this.makeEmissiveMat("combatSlashMat", new Color3(0.45, 0.88, 1.0));
     this.hitMat = this.makeEmissiveMat("combatHitMat", new Color3(1.0, 0.48, 0.2));
+    this.critMat = this.makeEmissiveMat("combatCritMat", new Color3(1.0, 0.84, 0.2));
     this.deathMat = this.makeEmissiveMat("combatDeathMat", new Color3(0.75, 0.35, 1.0));
     this.respawnMat = this.makeEmissiveMat("combatRespawnMat", new Color3(0.35, 0.95, 0.65));
+    this.levelUpMat = this.makeEmissiveMat("combatLevelUpMat", new Color3(1.0, 0.86, 0.35));
   }
 
   public spawnPlayerSlash(origin: Vector3, yaw: number): void {
@@ -64,27 +68,51 @@ export class CombatEffects {
     });
   }
 
-  public spawnHitBurst(position: Vector3): void {
+  public spawnHitBurst(position: Vector3, isCritical = false): void {
     if (this.disposed) {
       return;
     }
     const mesh = MeshBuilder.CreatePolyhedron(
       `vfx_hit_${++this.effectSeq}`,
-      { type: 1, size: 0.32 },
+      { type: 1, size: isCritical ? 0.48 : 0.32 },
       this.scene,
     );
     mesh.isPickable = false;
-    mesh.material = this.hitMat;
+    mesh.material = isCritical ? this.critMat : this.hitMat;
     mesh.position = new Vector3(position.x, position.y + 0.95, position.z);
 
     this.activeEffects.push({
       mesh,
       age: 0,
-      duration: 0.26,
-      startScale: 0.5,
-      endScale: 1.85,
-      riseSpeed: 1.4,
-      spinSpeed: 9.0,
+      duration: isCritical ? 0.36 : 0.26,
+      startScale: isCritical ? 0.7 : 0.5,
+      endScale: isCritical ? 2.4 : 1.85,
+      riseSpeed: isCritical ? 2.0 : 1.4,
+      spinSpeed: isCritical ? 14.0 : 9.0,
+    });
+  }
+
+  public spawnLevelUpBurst(position: Vector3): void {
+    if (this.disposed) {
+      return;
+    }
+    const mesh = MeshBuilder.CreateTorus(
+      `vfx_levelup_${++this.effectSeq}`,
+      { diameter: 1.8, thickness: 0.16, tessellation: 24 },
+      this.scene,
+    );
+    mesh.isPickable = false;
+    mesh.material = this.levelUpMat;
+    mesh.position = new Vector3(position.x, position.y + 0.2, position.z);
+
+    this.activeEffects.push({
+      mesh,
+      age: 0,
+      duration: 0.85,
+      startScale: 0.75,
+      endScale: 2.2,
+      riseSpeed: 2.4,
+      spinSpeed: 6.5,
     });
   }
 
@@ -167,8 +195,10 @@ export class CombatEffects {
     this.activeEffects.length = 0;
     this.slashMat.dispose();
     this.hitMat.dispose();
+    this.critMat.dispose();
     this.deathMat.dispose();
     this.respawnMat.dispose();
+    this.levelUpMat.dispose();
   }
 
   private makeEmissiveMat(name: string, color: Color3): StandardMaterial {

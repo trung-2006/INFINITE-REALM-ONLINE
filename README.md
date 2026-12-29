@@ -2,7 +2,7 @@
 
 Dự án MMORPG 3D Anime Fantasy chạy trực tiếp trên trình duyệt, xây dựng theo kiến trúc monorepo với frontend 3D (Babylon.js 9), backend API (Express 5), máy chủ realtime (Colyseus 0.18) và định hướng hạ tầng dữ liệu (PostgreSQL + Prisma, Redis).
 
-> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 007** (Audit môi trường, Khởi tạo Monorepo, Nền tảng Web/API/Realtime/Shared, Third-Person Character Controller + 5 Animation, World Environment & Map System Floor 1 với 4 khu vực, Bugfix/Polish Task 005-B, NPC & Interaction Framework với **Aeliana** + 3D Nameplate, và **Enemy & Combat Framework** với 3 Forest Wolf tại `OUTSKIRTS`, AI 7 trạng thái, đánh thường `LMB / J`, HP bar 3D/HUD & hồi sinh 8s — kiểm thử **32/32 PASS** trên GPU Chrome `137.8–147 FPS`, `0` lỗi console).
+> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 008** (Audit môi trường, Khởi tạo Monorepo, Nền tảng Web/API/Realtime/Shared, Third-Person Character Controller + 5 Animation, World Environment & Map System Floor 1 với 4 khu vực, Bugfix/Polish Task 005-B, NPC & Interaction Framework với **Aeliana** + 3D Nameplate, Enemy & Combat Framework với 3 Forest Wolf, và **Character Stats & Progression System** với Level/EXP, STR/VIT/AGI/DEX, Derived Stats, Critical Hit x2 & bảng Character Status `C` — kiểm thử **33/33 PASS** trên GPU Chrome `128.8–146 FPS`, `0` lỗi console).
 
 ---
 
@@ -49,7 +49,8 @@ INFINITE-REALM-ONLINE/
 │   ├── TASK_005B_REPORT.md
 │   ├── TASK_006_REPORT.md
 │   ├── TASK_007_REPORT.md
-│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 007)
+│   ├── TASK_008_REPORT.md
+│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 008)
 ├── scripts/
 ├── .gitignore
 ├── .env.example
@@ -91,15 +92,16 @@ npm run build
 - `E`: Tương tác mở hội thoại với NPC trong phạm vi
 - `Escape`: Đóng hộp thoại NPC
 - `Chuột trái (LMB)` hoặc `J`: Đánh thường cận chiến (có cooldown, kiểm tra tầm & hướng đánh)
+- `C`: Mở/đóng bảng Character Status (Level, EXP, cộng điểm STR/VIT/AGI/DEX & Derived Stats)
 - `Mouse Drag` / `Scroll`: Xoay camera / thu phóng
 - Nút `Debug: ON/OFF`: Bật/tắt bảng telemetry & điểm spawn nhanh 4 zone
 - Nút `MP Test` (`/#mp-test`): Trang kiểm thử kết nối 2 client Colyseus vào room `world`
 
 ---
 
-## 5. Gallery ảnh chụp từng lượt chạy (Task 002 → Task 007)
+## 5. Gallery ảnh chụp từng lượt chạy (Task 002 → Task 008)
 
-Toàn bộ ảnh gốc (46 file PNG) được lưu trong thư mục [`docs/evidence/`](docs/evidence/).
+Toàn bộ ảnh gốc (52 file PNG) được lưu trong thư mục [`docs/evidence/`](docs/evidence/).
 
 ### Task 002 — Khởi tạo cấu trúc Monorepo
 ![VS Code Project Structure](docs/evidence/task002-vscode-structure.png)
@@ -147,6 +149,13 @@ Toàn bộ ảnh gốc (46 file PNG) được lưu trong thư mục [`docs/evide
 | Quái vật tử vong (`DEAD` — `0/100 HP` + VFX) | Người chơi `DEAD` (`0/100 HP`) & Quái `RETURN` |
 | ![Wolf Defeated](docs/evidence/task007/04_wolf_defeated.png) | ![Player Dead State](docs/evidence/task007/06_player_dead_state.png) |
 
+### Task 008 — Character Stats & Progression System (Level/EXP + STR/VIT/AGI/DEX + Critical Hit — 33/33 PASS)
+| Bảng Character Status khởi tạo (`Lv.1`) | Lên cấp `Level 2` (+5 Điểm thuộc tính + VFX vàng) |
+| :---: | :---: |
+| ![Character Status Initial](docs/evidence/task008/01_character_status_initial.png) | ![Level Up Banner](docs/evidence/task008/03_level_up_banner.png) |
+| Sau khi cộng 5 điểm (`STR 12, VIT 11, AGI 11, DEX 11`) | Kiểm chứng Max HP `110` từ VIT (`0/110 DEAD` — `146 FPS`) |
+| ![Status After Allocation](docs/evidence/task008/05_status_after_allocation.png) | ![Combat Upgraded Stats](docs/evidence/task008/06_combat_upgraded_stats.png) |
+
 ---
 
 ## 6. Tài liệu & Báo cáo dự án
@@ -162,3 +171,4 @@ Toàn bộ ảnh gốc (46 file PNG) được lưu trong thư mục [`docs/evide
 - [docs/TASK_005B_REPORT.md](docs/TASK_005B_REPORT.md) — Task 005-B: World System Bugfix & Polish
 - [docs/TASK_006_REPORT.md](docs/TASK_006_REPORT.md) — Task 006: NPC & Interaction Framework
 - [docs/TASK_007_REPORT.md](docs/TASK_007_REPORT.md) — Task 007: Enemy & Combat Framework
+- [docs/TASK_008_REPORT.md](docs/TASK_008_REPORT.md) — Task 008: Character Stats & Progression System

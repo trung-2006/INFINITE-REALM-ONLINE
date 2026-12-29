@@ -34,6 +34,7 @@ export interface EnemyConfig {
   readonly rotationY: number;
   readonly maxHp: number;
   readonly damage: number;
+  readonly expReward: number;
   readonly walkSpeed: number;
   readonly runSpeed: number;
   readonly detectionRange: number;

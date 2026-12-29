@@ -13,6 +13,7 @@ export class InputManager {
   private interactQueued = false;
   private cancelQueued = false;
   private attackQueued = false;
+  private statusToggleQueued = false;
   private isAttached = false;
   private attachedCanvas: HTMLCanvasElement | null = null;
   private pointerDownPos: { x: number; y: number; time: number } | null = null;
@@ -39,6 +40,10 @@ export class InputManager {
     } else if (code === "KeyJ") {
       if (!event.repeat && !this.pressedCodes.has("KeyJ")) {
         this.attackQueued = true;
+      }
+    } else if (code === "KeyC") {
+      if (!event.repeat && !this.pressedCodes.has("KeyC")) {
+        this.statusToggleQueued = true;
       }
     }
 
@@ -136,6 +141,7 @@ export class InputManager {
     this.interactQueued = false;
     this.cancelQueued = false;
     this.attackQueued = false;
+    this.statusToggleQueued = false;
     this.pointerDownPos = null;
   }
 
@@ -168,6 +174,14 @@ export class InputManager {
       return false;
     }
     this.attackQueued = false;
+    return true;
+  }
+
+  public consumeStatusTogglePress(): boolean {
+    if (!this.statusToggleQueued) {
+      return false;
+    }
+    this.statusToggleQueued = false;
     return true;
   }
 
