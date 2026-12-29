@@ -1,0 +1,204 @@
+:root {
+  color-scheme: dark;
+  font-family: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+  background-color: #070a17;
+  color: #e8eeff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  background:
+    radial-gradient(circle at 15% 10%, rgba(64, 120, 255, 0.22), transparent 40%),
+    radial-gradient(circle at 85% 15%, rgba(155, 85, 255, 0.18), transparent 45%),
+    linear-gradient(160deg, #070a17 0%, #0c1228 55%, #090d1d 100%);
+}
+
+.app-shell {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 40px 24px 56px;
+}
+
+.hero {
+  text-align: center;
+  margin-bottom: 32px;
+}
+
+.eyebrow {
+  margin: 0 0 10px;
+  font-size: 0.8rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #7fb2ff;
+}
+
+.hero h1 {
+  margin: 0;
+  font-size: clamp(2rem, 5vw, 3.4rem);
+  letter-spacing: 0.08em;
+  background: linear-gradient(90deg, #8fd3ff, #b79bff 55%, #ffd6a5);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.subtitle {
+  max-width: 720px;
+  margin: 14px auto 0;
+  color: #aeb9d9;
+  line-height: 1.6;
+}
+
+.status-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.badge {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  border: 1px solid rgba(140, 170, 255, 0.25);
+  background: rgba(18, 26, 54, 0.75);
+}
+
+.badge-ready {
+  border-color: rgba(74, 222, 128, 0.55);
+  color: #86efac;
+  background: rgba(22, 101, 52, 0.28);
+}
+
+.badge-error {
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #fca5a5;
+  background: rgba(127, 29, 29, 0.3);
+}
+
+.badge-idle {
+  color: #fde68a;
+}
+
+.error-text {
+  margin-top: 12px;
+  color: #fca5a5;
+  font-size: 0.9rem;
+}
+
+.content-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .content-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.panel {
+  border: 1px solid rgba(130, 160, 255, 0.18);
+  border-radius: 16px;
+  background: rgba(12, 18, 40, 0.78);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+  padding: 18px;
+  backdrop-filter: blur(10px);
+}
+
+.panel h2 {
+  margin: 0 0 12px;
+  font-size: 1.05rem;
+  letter-spacing: 0.03em;
+}
+
+.panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.panel-header h2 {
+  margin: 0;
+}
+
+.hint {
+  font-size: 0.78rem;
+  color: #8b98be;
+}
+
+.scene-wrapper {
+  width: 100%;
+  height: 430px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(120, 160, 255, 0.2);
+  background: #050814;
+}
+
+.babylon-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  touch-action: none;
+}
+
+.service-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.service-list li {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(20, 30, 62, 0.6);
+  border: 1px solid rgba(120, 150, 255, 0.14);
+}
+
+.service-list strong {
+  font-size: 0.88rem;
+  color: #cfe0ff;
+}
+
+.service-list span {
+  font-size: 0.8rem;
+  color: #9eabcc;
+  line-height: 1.45;
+}
+
+code {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 0.78rem;
+  color: #9bd4ff;
+}
+
+.note {
+  margin: 14px 0 0;
+  font-size: 0.78rem;
+  color: #8b98be;
+  line-height: 1.5;
+}

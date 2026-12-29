@@ -135,3 +135,18 @@ INFINITE REALM ONLINE sử dụng kiến trúc **monorepo** tách biệt thành 
 - Biến môi trường mẫu nằm tại `.env.example`; file `.env` thật **không được commit** (đã nằm trong `.gitignore`).
 - Các cổng quy ước: `3001` (API), `5173` (Web), `2567` (Realtime), `5432` (PostgreSQL), `6379` (Redis).
 - Quản lý package bằng **npm workspaces** khai báo trong `package.json` gốc (`apps/*`, `packages/*`).
+
+---
+
+## 8. Trạng thái triển khai Task 003
+
+| Workspace | Package | Công nghệ đã cài | Điểm vào / Endpoint |
+| --- | --- | --- | --- |
+| `packages/shared` | `@infinite-realm/shared` | TypeScript | `src/index.ts` → `dist/` (constants, DTOs, types) |
+| `apps/api` | `@infinite-realm/api` | Express 5, TypeScript, tsx | `src/index.ts` · `GET /api/health`, `GET /api/info` |
+| `apps/realtime` | `@infinite-realm/realtime` | Colyseus 0.18, `@colyseus/schema`, `@colyseus/ws-transport`, Express 5 | `src/index.ts` · Room `world` (`WorldRoom`, state `players`) · `GET /health` |
+| `apps/web` | `@infinite-realm/web` | React 19, Vite 8, Babylon.js 9, Zustand 5 | `src/main.tsx` · `App.tsx` · `BabylonScene.tsx` · `useGameStore.ts` |
+
+- Root `tsconfig.json` cung cấp cấu hình TypeScript nền tảng; từng workspace có `tsconfig.json` riêng.
+- `npm run build` build theo thứ tự `shared` → `api` → `realtime` → `web`.
+- Chưa triển khai Prisma/PostgreSQL, Redis, Docker, authentication hay gameplay.
