@@ -1,6 +1,7 @@
 import { GAME_NAME } from "@infinite-realm/shared";
 import type { ZoneId } from "../game/world/config/ZoneConfig";
 import { useGameStore } from "../stores/useGameStore";
+import { DialogueBox } from "./DialogueBox";
 
 interface GameHUDProps {
   readonly onOpenMultiplayerTest: () => void;
@@ -18,12 +19,15 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
   const engineError = useGameStore((state) => state.engineError);
   const meshCount = useGameStore((state) => state.sceneInfo.meshCount);
   const colliderCount = useGameStore((state) => state.sceneInfo.colliderCount ?? 0);
+  const npcCount = useGameStore((state) => state.sceneInfo.npcCount ?? 0);
   const debugEnabled = useGameStore((state) => state.debugEnabled);
   const toggleDebug = useGameStore((state) => state.toggleDebug);
   const mouseSensitivity = useGameStore((state) => state.mouseSensitivity);
   const setMouseSensitivity = useGameStore((state) => state.setMouseSensitivity);
   const requestSpawnAtZone = useGameStore((state) => state.requestSpawnAtZone);
   const telemetry = useGameStore((state) => state.telemetry);
+  const nearbyNpc = useGameStore((state) => state.nearbyNpc);
+  const activeDialogue = useGameStore((state) => state.activeDialogue);
 
   const keys = telemetry.activeKeys;
 
@@ -66,8 +70,35 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
         </div>
       </header>
 
-      {/* Top-Center: Contextual Landmark / Future Dungeon Interaction Prompt */}
-      {telemetry.nearbyInteraction ? (
+      {/* Bottom-Center: Nearby NPC Interaction Prompt */}
+      {!activeDialogue && nearbyNpc ? (
+        <div
+          className="hud-npc-prompt"
+          data-testid="npc-interaction-prompt"
+          style={{ borderColor: nearbyNpc.accentColor }}
+        >
+          <span
+            className="hud-npc-prompt-icon"
+            style={{ color: nearbyNpc.accentColor, borderColor: nearbyNpc.accentColor }}
+            aria-hidden="true"
+          >
+            {nearbyNpc.icon}
+          </span>
+          <div className="hud-npc-prompt-info">
+            <div className="hud-npc-prompt-title-row">
+              <strong data-testid="npc-prompt-name">{nearbyNpc.name}</strong>
+              <span className="hud-npc-prompt-role">{nearbyNpc.title}</span>
+            </div>
+            <div className="hud-npc-prompt-action" data-testid="npc-prompt-action">
+              <kbd className="keycap">E</kbd>
+              <span>{nearbyNpc.promptText}</span>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Bottom-Center: Contextual Landmark / Future Dungeon Interaction Prompt */}
+      {!activeDialogue && !nearbyNpc && telemetry.nearbyInteraction ? (
         <div className="hud-interaction-banner" data-testid="hud-interaction-prompt">
           <strong>{telemetry.nearbyInteraction.label}</strong>
           <span>{telemetry.nearbyInteraction.description}</span>
@@ -160,6 +191,9 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
               <code data-testid="debug-meshes">
                 {meshCount} / {colliderCount}
               </code>
+
+              <span>Active NPCs</span>
+              <code data-testid="debug-npcs">{npcCount}</code>
             </div>
 
             <div className="debug-zones">
@@ -198,30 +232,39 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
         ) : null}
       </div>
 
+      {/* Bottom-Center: MMORPG NPC Dialogue Overlay */}
+      <DialogueBox />
+
       {/* Bottom-Left: Fantasy Keybind Guide with live input highlights */}
-      <footer className="hud-controls" aria-label="Controls Guide">
-        <div className="control-group">
-          <div className="keycap-cluster">
-            <kbd className={`keycap ${keys.forward ? "keycap-active" : ""}`}>W</kbd>
-            <kbd className={`keycap ${keys.left ? "keycap-active" : ""}`}>A</kbd>
-            <kbd className={`keycap ${keys.backward ? "keycap-active" : ""}`}>S</kbd>
-            <kbd className={`keycap ${keys.right ? "keycap-active" : ""}`}>D</kbd>
+      {!activeDialogue ? (
+        <footer className="hud-controls" aria-label="Controls Guide">
+          <div className="control-group">
+            <div className="keycap-cluster">
+              <kbd className={`keycap ${keys.forward ? "keycap-active" : ""}`}>W</kbd>
+              <kbd className={`keycap ${keys.left ? "keycap-active" : ""}`}>A</kbd>
+              <kbd className={`keycap ${keys.backward ? "keycap-active" : ""}`}>S</kbd>
+              <kbd className={`keycap ${keys.right ? "keycap-active" : ""}`}>D</kbd>
+            </div>
+            <span>Di chuyển</span>
           </div>
-          <span>Di chuyển</span>
-        </div>
-        <div className="control-group">
-          <kbd className={`keycap keycap-wide ${keys.run ? "keycap-active" : ""}`}>Shift</kbd>
-          <span>Chạy nhanh</span>
-        </div>
-        <div className="control-group">
-          <kbd className={`keycap keycap-wide ${keys.jump ? "keycap-active" : ""}`}>Space</kbd>
-          <span>Nhảy</span>
-        </div>
-        <div className="control-group">
-          <kbd className="keycap keycap-wide">Mouse</kbd>
-          <span>Kéo xoay camera · Cuộn thu phóng</span>
-        </div>
-      </footer>
+          <div className="control-group">
+            <kbd className={`keycap keycap-wide ${keys.run ? "keycap-active" : ""}`}>Shift</kbd>
+            <span>Chạy nhanh</span>
+          </div>
+          <div className="control-group">
+            <kbd className={`keycap keycap-wide ${keys.jump ? "keycap-active" : ""}`}>Space</kbd>
+            <span>Nhảy</span>
+          </div>
+          <div className="control-group">
+            <kbd className={`keycap ${keys.interact ? "keycap-active" : ""}`}>E</kbd>
+            <span>Tương tác</span>
+          </div>
+          <div className="control-group">
+            <kbd className="keycap keycap-wide">Mouse</kbd>
+            <span>Kéo xoay camera · Cuộn thu phóng</span>
+          </div>
+        </footer>
+      ) : null}
     </div>
   );
 }

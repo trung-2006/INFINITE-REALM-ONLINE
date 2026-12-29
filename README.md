@@ -2,7 +2,7 @@
 
 Dự án MMORPG 3D Anime Fantasy chạy trực tiếp trên trình duyệt, xây dựng theo kiến trúc monorepo với frontend 3D (Babylon.js 9), backend API (Express 5), máy chủ realtime (Colyseus 0.18) và định hướng hạ tầng dữ liệu (PostgreSQL + Prisma, Redis).
 
-> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 005-B** (Audit môi trường, Khởi tạo Monorepo, Nền tảng Web/API/Realtime/Shared, Third-Person Character Controller + 5 Animation, World Environment & Map System Floor 1 với 4 khu vực, kiểm thử GPU Chrome `144 FPS` và sửa lỗi hoàn chỉnh `WalkablePlatform` / `Dungeon Gate` / `Zone Coverage` / `Pond Pier`).
+> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 006** (Audit môi trường, Khởi tạo Monorepo, Nền tảng Web/API/Realtime/Shared, Third-Person Character Controller + 5 Animation, World Environment & Map System Floor 1 với 4 khu vực, Bugfix/Polish Task 005-B, và NPC & Interaction Framework với 3 NPC phân biệt + hội thoại MMORPG đa nhánh, kiểm thử GPU Chrome `144.4 FPS`, `0` lỗi console).
 
 ---
 
@@ -47,7 +47,8 @@ INFINITE-REALM-ONLINE/
 │   ├── TASK_005_REPORT.md
 │   ├── TASK_005A_VALIDATION_REPORT.md
 │   ├── TASK_005B_REPORT.md
-│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 005-B)
+│   ├── TASK_006_REPORT.md
+│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 006)
 ├── scripts/
 ├── .gitignore
 ├── .env.example
@@ -86,15 +87,17 @@ npm run build
 - `W / A / S / D`: Di chuyển theo hướng camera
 - `Shift`: Chạy nhanh
 - `Space`: Nhảy
+- `E`: Tương tác mở hội thoại với NPC trong phạm vi
+- `Escape`: Đóng hộp thoại NPC
 - `Mouse Drag` / `Scroll`: Xoay camera / thu phóng
 - Nút `Debug: ON/OFF`: Bật/tắt bảng telemetry & điểm spawn nhanh 4 zone
 - Nút `MP Test` (`/#mp-test`): Trang kiểm thử kết nối 2 client Colyseus vào room `world`
 
 ---
 
-## 5. Gallery ảnh chụp từng lượt chạy (Task 002 → Task 005-B)
+## 5. Gallery ảnh chụp từng lượt chạy (Task 002 → Task 006)
 
-Toàn bộ ảnh gốc (32 file PNG) được lưu trong thư mục [`docs/evidence/`](docs/evidence/).
+Toàn bộ ảnh gốc (40 file PNG) được lưu trong thư mục [`docs/evidence/`](docs/evidence/).
 
 ### Task 002 — Khởi tạo cấu trúc Monorepo
 ![VS Code Project Structure](docs/evidence/task002-vscode-structure.png)
@@ -128,6 +131,13 @@ Toàn bộ ảnh gốc (32 file PNG) được lưu trong thư mục [`docs/evide
 | Cầu gỗ ven hồ — góc nhìn trên cao (`β = 0.28`) | Tiếp xúc ngưỡng Portal Dungeon (`z = 122.75`) |
 | ![Pond Pier Overhead](docs/evidence/task005b/task005b-pier-overhead.png) | ![Dungeon Portal Contact](docs/evidence/task005b/task005b-dungeon-portal-contact.png) |
 
+### Task 006 — NPC & Interaction Framework (3 NPC + Hội thoại MMORPG — `144.4 FPS`)
+| Aether Guide & Prompt tương tác (`Press E`) | Giao diện hội thoại — Aether Guide |
+| :---: | :---: |
+| ![Aether Guide Prompt](docs/evidence/task006/02_aether_guide_prompt.png) | ![Aether Guide Dialogue](docs/evidence/task006/03_aether_guide_dialogue.png) |
+| Blacksmith trước xưởng rèn (`145 FPS`) | Scholar & Hội thoại Dungeon Floor 1 (`139 FPS`) |
+| ![Blacksmith NPC](docs/evidence/task006/05_blacksmith_npc.png) | ![Scholar Dialogue](docs/evidence/task006/08_scholar_dialogue.png) |
+
 ---
 
 ## 6. Tài liệu & Báo cáo dự án
@@ -141,3 +151,4 @@ Toàn bộ ảnh gốc (32 file PNG) được lưu trong thư mục [`docs/evide
 - [docs/TASK_005_REPORT.md](docs/TASK_005_REPORT.md) — Task 005: World Environment & Map System
 - [docs/TASK_005A_VALIDATION_REPORT.md](docs/TASK_005A_VALIDATION_REPORT.md) — Task 005-A: Kiểm thử bổ sung World System
 - [docs/TASK_005B_REPORT.md](docs/TASK_005B_REPORT.md) — Task 005-B: World System Bugfix & Polish
+- [docs/TASK_006_REPORT.md](docs/TASK_006_REPORT.md) — Task 006: NPC & Interaction Framework

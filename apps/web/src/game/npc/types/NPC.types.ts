@@ -1,0 +1,104 @@
+import type { AbstractMesh, AnimationGroup, TransformNode } from "@babylonjs/core";
+import type { ZoneId } from "../../world/config/ZoneConfig";
+
+/**
+ * Extensible NPC archetypes ready for future Quest, Shop, Crafting, and Story systems.
+ */
+export type NPCType = "GUIDE" | "BLACKSMITH" | "SCHOLAR" | "MERCHANT" | "QUEST_GIVER";
+
+export type NPCInteractionState = "IDLE" | "PLAYER_IN_RANGE" | "TALKING" | "DISPOSED";
+
+export type NPCVisualPreset = "aether_guide" | "blacksmith" | "scholar";
+
+export type DialogueChoiceAction = "NEXT_NODE" | "RETURN_ROOT" | "END_DIALOGUE";
+
+export interface DialogueChoice {
+  readonly id: string;
+  readonly label: string;
+  readonly nextNodeId?: string;
+  readonly action?: DialogueChoiceAction;
+}
+
+export interface DialogueNode {
+  readonly id: string;
+  readonly text: string;
+  readonly choices: readonly DialogueChoice[];
+}
+
+export interface DialogueTree {
+  readonly rootNodeId: string;
+  readonly greeting: string;
+  readonly nodes: Readonly<Record<string, DialogueNode>>;
+}
+
+export interface NPCConfig {
+  readonly id: string;
+  readonly mapId: string;
+  readonly zoneId: ZoneId;
+  readonly name: string;
+  readonly title: string;
+  readonly description: string;
+  readonly type: NPCType;
+  readonly visualPreset: NPCVisualPreset;
+  readonly position: {
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
+  };
+  readonly rotationY: number;
+  readonly interactionRadius: number;
+  readonly colliderRadius: number;
+  readonly accentColor: string;
+  readonly icon: string;
+  /** Optional future GLB/GLTF asset path when production models replace procedural meshes. */
+  readonly gltfAssetPath?: string;
+  readonly dialogue: DialogueTree;
+}
+
+/**
+ * Visual abstraction for NPC 3D models.
+ * Allows replacing procedural meshes with GLB/GLTF models without modifying NPCManager or NPCEntity.
+ */
+export interface INPCModel {
+  readonly modelType: "procedural" | "gltf";
+  readonly visualRoot: TransformNode;
+  readonly animationGroups?: Map<string, AnimationGroup>;
+  updateIdle(dt: number, elapsedSeconds: number, state: NPCInteractionState): void;
+  getShadowCasterMeshes(): AbstractMesh[];
+  dispose(): void;
+}
+
+export interface NearbyNPCInfo {
+  readonly id: string;
+  readonly name: string;
+  readonly title: string;
+  readonly type: NPCType;
+  readonly icon: string;
+  readonly accentColor: string;
+  readonly distance: number;
+  readonly interactionRadius: number;
+  readonly promptText: string;
+}
+
+export interface ActiveDialogueSnapshot {
+  readonly npcId: string;
+  readonly npcName: string;
+  readonly npcTitle: string;
+  readonly npcType: NPCType;
+  readonly npcIcon: string;
+  readonly accentColor: string;
+  readonly nodeId: string;
+  readonly text: string;
+  readonly choices: readonly DialogueChoice[];
+  readonly isRootNode: boolean;
+}
+
+/**
+ * Client-side synchronization seam for future Colyseus NPC state synchronization.
+ * In Task 006 NPCs run strictly client-side; no multiplayer sync is faked.
+ */
+export interface INPCNetworkSyncAdapter {
+  readonly mode: "client-only" | "colyseus-synced";
+  onDialogueOpened?(npcId: string): void;
+  onDialogueClosed?(npcId: string): void;
+}

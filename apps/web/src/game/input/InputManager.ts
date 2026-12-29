@@ -10,6 +10,8 @@ export interface MovementInputState {
 export class InputManager {
   private readonly pressedCodes = new Set<string>();
   private jumpQueued = false;
+  private interactQueued = false;
+  private cancelQueued = false;
   private isAttached = false;
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
@@ -22,6 +24,14 @@ export class InputManager {
       event.preventDefault();
       if (!event.repeat && !this.pressedCodes.has("Space")) {
         this.jumpQueued = true;
+      }
+    } else if (code === "KeyE") {
+      if (!event.repeat && !this.pressedCodes.has("KeyE")) {
+        this.interactQueued = true;
+      }
+    } else if (code === "Escape") {
+      if (!event.repeat && !this.pressedCodes.has("Escape")) {
+        this.cancelQueued = true;
       }
     }
 
@@ -78,6 +88,8 @@ export class InputManager {
   public resetAll(): void {
     this.pressedCodes.clear();
     this.jumpQueued = false;
+    this.interactQueued = false;
+    this.cancelQueued = false;
   }
 
   public consumeJumpPress(): boolean {
@@ -85,6 +97,22 @@ export class InputManager {
       return false;
     }
     this.jumpQueued = false;
+    return true;
+  }
+
+  public consumeInteractPress(): boolean {
+    if (!this.interactQueued) {
+      return false;
+    }
+    this.interactQueued = false;
+    return true;
+  }
+
+  public consumeCancelPress(): boolean {
+    if (!this.cancelQueued) {
+      return false;
+    }
+    this.cancelQueued = false;
     return true;
   }
 
@@ -96,6 +124,7 @@ export class InputManager {
     const runPressed =
       this.pressedCodes.has("ShiftLeft") || this.pressedCodes.has("ShiftRight");
     const jumpPressed = this.pressedCodes.has("Space");
+    const interactPressed = this.pressedCodes.has("KeyE");
 
     const forward = (forwardPressed ? 1 : 0) - (backwardPressed ? 1 : 0);
     const right = (rightPressed ? 1 : 0) - (leftPressed ? 1 : 0);
@@ -111,6 +140,7 @@ export class InputManager {
         right: rightPressed,
         run: runPressed,
         jump: jumpPressed,
+        interact: interactPressed,
       },
     };
   }

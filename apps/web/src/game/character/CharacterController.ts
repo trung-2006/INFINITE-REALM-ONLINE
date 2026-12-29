@@ -37,6 +37,7 @@ export class CharacterController {
   private verticalVelocity = 0;
   private isGrounded = true;
   private isRunning = false;
+  private controlLocked = false;
 
   constructor(
     character: PlayerCharacter,
@@ -53,6 +54,22 @@ export class CharacterController {
     this.config = character.config;
   }
 
+  public setControlLocked(locked: boolean): void {
+    if (this.controlLocked === locked) {
+      return;
+    }
+    this.controlLocked = locked;
+    if (locked) {
+      this.horizontalVelocity.set(0, 0, 0);
+      this.isRunning = false;
+      this.input.consumeJumpPress();
+    }
+  }
+
+  public isControlLocked(): boolean {
+    return this.controlLocked;
+  }
+
   public teleportTo(x: number, y: number, z: number, rotationY?: number): void {
     this.character.setPosition(x, y, z);
     if (rotationY !== undefined) {
@@ -65,8 +82,25 @@ export class CharacterController {
   }
 
   public update(dt: number): CharacterControllerSnapshot {
-    const moveInput = this.input.getMovementState();
-    const wantsJump = this.input.consumeJumpPress();
+    const rawInput = this.input.getMovementState();
+    const rawJump = this.input.consumeJumpPress();
+    const moveInput: MovementInputState = this.controlLocked
+      ? {
+          forward: 0,
+          right: 0,
+          isRunning: false,
+          keys: {
+            forward: false,
+            backward: false,
+            left: false,
+            right: false,
+            run: false,
+            jump: false,
+            interact: rawInput.keys.interact,
+          },
+        }
+      : rawInput;
+    const wantsJump = this.controlLocked ? false : rawJump;
 
     // 1. Compute camera-relative horizontal movement direction
     const camForward = this.camera.getHorizontalForward();

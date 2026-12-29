@@ -11,15 +11,21 @@ import {
 import { CharacterController } from "../character/CharacterController";
 import { PlayerCharacter } from "../character/PlayerCharacter";
 import { InputManager } from "../input/InputManager";
+import { NPCDialogueManager } from "../npc/NPCDialogueManager";
+import { NPCInteractionManager } from "../npc/NPCInteractionManager";
+import { NPCManager } from "../npc/NPCManager";
+import type { ActiveDialogueSnapshot, NearbyNPCInfo } from "../npc/types/NPC.types";
 import { GroundPhysics } from "../physics/GroundPhysics";
 import { DEFAULT_WORLD_CONFIG, type WorldConfig } from "../world/config/WorldConfig";
 import type { ZoneId } from "../world/config/ZoneConfig";
 import { WorldManager } from "../world/WorldManager";
 
 export interface GameEngineCallbacks {
-  readonly onReady?: (meshCount: number, colliderCount: number) => void;
+  readonly onReady?: (meshCount: number, colliderCount: number, npcCount: number) => void;
   readonly onError?: (message: string) => void;
   readonly onTelemetry?: (telemetry: GameplayTelemetry) => void;
+  readonly onNearbyNpcChange?: (nearbyNpc: NearbyNPCInfo | null) => void;
+  readonly onDialogueChange?: (dialogue: ActiveDialogueSnapshot | null) => void;
 }
 
 export interface GameEngineOptions {
@@ -36,6 +42,9 @@ export class GameEngine {
   private readonly input: InputManager;
   private readonly physics: GroundPhysics;
   private readonly worldManager: WorldManager;
+  private readonly npcManager: NPCManager;
+  private readonly npcInteractionManager: NPCInteractionManager;
+  private readonly npcDialogueManager: NPCDialogueManager;
   private readonly character: PlayerCharacter;
   private readonly camera: ThirdPersonCamera;
   private readonly controller: CharacterController;
@@ -45,6 +54,8 @@ export class GameEngine {
   private elapsedSeconds = 0;
   private telemetryAccumulator = 0;
   private lastTelemetry: GameplayTelemetry | null = null;
+  private lastNearbyNpcId: string | null = null;
+  private unsubscribeDialogue: (() => void) | null = null;
 
   private readonly handleResize = (): void => {
     if (!this.isDisposed) {
@@ -67,6 +78,15 @@ export class GameEngine {
     this.scene = new Scene(this.engine);
     this.physics = new GroundPhysics(0);
     this.worldManager = new WorldManager(this.scene, this.physics, worldConfig);
+
+    this.npcManager = new NPCManager(
+      this.scene,
+      this.physics,
+      this.worldManager.getShadowGenerator(),
+    );
+    this.npcManager.loadNPCsForMap(worldConfig.defaultMapId);
+    this.npcInteractionManager = new NPCInteractionManager(this.npcManager);
+    this.npcDialogueManager = new NPCDialogueManager();
 
     const defaultSpawn = this.worldManager.getDefaultSpawn();
     const charConfig: CharacterConfig = {
@@ -105,6 +125,11 @@ export class GameEngine {
       new CharacterAnimator(),
     );
 
+    this.unsubscribeDialogue = this.npcDialogueManager.subscribe((dialogue) => {
+      this.controller.setControlLocked(dialogue !== null);
+      this.callbacks.onDialogueChange?.(dialogue);
+    });
+
     window.addEventListener("resize", this.handleResize);
 
     // Single render loop driving controller, camera follow, world updates, and rendering
@@ -117,6 +142,43 @@ export class GameEngine {
       const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
       this.elapsedSeconds += dt;
 
+      // 1. Handle Escape to close active NPC dialogue
+      if (this.input.consumeCancelPress() && this.npcDialogueManager.isDialogueOpen()) {
+        this.npcDialogueManager.closeDialogue();
+      }
+
+      // 2. Update NPC idle animations and proximity detection
+      this.npcManager.update(dt, this.elapsedSeconds);
+      const preMovePos = this.character.getPosition();
+      let nearbyNpc = this.npcInteractionManager.update(
+        preMovePos.x,
+        preMovePos.z,
+        this.npcDialogueManager.getActiveNPCId(),
+      );
+
+      // 3. Handle E key (edge-triggered, non-repeating) to open dialogue with nearest NPC
+      if (this.input.consumeInteractPress()) {
+        if (!this.npcDialogueManager.isDialogueOpen()) {
+          const nearestEntity = this.npcInteractionManager.getNearestInteractableEntity();
+          if (nearestEntity) {
+            this.npcDialogueManager.openDialogue(nearestEntity);
+            nearbyNpc = this.npcInteractionManager.update(
+              preMovePos.x,
+              preMovePos.z,
+              this.npcDialogueManager.getActiveNPCId(),
+            );
+          }
+        }
+      }
+
+      const nextNearbyId = nearbyNpc?.id ?? null;
+      if (nextNearbyId !== this.lastNearbyNpcId) {
+        this.lastNearbyNpcId = nextNearbyId;
+        this.callbacks.onNearbyNpcChange?.(nearbyNpc);
+      }
+
+      // 4. Keep controller lock synced with dialogue state, then step player & world
+      this.controller.setControlLocked(this.npcDialogueManager.isDialogueOpen());
       const snapshot = this.controller.update(dt);
       const charPos = this.character.getPosition();
       const worldSnapshot = this.worldManager.update(charPos.x, charPos.z, this.elapsedSeconds);
@@ -161,12 +223,19 @@ export class GameEngine {
 
     const stats = this.physics.getStats();
     const totalColliders = stats.boxColliderCount + stats.cylinderColliderCount;
-    this.callbacks.onReady?.(this.scene.meshes.length, totalColliders);
+    this.callbacks.onReady?.(
+      this.scene.meshes.length,
+      totalColliders,
+      this.npcManager.getNPCCount(),
+    );
   }
 
   public spawnAtZone(zoneId: ZoneId): void {
     if (this.isDisposed) {
       return;
+    }
+    if (this.npcDialogueManager.isDialogueOpen()) {
+      this.npcDialogueManager.closeDialogue();
     }
     const spawn = this.worldManager.getSpawnForZone(zoneId);
     if (!spawn) {
@@ -179,6 +248,20 @@ export class GameEngine {
       spawn.rotationY,
     );
     this.camera.snapToTarget(this.character.getPosition());
+  }
+
+  public selectDialogueChoice(choiceId: string): void {
+    if (this.isDisposed) {
+      return;
+    }
+    this.npcDialogueManager.selectChoice(choiceId);
+  }
+
+  public closeDialogue(): void {
+    if (this.isDisposed) {
+      return;
+    }
+    this.npcDialogueManager.closeDialogue();
   }
 
   public setMouseSensitivity(multiplier: number): void {
@@ -199,6 +282,11 @@ export class GameEngine {
 
     window.removeEventListener("resize", this.handleResize);
     this.engine.stopRenderLoop();
+    this.unsubscribeDialogue?.();
+    this.unsubscribeDialogue = null;
+    this.npcDialogueManager.dispose();
+    this.npcInteractionManager.reset();
+    this.npcManager.dispose();
     this.input.dispose();
     this.camera.dispose();
     this.character.dispose();

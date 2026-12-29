@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { ActiveDialogueSnapshot, NearbyNPCInfo } from "../game/npc/types/NPC.types";
 import type { ZoneId } from "../game/world/config/ZoneConfig";
 
 export type EngineStatus = "idle" | "ready" | "error";
@@ -8,6 +9,7 @@ export type CharacterAnimationState = "IDLE" | "WALK" | "RUN" | "JUMP" | "FALL";
 export interface SceneInfo {
   meshCount: number;
   colliderCount?: number;
+  npcCount?: number;
 }
 
 export interface Vector3Snapshot {
@@ -29,6 +31,7 @@ export interface ActiveKeysSnapshot {
   right: boolean;
   run: boolean;
   jump: boolean;
+  interact: boolean;
 }
 
 export interface ZoneSnapshot {
@@ -87,8 +90,14 @@ const DEFAULT_TELEMETRY: GameplayTelemetry = {
     right: false,
     run: false,
     jump: false,
+    interact: false,
   },
 };
+
+export interface PendingDialogueChoice {
+  readonly choiceId: string;
+  readonly seq: number;
+}
 
 interface GameStore {
   engineStatus: EngineStatus;
@@ -97,25 +106,38 @@ interface GameStore {
   debugEnabled: boolean;
   mouseSensitivity: number;
   telemetry: GameplayTelemetry;
+  nearbyNpc: NearbyNPCInfo | null;
+  activeDialogue: ActiveDialogueSnapshot | null;
   pendingZoneSpawn: ZoneId | null;
+  pendingDialogueChoice: PendingDialogueChoice | null;
+  pendingDialogueCloseSeq: number;
   setEngineStatus: (status: EngineStatus, error?: string) => void;
   setSceneInfo: (info: SceneInfo) => void;
   toggleDebug: () => void;
   setDebugEnabled: (enabled: boolean) => void;
   setMouseSensitivity: (sensitivity: number) => void;
   setTelemetry: (telemetry: GameplayTelemetry) => void;
+  setNearbyNpc: (nearbyNpc: NearbyNPCInfo | null) => void;
+  setActiveDialogue: (dialogue: ActiveDialogueSnapshot | null) => void;
   requestSpawnAtZone: (zoneId: ZoneId) => void;
   clearPendingZoneSpawn: () => void;
+  requestSelectDialogueChoice: (choiceId: string) => void;
+  clearPendingDialogueChoice: () => void;
+  requestCloseDialogue: () => void;
 }
 
 export const useGameStore = create<GameStore>((set) => ({
   engineStatus: "idle",
   engineError: null,
-  sceneInfo: { meshCount: 0, colliderCount: 0 },
+  sceneInfo: { meshCount: 0, colliderCount: 0, npcCount: 0 },
   debugEnabled: true,
   mouseSensitivity: 1.0,
   telemetry: DEFAULT_TELEMETRY,
+  nearbyNpc: null,
+  activeDialogue: null,
   pendingZoneSpawn: null,
+  pendingDialogueChoice: null,
+  pendingDialogueCloseSeq: 0,
   setEngineStatus: (status, error) =>
     set({
       engineStatus: status,
@@ -127,6 +149,20 @@ export const useGameStore = create<GameStore>((set) => ({
   setMouseSensitivity: (sensitivity) =>
     set({ mouseSensitivity: Math.min(2.5, Math.max(0.4, sensitivity)) }),
   setTelemetry: (telemetry) => set({ telemetry }),
+  setNearbyNpc: (nearbyNpc) => set({ nearbyNpc }),
+  setActiveDialogue: (activeDialogue) => set({ activeDialogue }),
   requestSpawnAtZone: (zoneId) => set({ pendingZoneSpawn: zoneId }),
   clearPendingZoneSpawn: () => set({ pendingZoneSpawn: null }),
+  requestSelectDialogueChoice: (choiceId) =>
+    set((state) => ({
+      pendingDialogueChoice: {
+        choiceId,
+        seq: (state.pendingDialogueChoice?.seq ?? 0) + 1,
+      },
+    })),
+  clearPendingDialogueChoice: () => set({ pendingDialogueChoice: null }),
+  requestCloseDialogue: () =>
+    set((state) => ({
+      pendingDialogueCloseSeq: state.pendingDialogueCloseSeq + 1,
+    })),
 }));

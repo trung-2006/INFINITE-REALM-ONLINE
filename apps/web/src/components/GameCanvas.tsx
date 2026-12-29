@@ -9,9 +9,14 @@ export function GameCanvas() {
   const setEngineStatus = useGameStore((state) => state.setEngineStatus);
   const setSceneInfo = useGameStore((state) => state.setSceneInfo);
   const setTelemetry = useGameStore((state) => state.setTelemetry);
+  const setNearbyNpc = useGameStore((state) => state.setNearbyNpc);
+  const setActiveDialogue = useGameStore((state) => state.setActiveDialogue);
   const mouseSensitivity = useGameStore((state) => state.mouseSensitivity);
   const pendingZoneSpawn = useGameStore((state) => state.pendingZoneSpawn);
   const clearPendingZoneSpawn = useGameStore((state) => state.clearPendingZoneSpawn);
+  const pendingDialogueChoice = useGameStore((state) => state.pendingDialogueChoice);
+  const clearPendingDialogueChoice = useGameStore((state) => state.clearPendingDialogueChoice);
+  const pendingDialogueCloseSeq = useGameStore((state) => state.pendingDialogueCloseSeq);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -25,8 +30,8 @@ export function GameCanvas() {
       instance = new GameEngine(canvas, {
         initialMouseSensitivity: initialSensitivity,
         callbacks: {
-          onReady: (meshCount, colliderCount) => {
-            setSceneInfo({ meshCount, colliderCount });
+          onReady: (meshCount, colliderCount, npcCount) => {
+            setSceneInfo({ meshCount, colliderCount, npcCount });
             setEngineStatus("ready");
           },
           onError: (message) => {
@@ -34,6 +39,15 @@ export function GameCanvas() {
           },
           onTelemetry: (telemetry) => {
             setTelemetry(telemetry);
+          },
+          onNearbyNpcChange: (nearbyNpc) => {
+            setNearbyNpc(nearbyNpc);
+          },
+          onDialogueChange: (dialogue) => {
+            setActiveDialogue(dialogue);
+            if (!dialogue && document.activeElement instanceof HTMLButtonElement) {
+              document.activeElement.blur();
+            }
           },
         },
       });
@@ -48,12 +62,14 @@ export function GameCanvas() {
     }
 
     return () => {
+      setNearbyNpc(null);
+      setActiveDialogue(null);
       instance?.dispose();
       if (engineRef.current === instance) {
         engineRef.current = null;
       }
     };
-  }, [setEngineStatus, setSceneInfo, setTelemetry]);
+  }, [setEngineStatus, setSceneInfo, setTelemetry, setNearbyNpc, setActiveDialogue]);
 
   useEffect(() => {
     engineRef.current?.setMouseSensitivity(mouseSensitivity);
@@ -66,6 +82,21 @@ export function GameCanvas() {
     engineRef.current?.spawnAtZone(pendingZoneSpawn);
     clearPendingZoneSpawn();
   }, [pendingZoneSpawn, clearPendingZoneSpawn]);
+
+  useEffect(() => {
+    if (!pendingDialogueChoice) {
+      return;
+    }
+    engineRef.current?.selectDialogueChoice(pendingDialogueChoice.choiceId);
+    clearPendingDialogueChoice();
+  }, [pendingDialogueChoice, clearPendingDialogueChoice]);
+
+  useEffect(() => {
+    if (pendingDialogueCloseSeq === 0) {
+      return;
+    }
+    engineRef.current?.closeDialogue();
+  }, [pendingDialogueCloseSeq]);
 
   return (
     <canvas

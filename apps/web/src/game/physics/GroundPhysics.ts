@@ -80,6 +80,14 @@ export class GroundPhysics {
     this.cylinderColliders.push(collider);
   }
 
+  public removeCylinderCollider(id: string): void {
+    for (let i = this.cylinderColliders.length - 1; i >= 0; i--) {
+      if (this.cylinderColliders[i]?.id === id) {
+        this.cylinderColliders.splice(i, 1);
+      }
+    }
+  }
+
   public getStats(): PhysicsStats {
     return {
       platformCount: this.platforms.length,
