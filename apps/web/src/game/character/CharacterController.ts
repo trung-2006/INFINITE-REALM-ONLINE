@@ -1,0 +1,160 @@
+import { Vector3 } from "@babylonjs/core";
+import type { CharacterAnimationState } from "../../stores/useGameStore";
+import type { ThirdPersonCamera } from "../camera/ThirdPersonCamera";
+import type { InputManager, MovementInputState } from "../input/InputManager";
+import type { GroundPhysics } from "../physics/GroundPhysics";
+import { CharacterAnimator } from "./CharacterAnimator";
+import type { CharacterConfig } from "./CharacterConfig";
+import type { PlayerCharacter } from "./PlayerCharacter";
+
+export interface CharacterControllerSnapshot {
+  readonly position: { readonly x: number; readonly y: number; readonly z: number };
+  readonly rotationYDeg: number;
+  readonly horizontalSpeed: number;
+  readonly verticalVelocity: number;
+  readonly isGrounded: boolean;
+  readonly isRunning: boolean;
+  readonly animationState: CharacterAnimationState;
+  readonly input: MovementInputState;
+}
+
+function normalizeAngleDelta(delta: number): number {
+  let d = delta;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+export class CharacterController {
+  private readonly character: PlayerCharacter;
+  private readonly input: InputManager;
+  private readonly camera: ThirdPersonCamera;
+  private readonly physics: GroundPhysics;
+  private readonly animator: CharacterAnimator;
+  private readonly config: CharacterConfig;
+
+  private readonly horizontalVelocity = new Vector3(0, 0, 0);
+  private verticalVelocity = 0;
+  private isGrounded = true;
+  private isRunning = false;
+
+  constructor(
+    character: PlayerCharacter,
+    input: InputManager,
+    camera: ThirdPersonCamera,
+    physics: GroundPhysics,
+    animator: CharacterAnimator = new CharacterAnimator(),
+  ) {
+    this.character = character;
+    this.input = input;
+    this.camera = camera;
+    this.physics = physics;
+    this.animator = animator;
+    this.config = character.config;
+  }
+
+  public update(dt: number): CharacterControllerSnapshot {
+    const moveInput = this.input.getMovementState();
+    const wantsJump = this.input.consumeJumpPress();
+
+    // 1. Compute camera-relative horizontal movement direction
+    const camForward = this.camera.getHorizontalForward();
+    const camRight = this.camera.getHorizontalRight();
+
+    const moveDir = new Vector3(
+      camForward.x * moveInput.forward + camRight.x * moveInput.right,
+      0,
+      camForward.z * moveInput.forward + camRight.z * moveInput.right,
+    );
+
+    const hasMoveInput = moveDir.lengthSquared() > 1e-6;
+    if (hasMoveInput) {
+      moveDir.normalize();
+    }
+
+    // 2. Horizontal speed & acceleration (walk vs run, with diagonal normalized)
+    this.isRunning = hasMoveInput && moveInput.isRunning;
+    const targetSpeed = hasMoveInput
+      ? this.isRunning
+        ? this.config.runSpeed
+        : this.config.walkSpeed
+      : 0;
+
+    const desiredVx = moveDir.x * targetSpeed;
+    const desiredVz = moveDir.z * targetSpeed;
+
+    const baseRate = hasMoveInput ? this.config.acceleration : this.config.deceleration;
+    const controlScale = this.isGrounded ? 1 : this.config.airControl;
+    const blend = 1 - Math.exp(-baseRate * controlScale * dt);
+
+    this.horizontalVelocity.x += (desiredVx - this.horizontalVelocity.x) * blend;
+    this.horizontalVelocity.z += (desiredVz - this.horizontalVelocity.z) * blend;
+
+    if (!hasMoveInput && this.horizontalVelocity.lengthSquared() < 0.0025) {
+      this.horizontalVelocity.set(0, 0, 0);
+    }
+
+    // 3. Jump (strictly allowed only while grounded; cannot jump mid-air)
+    if (wantsJump && this.isGrounded) {
+      this.verticalVelocity = this.config.jumpVelocity;
+      this.isGrounded = false;
+    }
+
+    // 4. Integrate horizontal position & clamp inside world bounds
+    const pos = this.character.getPosition();
+    pos.x += this.horizontalVelocity.x * dt;
+    pos.z += this.horizontalVelocity.z * dt;
+    this.physics.clampToWorldBounds(pos, this.config.worldBoundsRadius);
+
+    // 5. Integrate vertical physics (gravity + ground check, prevents falling through ground)
+    const verticalResult = this.physics.stepVertical(
+      pos,
+      this.verticalVelocity,
+      this.config.gravity,
+      this.config.maxFallSpeed,
+      this.config.groundedEpsilon,
+      this.config.colliderRadius,
+      dt,
+    );
+    pos.y = verticalResult.y;
+    this.verticalVelocity = verticalResult.verticalVelocity;
+    this.isGrounded = verticalResult.isGrounded;
+
+    // 6. Rotate character smoothly toward movement direction
+    if (hasMoveInput) {
+      const targetYaw = Math.atan2(moveDir.x, moveDir.z);
+      const currentYaw = this.character.getRotationY();
+      const delta = normalizeAngleDelta(targetYaw - currentYaw);
+      const rotLerp = 1 - Math.exp(-this.config.rotationSpeed * dt);
+      this.character.setRotationY(currentYaw + delta * rotLerp);
+    }
+
+    // 7. Update animation state machine
+    const horizontalSpeed = Math.hypot(this.horizontalVelocity.x, this.horizontalVelocity.z);
+    const animationState = this.animator.update(
+      this.character.getModel(),
+      {
+        horizontalSpeed,
+        verticalVelocity: this.verticalVelocity,
+        isGrounded: this.isGrounded,
+        isRunning: this.isRunning,
+        walkSpeed: this.config.walkSpeed,
+      },
+      dt,
+    );
+
+    const rawDeg = (this.character.getRotationY() * 180) / Math.PI;
+    const normalizedDeg = ((rawDeg % 360) + 360) % 360;
+
+    return {
+      position: { x: pos.x, y: pos.y, z: pos.z },
+      rotationYDeg: normalizedDeg,
+      horizontalSpeed,
+      verticalVelocity: this.verticalVelocity,
+      isGrounded: this.isGrounded,
+      isRunning: this.isRunning,
+      animationState,
+      input: moveInput,
+    };
+  }
+}
