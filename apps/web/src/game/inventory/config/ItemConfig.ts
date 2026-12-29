@@ -73,6 +73,41 @@ export const ITEM_CONFIGS: readonly ItemDefinition[] = [
     maxStack: 99,
     sellValue: 8,
   },
+  {
+    id: "item_ancient_guardian_core",
+    name: "Ancient Guardian Core",
+    description:
+      "Lõi năng lượng cổ đại tỏa sáng từ Ancient Ruin Guardian. Vật phẩm quý hiếm của hầm ngục Tầng 1.",
+    type: "MATERIAL",
+    rarity: "RARE",
+    icon: "💠",
+    stackable: true,
+    maxStack: 20,
+    sellValue: 65,
+  },
+  {
+    id: "item_ancient_fragment",
+    name: "Ancient Fragment",
+    description: "Mảnh đá khắc cổ ngữ thu được tại Aethelgard Ancient Ruins.",
+    type: "MATERIAL",
+    rarity: "UNCOMMON",
+    icon: "🪨",
+    stackable: true,
+    maxStack: 99,
+    sellValue: 18,
+  },
+  {
+    id: "item_guardian_armor_fragment",
+    name: "Guardian Armor Fragment",
+    description:
+      "Mảnh giáp cổ cực bền của Người Gác Đền. Nguyên liệu hiếm dùng để chế tác trang bị về sau.",
+    type: "MATERIAL",
+    rarity: "RARE",
+    icon: "🛡️",
+    stackable: true,
+    maxStack: 20,
+    sellValue: 45,
+  },
 ];
 
 /**
@@ -94,6 +129,56 @@ export const LOOT_TABLE_BY_ENEMY_PRESET: Readonly<Record<string, LootTableConfig
       {
         itemId: "item_wolf_pelt",
         dropChance: 0.25,
+        minQuantity: 1,
+        maxQuantity: 1,
+      },
+    ],
+  },
+  dungeon_wolf: {
+    enemyPreset: "dungeon_wolf",
+    entries: [
+      {
+        itemId: "item_wolf_fang",
+        dropChance: 0.45,
+        minQuantity: 1,
+        maxQuantity: 1,
+      },
+      {
+        itemId: "item_ancient_fragment",
+        dropChance: 0.3,
+        minQuantity: 1,
+        maxQuantity: 1,
+      },
+    ],
+  },
+  skeleton_guard: {
+    enemyPreset: "skeleton_guard",
+    entries: [
+      {
+        itemId: "item_ancient_fragment",
+        dropChance: 0.35,
+        minQuantity: 1,
+        maxQuantity: 1,
+      },
+    ],
+  },
+  ancient_guardian_elite: {
+    enemyPreset: "ancient_guardian_elite",
+    entries: [
+      {
+        itemId: "item_ancient_fragment",
+        dropChance: 0.85,
+        minQuantity: 1,
+        maxQuantity: 2,
+      },
+    ],
+  },
+  ancient_ruin_guardian_boss: {
+    enemyPreset: "ancient_ruin_guardian_boss",
+    entries: [
+      {
+        itemId: "item_ancient_fragment",
+        dropChance: 1.0,
         minQuantity: 1,
         maxQuantity: 1,
       },

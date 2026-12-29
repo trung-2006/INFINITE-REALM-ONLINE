@@ -495,7 +495,7 @@ export class PlayerCharacter {
   public readonly rootNode: TransformNode;
   public readonly config: CharacterConfig;
   private model: ICharacterModel;
-  private readonly shadowGenerator?: ShadowGenerator;
+  private shadowGenerator?: ShadowGenerator;
 
   constructor(
     scene: Scene,
@@ -546,6 +546,11 @@ export class PlayerCharacter {
     this.model = nextModel;
     this.model.visualRoot.parent = this.rootNode;
     this.model.visualRoot.rotation.y = currentYaw;
+    this.registerShadowCasters();
+  }
+
+  public setShadowGenerator(shadowGenerator?: ShadowGenerator): void {
+    this.shadowGenerator = shadowGenerator;
     this.registerShadowCasters();
   }
 

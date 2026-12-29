@@ -8,6 +8,7 @@ import {
   Vector3,
 } from "@babylonjs/core";
 import type { GroundPhysics } from "../physics/GroundPhysics";
+import { buildAethelgardDungeonMap } from "../dungeon/DungeonMapBuilder";
 import { buildDungeonGate } from "./builders/DungeonGateBuilder";
 import { buildOutdoorAndMysticForest } from "./builders/OutdoorZoneBuilder";
 import {
@@ -89,6 +90,8 @@ export class MapManager {
       sections.push(buildStartingCity(this.scene, this.physics, palette, shadowGenerator));
       sections.push(buildOutdoorAndMysticForest(this.scene, this.physics, palette, shadowGenerator));
       sections.push(buildDungeonGate(this.scene, this.physics, palette, shadowGenerator));
+    } else if (mapConfig.id === "dungeon_aethelgard_ruins") {
+      sections.push(buildAethelgardDungeonMap(this.scene, this.physics, shadowGenerator));
     } else {
       // Fallback generic terrain for future maps until dedicated floor builders are added
       sections.push(buildTerrainAndBackdrop(this.scene, mapConfig, palette));

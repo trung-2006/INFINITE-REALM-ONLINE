@@ -12,8 +12,15 @@ export type EnemyAIState =
   | "DEAD"
   | "RETURN";
 
+export type EnemyVisualPreset =
+  | "forest_wolf"
+  | "dungeon_wolf"
+  | "skeleton_guard"
+  | "ancient_guardian_elite"
+  | "ancient_ruin_guardian_boss";
+
 export interface EnemyVisualConfig {
-  readonly preset: "forest_wolf";
+  readonly preset: EnemyVisualPreset;
   readonly scale: number;
   readonly healthBarHeight: number;
   /** Optional future GLB/GLTF asset path when production models replace procedural meshes. */
@@ -47,6 +54,12 @@ export interface EnemyConfig {
   /** Restricts enemy movement inside valid outdoor bounds so enemies never enter safe city walls. */
   readonly territoryBounds: ZoneBounds;
   readonly visual: EnemyVisualConfig;
+  /** When true, external controller (e.g. BossAI) drives position, rotation, and attacks. */
+  readonly useExternalAI?: boolean;
+  /** When true (dungeon instances), slain enemies do not auto-respawn via EnemySpawner. */
+  readonly disableRespawn?: boolean;
+  /** Marks a dungeon boss entity (displays dedicated Boss HP Bar instead of standard target bar). */
+  readonly isBoss?: boolean;
 }
 
 /**
@@ -66,6 +79,8 @@ export interface IEnemyModel {
   ): void;
   setHitFlash(active: boolean): void;
   setVisible(visible: boolean): void;
+  /** Optional Boss phase glow shift (Phase 1 blue-cyan, Phase 2 amber-orange, Phase 3 crimson-violet). */
+  setPhaseTint?(phase: 1 | 2 | 3): void;
   getShadowCasterMeshes(): AbstractMesh[];
   dispose(): void;
 }

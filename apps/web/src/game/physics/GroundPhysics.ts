@@ -76,6 +76,14 @@ export class GroundPhysics {
     this.boxColliders.push(collider);
   }
 
+  public removeBoxCollider(id: string): void {
+    for (let i = this.boxColliders.length - 1; i >= 0; i--) {
+      if (this.boxColliders[i]?.id === id) {
+        this.boxColliders.splice(i, 1);
+      }
+    }
+  }
+
   public addCylinderCollider(collider: CylinderCollider): void {
     this.cylinderColliders.push(collider);
   }

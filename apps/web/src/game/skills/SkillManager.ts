@@ -440,6 +440,14 @@ export class SkillManager {
     };
   }
 
+  public clearTransientEffects(): void {
+    for (const proj of this.projectiles) {
+      proj.dispose();
+    }
+    this.projectiles.length = 0;
+    this.effects.clearTransientEffects();
+  }
+
   public dispose(): void {
     if (this.disposed) {
       return;

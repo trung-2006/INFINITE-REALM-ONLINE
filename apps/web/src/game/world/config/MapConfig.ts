@@ -1,4 +1,9 @@
-import { FLOOR_01_ZONES, type ZoneConfig, type ZoneId } from "./ZoneConfig";
+import {
+  DUNGEON_AETHELGARD_ZONES,
+  FLOOR_01_ZONES,
+  type ZoneConfig,
+  type ZoneId,
+} from "./ZoneConfig";
 
 export interface WorldBounds {
   readonly minX: number;
@@ -70,10 +75,40 @@ export const FLOOR_01_MAP_CONFIG: MapConfig = {
     {
       id: "dungeon_floor_01_portal",
       zoneId: "DUNGEON_GATE",
-      label: "Cổng Hầm Ngục Tầng 1 — Tháp Cổ Aethelgard",
-      description: "Điểm tương tác dự kiến cho Dungeon (chưa mở gameplay ở Task 005).",
+      label: "Aethelgard Ancient Ruins — Floor 1 Dungeon",
+      description: "Nhấn [E] để mở bảng vào Dungeon và đối đầu Ancient Ruin Guardian.",
       position: { x: 0, y: 0, z: 118.5 },
-      radius: 3.4,
+      radius: 4.2,
     },
   ],
+};
+
+export const DUNGEON_AETHELGARD_MAP_CONFIG: MapConfig = {
+  id: "dungeon_aethelgard_ruins",
+  floorNumber: 1,
+  name: "Aethelgard Ancient Ruins",
+  subtitle: "Hầm Ngục Tầng 1 · Instance",
+  defaultZoneId: "DUNGEON_ENTRANCE",
+  playableBounds: {
+    minX: -22.5,
+    maxX: 22.5,
+    minZ: -32.5,
+    maxZ: 103.5,
+  },
+  terrainSize: {
+    width: 72,
+    depth: 164,
+    centerZ: 36,
+  },
+  atmosphere: {
+    clearColor: [0.05, 0.06, 0.11, 1],
+    fogColor: [0.08, 0.09, 0.16],
+    fogDensity: 0.0082,
+    sunDirection: [-0.35, -1.25, -0.3],
+    sunPosition: [16, 42, 40],
+    sunIntensity: 0.85,
+    hemiIntensity: 0.68,
+  },
+  zones: DUNGEON_AETHELGARD_ZONES,
+  interactionMarkers: [],
 };

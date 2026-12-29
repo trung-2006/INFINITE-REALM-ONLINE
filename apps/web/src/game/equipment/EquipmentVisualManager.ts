@@ -24,7 +24,7 @@ interface AttachedVisualHandle {
 export class EquipmentVisualManager {
   private readonly scene: Scene;
   private readonly character: PlayerCharacter;
-  private readonly shadowGenerator?: ShadowGenerator;
+  private shadowGenerator?: ShadowGenerator;
   private readonly attached = new Map<EquipmentSlotType, AttachedVisualHandle>();
   private readonly materialCache = new Map<string, StandardMaterial>();
   private disposed = false;
@@ -33,6 +33,18 @@ export class EquipmentVisualManager {
     this.scene = scene;
     this.character = character;
     this.shadowGenerator = shadowGenerator;
+  }
+
+  public setShadowGenerator(shadowGenerator?: ShadowGenerator): void {
+    this.shadowGenerator = shadowGenerator;
+    if (!shadowGenerator) {
+      return;
+    }
+    for (const handle of this.attached.values()) {
+      for (const mesh of handle.meshes) {
+        shadowGenerator.addShadowCaster(mesh);
+      }
+    }
   }
 
   public getAttachedMeshCount(): number {

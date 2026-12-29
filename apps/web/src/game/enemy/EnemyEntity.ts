@@ -22,6 +22,7 @@ export class EnemyEntity {
   private rewardGranted = false;
   private lootClaimed = false;
   private deathCycleCount = 0;
+  private externalAIState: EnemyAIState = "IDLE";
   private disposed = false;
 
   constructor(
@@ -78,7 +79,31 @@ export class EnemyEntity {
   }
 
   public getAIState(): EnemyAIState {
-    return this.ai.getState();
+    return this.config.useExternalAI ? this.externalAIState : this.ai.getState();
+  }
+
+  public setExternalAIState(state: EnemyAIState): void {
+    this.externalAIState = state;
+  }
+
+  public setExternalAnimation(
+    state: EnemyAIState,
+    dt: number,
+    elapsedSeconds: number,
+    moveSpeed: number,
+    stateTimer: number,
+  ): void {
+    if (this.disposed) {
+      return;
+    }
+    this.externalAIState = state;
+    this.model.updateAnimation(state, dt, elapsedSeconds, moveSpeed, stateTimer);
+  }
+
+  public setPhaseTint(phase: 1 | 2 | 3): void {
+    if (!this.disposed) {
+      this.model.setPhaseTint?.(phase);
+    }
   }
 
   public getDistanceXZ(x: number, z: number): number {
@@ -182,6 +207,21 @@ export class EnemyEntity {
       }
     }
 
+    if (this.config.useExternalAI) {
+      // External controller (e.g. BossAI) drives movement, state, attacks & animation
+      if (this.isDead()) {
+        this.externalAIState = "DEAD";
+        this.model.updateAnimation("DEAD", dt, elapsedSeconds, 0, this.deathFadeTimer);
+        this.deathFadeTimer += dt;
+        if (this.deathFadeTimer >= 2.2) {
+          this.model.setVisible(false);
+        }
+      }
+      // Hide floating 3D bar for Boss (Boss uses dedicated top-center BossHPBar)
+      this.healthBar.update(this.health.getCurrentHp(), this.health.maxHp, false);
+      return;
+    }
+
     const aiResult = this.ai.update(
       dt,
       this.rootNode.position,
@@ -237,7 +277,7 @@ export class EnemyEntity {
       type: this.config.type,
       currentHp: this.health.getCurrentHp(),
       maxHp: this.health.maxHp,
-      aiState: this.ai.getState(),
+      aiState: this.getAIState(),
       distance: this.getDistanceXZ(playerPos.x, playerPos.z),
       position: {
         x: this.rootNode.position.x,

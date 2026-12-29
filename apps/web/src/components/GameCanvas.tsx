@@ -15,6 +15,7 @@ export function GameCanvas() {
   const setInventory = useGameStore((state) => state.setInventory);
   const setEquipment = useGameStore((state) => state.setEquipment);
   const setQuest = useGameStore((state) => state.setQuest);
+  const setDungeon = useGameStore((state) => state.setDungeon);
   const toggleStatusPanel = useGameStore((state) => state.toggleStatusPanel);
   const inventoryPanelOpen = useGameStore((state) => state.inventoryPanelOpen);
   const setInventoryPanelOpen = useGameStore((state) => state.setInventoryPanelOpen);
@@ -55,6 +56,8 @@ export function GameCanvas() {
   const clearPendingQuestClaim = useGameStore((state) => state.clearPendingQuestClaim);
   const pendingQuestTrack = useGameStore((state) => state.pendingQuestTrack);
   const clearPendingQuestTrack = useGameStore((state) => state.clearPendingQuestTrack);
+  const pendingDungeonCommand = useGameStore((state) => state.pendingDungeonCommand);
+  const clearPendingDungeonCommand = useGameStore((state) => state.clearPendingDungeonCommand);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -95,6 +98,12 @@ export function GameCanvas() {
           },
           onQuestChange: (quest) => {
             setQuest(quest);
+          },
+          onDungeonChange: (dungeon) => {
+            setDungeon(dungeon);
+          },
+          onSceneInfoChange: (meshCount, colliderCount, npcCount, enemyCount) => {
+            setSceneInfo({ meshCount, colliderCount, npcCount, enemyCount });
           },
           onToggleStatusPanel: () => {
             toggleStatusPanel();
@@ -163,6 +172,7 @@ export function GameCanvas() {
     setInventory,
     setEquipment,
     setQuest,
+    setDungeon,
     toggleStatusPanel,
     setInventoryPanelOpen,
     setEquipmentPanelOpen,
@@ -293,6 +303,45 @@ export function GameCanvas() {
     engineRef.current?.trackQuest(pendingQuestTrack.questId);
     clearPendingQuestTrack();
   }, [pendingQuestTrack, clearPendingQuestTrack]);
+
+  useEffect(() => {
+    if (!pendingDungeonCommand) {
+      return;
+    }
+    const eng = engineRef.current;
+    if (eng) {
+      switch (pendingDungeonCommand.kind) {
+        case "OPEN_ENTRY":
+          eng.openDungeonEntryPanel(pendingDungeonCommand.dungeonId);
+          break;
+        case "CLOSE_ENTRY":
+          eng.closeDungeonEntryPanel();
+          break;
+        case "ENTER":
+          eng.enterDungeon(pendingDungeonCommand.dungeonId);
+          break;
+        case "OPEN_EXIT_CONFIRM":
+          eng.openDungeonExitConfirm();
+          break;
+        case "CANCEL_EXIT_CONFIRM":
+          eng.cancelDungeonExitConfirm();
+          break;
+        case "CONFIRM_EXIT":
+          eng.exitDungeon();
+          break;
+        case "CLAIM_REWARD":
+          eng.claimDungeonRewards();
+          break;
+        case "OPEN_RESULT_MODAL":
+          eng.setDungeonResultModalOpen(true);
+          break;
+        case "CLOSE_RESULT_MODAL":
+          eng.setDungeonResultModalOpen(false);
+          break;
+      }
+    }
+    clearPendingDungeonCommand();
+  }, [pendingDungeonCommand, clearPendingDungeonCommand]);
 
   return (
     <canvas

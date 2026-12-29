@@ -14,6 +14,8 @@ import type { CombatHUDState } from "../combat/Combat.types";
 import { CombatEffects } from "../combat/CombatEffects";
 import { CombatManager } from "../combat/CombatManager";
 import { PlayerHealth } from "../combat/PlayerHealth";
+import { DungeonManager } from "../dungeon/DungeonManager";
+import type { DungeonHUDState } from "../dungeon/types/Dungeon.types";
 import { EnemyManager } from "../enemy/EnemyManager";
 import { STARTER_EQUIPMENT_ITEMS } from "../equipment/config/EquipmentConfig";
 import { EquipmentManager } from "../equipment/EquipmentManager";
@@ -55,6 +57,13 @@ export interface GameEngineCallbacks {
   readonly onInventoryChange?: (inventory: InventoryHUDState) => void;
   readonly onEquipmentChange?: (equipment: EquipmentHUDState) => void;
   readonly onQuestChange?: (quest: QuestHUDState) => void;
+  readonly onDungeonChange?: (dungeon: DungeonHUDState) => void;
+  readonly onSceneInfoChange?: (
+    meshCount: number,
+    colliderCount: number,
+    npcCount: number,
+    enemyCount: number,
+  ) => void;
   readonly onToggleStatusPanel?: () => void;
   readonly onInventoryOpenChange?: (open: boolean) => void;
   readonly onEquipmentOpenChange?: (open: boolean) => void;
@@ -93,6 +102,7 @@ export class GameEngine {
   private readonly equipmentVisualManager: EquipmentVisualManager;
   private readonly equipmentManager: EquipmentManager;
   private readonly questManager: QuestManager;
+  private readonly dungeonManager: DungeonManager;
   private readonly character: PlayerCharacter;
   private readonly camera: ThirdPersonCamera;
   private readonly controller: CharacterController;
@@ -113,6 +123,7 @@ export class GameEngine {
   private unsubscribeInventory: (() => void) | null = null;
   private unsubscribeEquipment: (() => void) | null = null;
   private unsubscribeQuest: (() => void) | null = null;
+  private unsubscribeDungeon: (() => void) | null = null;
 
   private readonly handleResize = (): void => {
     if (!this.isDisposed) {
@@ -252,6 +263,7 @@ export class GameEngine {
           if (this.questOpen) {
             this.setQuestOpen(false);
           }
+          this.dungeonManager.onPlayerDied();
           this.input.resetAll();
         },
         onEnemyKilled: (enemy) => {
@@ -262,6 +274,7 @@ export class GameEngine {
             enemyName: enemy.config.name,
             deathCycleId: enemy.getDeathCycleCount(),
           });
+          this.dungeonManager.onEnemyKilled(enemy);
           const drops = this.lootDropManager.spawnLootForEnemy(enemy);
           if (drops.length > 0) {
             const label = drops.map((d) => `${d.item.name} ×${d.getQuantity()}`).join(", ");
@@ -290,6 +303,36 @@ export class GameEngine {
     );
     this.inventoryManager.setItemUseManager(this.itemUseManager);
 
+    this.dungeonManager = new DungeonManager(
+      this.scene,
+      this.physics,
+      this.enemyManager,
+      this.combatManager,
+      this.progressionManager,
+      this.inventoryManager,
+      {
+        worldManager: this.worldManager,
+        npcManager: this.npcManager,
+        enemyManager: this.enemyManager,
+        lootDropManager: this.lootDropManager,
+        combatManager: this.combatManager,
+        skillManager: this.skillManager,
+        playerHealth: this.playerHealth,
+        character: this.character,
+        controller: this.controller,
+        camera: this.camera,
+        equipmentVisualManager: this.equipmentVisualManager,
+      },
+      {
+        onLevelUpFromDungeon: (newLevel, pointsGained) => {
+          this.combatEffects.spawnLevelUpBurst(this.character.getPosition());
+          this.combatManager.pushSystemEvent(
+            `LÊN CẤP! Đạt Level ${newLevel} (+${pointsGained} điểm thuộc tính từ Dungeon)`,
+          );
+        },
+      },
+    );
+
     this.unsubscribeInventory = this.inventoryManager.subscribe((snapshot) => {
       this.callbacks.onInventoryChange?.(snapshot);
     });
@@ -302,6 +345,16 @@ export class GameEngine {
 
     this.unsubscribeQuest = this.questManager.subscribe((snapshot) => {
       this.callbacks.onQuestChange?.(snapshot);
+    });
+
+    this.unsubscribeDungeon = this.dungeonManager.subscribe((snapshot) => {
+      if (snapshot.entryPanelOpen || snapshot.exitConfirmOpen || snapshot.resultModalOpen) {
+        if (this.inventoryOpen) this.setInventoryOpen(false);
+        if (this.equipmentOpen) this.setEquipmentOpen(false);
+        if (this.questOpen) this.setQuestOpen(false);
+      }
+      this.syncModalControlLock();
+      this.callbacks.onDungeonChange?.(snapshot);
     });
 
     this.unsubscribeProgression = this.progressionManager.subscribe((snapshot) => {
@@ -346,10 +399,16 @@ export class GameEngine {
       const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
       this.elapsedSeconds += dt;
 
-      // 1. Handle Escape (Dialogue -> Quest -> Equipment -> Inventory), KeyC/B/V/J
+      // 1. Handle Escape (Dialogue -> Dungeon modals -> Quest -> Equipment -> Inventory), KeyC/B/V/J
       if (this.input.consumeCancelPress()) {
         if (this.npcDialogueManager.isDialogueOpen()) {
           this.npcDialogueManager.closeDialogue();
+        } else if (this.dungeonManager.isExitConfirmOpen()) {
+          this.dungeonManager.cancelExitConfirmation();
+        } else if (this.dungeonManager.isEntryPanelOpen()) {
+          this.dungeonManager.closeEntryPanel();
+        } else if (this.dungeonManager.isResultModalOpen()) {
+          this.dungeonManager.setResultModalOpen(false);
         } else if (this.questOpen) {
           this.setQuestOpen(false);
         } else if (this.equipmentOpen) {
@@ -362,17 +421,26 @@ export class GameEngine {
         this.callbacks.onToggleStatusPanel?.();
       }
       if (this.input.consumeInventoryTogglePress()) {
-        if (!this.npcDialogueManager.isDialogueOpen()) {
+        if (
+          !this.npcDialogueManager.isDialogueOpen() &&
+          !this.dungeonManager.isAnyDungeonModalOpen()
+        ) {
           this.setInventoryOpen(!this.inventoryOpen);
         }
       }
       if (this.input.consumeEquipmentTogglePress()) {
-        if (!this.npcDialogueManager.isDialogueOpen()) {
+        if (
+          !this.npcDialogueManager.isDialogueOpen() &&
+          !this.dungeonManager.isAnyDungeonModalOpen()
+        ) {
           this.setEquipmentOpen(!this.equipmentOpen);
         }
       }
       if (this.input.consumeQuestTogglePress()) {
-        if (!this.npcDialogueManager.isDialogueOpen()) {
+        if (
+          !this.npcDialogueManager.isDialogueOpen() &&
+          !this.dungeonManager.isAnyDungeonModalOpen()
+        ) {
           this.setQuestOpen(!this.questOpen);
         }
       }
@@ -389,12 +457,18 @@ export class GameEngine {
 
       let combatStateDirty = false;
       let skillStateDirty = false;
-      const anyModalPanelOpen = this.inventoryOpen || this.equipmentOpen || this.questOpen;
+      const anyModalPanelOpen =
+        this.inventoryOpen ||
+        this.equipmentOpen ||
+        this.questOpen ||
+        this.dungeonManager.isAnyDungeonModalOpen();
 
       // 3. Handle E key with strict single-target priority:
       //    Priority 1: Open Dialogue -> continue/close dialogue
       //    Priority 2: Nearest valid NPC -> open NPC dialogue + emit NPC_INTERACT quest event
       //    Priority 3: Nearest valid Loot -> pick up loot into Inventory
+      //    Priority 4: Inside Dungeon near Exit Portal -> open Exit Confirmation
+      //    Priority 5: Outside Dungeon near Dungeon Gate Portal -> open Dungeon Entry Panel
       if (this.input.consumeInteractPress()) {
         if (this.npcDialogueManager.isDialogueOpen()) {
           this.npcDialogueManager.continueWithKey();
@@ -422,6 +496,12 @@ export class GameEngine {
             if (pickup.pickedUp || pickup.reason === "INVENTORY_FULL") {
               this.combatManager.pushSystemEvent(pickup.message);
               combatStateDirty = true;
+            } else if (this.dungeonManager.isInDungeon()) {
+              if (this.dungeonManager.getHUDState().nearExitPortal) {
+                this.dungeonManager.openExitConfirmation();
+              }
+            } else if (this.lastTelemetry?.nearbyInteraction?.id === "dungeon_floor_01_portal") {
+              this.dungeonManager.openEntryPanel();
             }
           }
         }
@@ -503,6 +583,16 @@ export class GameEngine {
         },
       );
       this.combatEffects.update(dt);
+      if (
+        this.dungeonManager.update(
+          dt,
+          this.elapsedSeconds,
+          charPos,
+          !this.playerHealth.isDead(),
+        )
+      ) {
+        combatStateDirty = true;
+      }
 
       const worldSnapshot = this.worldManager.update(charPos.x, charPos.z, this.elapsedSeconds);
       const currentZoneId = worldSnapshot.zone?.id ?? null;
@@ -558,22 +648,17 @@ export class GameEngine {
         this.callbacks.onInventoryChange?.(this.inventoryManager.getInventorySnapshot());
         this.callbacks.onEquipmentChange?.(this.equipmentManager.getEquipmentSnapshot());
         this.callbacks.onQuestChange?.(this.questManager.getHUDState());
+        this.callbacks.onDungeonChange?.(this.dungeonManager.getHUDState());
       }
     });
 
-    const stats = this.physics.getStats();
-    const totalColliders = stats.boxColliderCount + stats.cylinderColliderCount;
-    this.callbacks.onReady?.(
-      this.scene.meshes.length,
-      totalColliders,
-      this.npcManager.getNPCCount(),
-      this.enemyManager.getEnemyCount(),
-    );
+    this.emitSceneInfoSnapshot(true);
     this.callbacks.onProgressionChange?.(this.progressionManager.getSnapshot());
     this.callbacks.onSkillsChange?.(this.skillManager.getHUDState());
     this.callbacks.onInventoryChange?.(this.inventoryManager.getInventorySnapshot());
     this.callbacks.onEquipmentChange?.(this.equipmentManager.getEquipmentSnapshot());
     this.callbacks.onQuestChange?.(this.questManager.getHUDState());
+    this.callbacks.onDungeonChange?.(this.dungeonManager.getHUDState());
     this.callbacks.onCombatChange?.(this.combatManager.getHUDState(this.character.getPosition()));
   }
 
@@ -673,12 +758,91 @@ export class GameEngine {
     this.questManager.setTrackedQuest(questId);
   }
 
+  public openDungeonEntryPanel(dungeonId?: string): boolean {
+    if (this.isDisposed) {
+      return false;
+    }
+    return this.dungeonManager.openEntryPanel(dungeonId);
+  }
+
+  public closeDungeonEntryPanel(): void {
+    if (!this.isDisposed) {
+      this.dungeonManager.closeEntryPanel();
+    }
+  }
+
+  public enterDungeon(dungeonId?: string): boolean {
+    if (this.isDisposed) {
+      return false;
+    }
+    const ok = this.dungeonManager.enterDungeon(dungeonId);
+    if (ok) {
+      this.emitSceneInfoSnapshot(false);
+      this.emitEquipmentAndCombatSnapshots();
+    }
+    return ok;
+  }
+
+  public openDungeonExitConfirm(): boolean {
+    if (this.isDisposed) {
+      return false;
+    }
+    return this.dungeonManager.openExitConfirmation();
+  }
+
+  public cancelDungeonExitConfirm(): void {
+    if (!this.isDisposed) {
+      this.dungeonManager.cancelExitConfirmation();
+    }
+  }
+
+  public setDungeonResultModalOpen(open: boolean): void {
+    if (!this.isDisposed) {
+      this.dungeonManager.setResultModalOpen(open);
+    }
+  }
+
+  public claimDungeonRewards(): boolean {
+    if (this.isDisposed) {
+      return false;
+    }
+    const res = this.dungeonManager.claimDungeonRewards(this.playerHealth.isDead());
+    this.emitEquipmentAndCombatSnapshots();
+    return res.ok;
+  }
+
+  public exitDungeon(): boolean {
+    if (this.isDisposed) {
+      return false;
+    }
+    const ok = this.dungeonManager.exitDungeon();
+    if (ok) {
+      this.emitSceneInfoSnapshot(false);
+      this.emitEquipmentAndCombatSnapshots();
+    }
+    return ok;
+  }
+
+  private emitSceneInfoSnapshot(isInitialReady: boolean): void {
+    const stats = this.physics.getStats();
+    const totalColliders = stats.boxColliderCount + stats.cylinderColliderCount;
+    const meshCount = this.scene.meshes.length;
+    const npcCount = this.npcManager.getNPCCount();
+    const enemyCount = this.enemyManager.getEnemyCount();
+    if (isInitialReady) {
+      this.callbacks.onReady?.(meshCount, totalColliders, npcCount, enemyCount);
+    } else {
+      this.callbacks.onSceneInfoChange?.(meshCount, totalColliders, npcCount, enemyCount);
+    }
+  }
+
   private syncModalControlLock(): void {
     const shouldLock =
       this.npcDialogueManager.isDialogueOpen() ||
       this.inventoryOpen ||
       this.equipmentOpen ||
-      this.questOpen;
+      this.questOpen ||
+      this.dungeonManager.isAnyDungeonModalOpen();
     this.controller.setControlLocked(shouldLock);
     this.input.resetAll();
   }
@@ -767,6 +931,7 @@ export class GameEngine {
       this.inventoryOpen ||
       this.equipmentOpen ||
       this.questOpen ||
+      this.dungeonManager.isAnyDungeonModalOpen() ||
       this.playerHealth.isDead();
     const charPos = this.character.getPosition();
     const result = this.skillManager.tryUseSkillBySlot(
@@ -853,6 +1018,9 @@ export class GameEngine {
     this.unsubscribeEquipment = null;
     this.unsubscribeQuest?.();
     this.unsubscribeQuest = null;
+    this.unsubscribeDungeon?.();
+    this.unsubscribeDungeon = null;
+    this.dungeonManager.dispose();
     this.questManager.dispose();
     this.equipmentManager.dispose();
     this.equipmentVisualManager.dispose();

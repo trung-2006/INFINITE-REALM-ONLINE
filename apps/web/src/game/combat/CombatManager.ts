@@ -124,6 +124,10 @@ export class CombatManager {
     this.pushEvent("system", text);
   }
 
+  public clearTargetEnemy(): void {
+    this.lastEngagedEnemyId = null;
+  }
+
   public update(dt: number): void {
     if (this.attackCooldownRemaining > 0) {
       this.attackCooldownRemaining = Math.max(0, this.attackCooldownRemaining - dt);
@@ -272,7 +276,9 @@ export class CombatManager {
         this.effects?.spawnDeathBurst(ePos);
         this.pushEvent(
           "system",
-          `${enemy.config.name} đã bị tiêu diệt! (Hồi sinh sau ${enemy.config.respawnSeconds}s)`,
+          enemy.config.disableRespawn
+            ? `${enemy.config.name} đã bị tiêu diệt!`
+            : `${enemy.config.name} đã bị tiêu diệt! (Hồi sinh sau ${enemy.config.respawnSeconds}s)`,
         );
 
         // Award EXP exactly once per death via EnemyEntity.claimKillReward()
@@ -377,7 +383,9 @@ export class CombatManager {
       this.effects?.spawnDeathBurst(ePos);
       this.pushEvent(
         "system",
-        `${enemy.config.name} đã bị tiêu diệt! (Hồi sinh sau ${enemy.config.respawnSeconds}s)`,
+        enemy.config.disableRespawn
+          ? `${enemy.config.name} đã bị tiêu diệt!`
+          : `${enemy.config.name} đã bị tiêu diệt! (Hồi sinh sau ${enemy.config.respawnSeconds}s)`,
       );
 
       const rewardExp = enemy.claimKillReward();
@@ -434,6 +442,51 @@ export class CombatManager {
     this.pushEvent(
       "enemy",
       `${enemy.config.name} tấn công bạn: -${applied} HP (${this.playerHealth.getCurrentHp()}/${this.playerHealth.getMaxHp()})`,
+      applied,
+      false,
+    );
+
+    if (this.playerHealth.isDead()) {
+      this.pushEvent("system", "Bạn đã bị hạ gục (DEAD).");
+      this.callbacks.onPlayerDeath?.();
+    } else {
+      this.callbacks.onPlayerHurtAnim?.();
+    }
+
+    return applied;
+  }
+
+  /**
+   * Resolves a validated Boss melee or telegraphed skill strike onto the player
+   * through the unified combat authority (respecting Defense & triggering player death).
+   */
+  public applyBossAttackOnPlayer(
+    bossId: string,
+    bossName: string,
+    baseDamage: number,
+    playerPos: Vector3,
+    skillLabel?: string,
+  ): number {
+    if (this.playerHealth.isDead() || baseDamage <= 0) {
+      return 0;
+    }
+
+    const playerDefense = this.getEffectiveStats().defense;
+    const calc = this.authority.resolveDamage({
+      baseDamage,
+      defense: playerDefense,
+    });
+    const applied = this.playerHealth.takeDamage(calc.finalDamage);
+    if (applied <= 0) {
+      return 0;
+    }
+
+    this.lastEngagedEnemyId = bossId;
+    this.effects?.spawnHitBurst(playerPos, Boolean(skillLabel));
+    const attackSource = skillLabel ? `${bossName} [${skillLabel}]` : bossName;
+    this.pushEvent(
+      "enemy",
+      `${attackSource} đánh trúng bạn: -${applied} HP (${this.playerHealth.getCurrentHp()}/${this.playerHealth.getMaxHp()})`,
       applied,
       false,
     );

@@ -58,6 +58,13 @@ export class PlayerHealth {
     return restored;
   }
 
+  /**
+   * Explicitly revives a defeated player back to full HP (used when exiting a FAILED dungeon instance).
+   */
+  public reviveFull(): void {
+    this.currentHp = this.maxHp;
+  }
+
   public getSnapshot(): PlayerHealthSnapshot {
     const dead = this.isDead();
     return {

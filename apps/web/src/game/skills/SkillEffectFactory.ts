@@ -188,6 +188,13 @@ export class SkillEffectFactory {
     }
   }
 
+  public clearTransientEffects(): void {
+    for (const fx of this.transientEffects) {
+      fx.mesh.dispose();
+    }
+    this.transientEffects.length = 0;
+  }
+
   public dispose(): void {
     if (this.disposed) {
       return;

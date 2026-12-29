@@ -1,4 +1,12 @@
-export type ZoneId = "STARTING_CITY" | "OUTSKIRTS" | "MYSTIC_FOREST" | "DUNGEON_GATE";
+export type ZoneId =
+  | "STARTING_CITY"
+  | "OUTSKIRTS"
+  | "MYSTIC_FOREST"
+  | "DUNGEON_GATE"
+  | "DUNGEON_ENTRANCE"
+  | "DUNGEON_CORRIDOR"
+  | "DUNGEON_SANCTUARY"
+  | "DUNGEON_BOSS_CHAMBER";
 
 export interface ZoneBounds {
   readonly minX: number;
@@ -85,5 +93,68 @@ export const FLOOR_01_ZONES: readonly ZoneConfig[] = [
       rotationY: 0,
     },
     accentColor: "#f472b6",
+  },
+];
+
+export const DUNGEON_AETHELGARD_ZONES: readonly ZoneConfig[] = [
+  {
+    id: "DUNGEON_ENTRANCE",
+    name: "Entrance Hall",
+    subtitle: "Khu 1 · Tiền Sảnh Cổ Tháp",
+    priority: 10,
+    bounds: { minX: -24, maxX: 24, minZ: -35, maxZ: -14 },
+    spawnPoint: {
+      id: "spawn_dungeon_entrance",
+      zoneId: "DUNGEON_ENTRANCE",
+      label: "Cổng Vào Aethelgard Ruins",
+      position: { x: 0, y: 0, z: -28 },
+      rotationY: 0,
+    },
+    accentColor: "#38bdf8",
+  },
+  {
+    id: "DUNGEON_CORRIDOR",
+    name: "Ruined Corridor",
+    subtitle: "Khu 2 · Hành Lang Đổ Nát",
+    priority: 20,
+    bounds: { minX: -24, maxX: 24, minZ: -14, maxZ: 24 },
+    spawnPoint: {
+      id: "spawn_dungeon_corridor",
+      zoneId: "DUNGEON_CORRIDOR",
+      label: "Đầu Hành Lang Cổ",
+      position: { x: 0, y: 0, z: -10 },
+      rotationY: 0,
+    },
+    accentColor: "#a78bfa",
+  },
+  {
+    id: "DUNGEON_SANCTUARY",
+    name: "Ancient Sanctuary",
+    subtitle: "Khu 3 · Thánh Điện Cổ Đại",
+    priority: 30,
+    bounds: { minX: -24, maxX: 24, minZ: 24, maxZ: 62 },
+    spawnPoint: {
+      id: "spawn_dungeon_sanctuary",
+      zoneId: "DUNGEON_SANCTUARY",
+      label: "Trung Tâm Thánh Điện",
+      position: { x: 0, y: 0, z: 30 },
+      rotationY: 0,
+    },
+    accentColor: "#f59e0b",
+  },
+  {
+    id: "DUNGEON_BOSS_CHAMBER",
+    name: "Boss Chamber",
+    subtitle: "Khu 4 · Đấu Trường Ancient Guardian",
+    priority: 40,
+    bounds: { minX: -24, maxX: 24, minZ: 62, maxZ: 108 },
+    spawnPoint: {
+      id: "spawn_dungeon_boss_chamber",
+      zoneId: "DUNGEON_BOSS_CHAMBER",
+      label: "Cửa Đấu Trường Boss",
+      position: { x: 0, y: 0, z: 66 },
+      rotationY: 0,
+    },
+    accentColor: "#fb7185",
   },
 ];

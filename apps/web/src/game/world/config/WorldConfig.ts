@@ -1,4 +1,8 @@
-import { FLOOR_01_MAP_CONFIG, type MapConfig } from "./MapConfig";
+import {
+  DUNGEON_AETHELGARD_MAP_CONFIG,
+  FLOOR_01_MAP_CONFIG,
+  type MapConfig,
+} from "./MapConfig";
 
 export interface WorldConfig {
   readonly worldName: string;
@@ -13,5 +17,5 @@ export const DEFAULT_WORLD_CONFIG: WorldConfig = {
   maxFloorsPlanned: 100,
   defaultMapId: FLOOR_01_MAP_CONFIG.id,
   shadowMapSize: 1024,
-  maps: [FLOOR_01_MAP_CONFIG],
+  maps: [FLOOR_01_MAP_CONFIG, DUNGEON_AETHELGARD_MAP_CONFIG],
 };

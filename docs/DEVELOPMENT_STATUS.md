@@ -23,8 +23,9 @@
 | Task 009 | Skill System & Active Abilities | **Completed / Accepted** | Game Director đã nghiệm thu; triển khai `SkillConfig`, `SkillResource` (MP `100/100`, `5 MP/s`), `SkillCooldownManager`, `SkillTargeting` + LOS, `SkillProjectile` `18 m/s`, `SkillEffectFactory`, `SkillManager` + `ISkillExecutionAuthority`, 4 kỹ năng (`1–4`), MP Bar & `SkillHotbar` (`docs/TASK_009_REPORT.md`) |
 | Task 010 | Inventory & Loot System | **Completed / Accepted** | Game Director đã nghiệm thu; triển khai 30-slot `InventoryManager`, ví Gold, `ItemDatabase`, `ItemUseManager` (HP/MP Potion), `LootManager` (seeded RNG), `LootDropEntity` 3D, `LootDropManager`, `InventoryPanel` (`KeyB`) & ưu tiên `E` (`docs/TASK_010_REPORT.md`) |
 | Task 011 | Equipment & Character Gear System | **Completed / Accepted** | Game Director đã nghiệm thu; triển khai `EquipmentConfig`, `EquipmentDatabase` (6 món mẫu), `EquipmentValidator`, `EquipmentStatsCalculator`, `EquipmentManager` (6 slot + atomic swap), `EquipmentVisualManager` (8 socket 3D), `EquipmentPanel` (`KeyV`), mở rộng `InventoryPanel` & Defense mitigation (`docs/TASK_011_REPORT.md`) |
-| Task 012 | Quest & Mission System | **Hoàn thành (đã sửa lỗi tại 012-A)** | Triển khai `apps/web/src/game/quest/` (`QuestConfig` 4 quest Floor 1, `QuestDatabase`, `QuestEventBus` khử trùng kill cycle, `QuestValidator`, `QuestObjectiveTracker` 5 loại objective, `QuestRewardManager` atomic reward + pre-flight túi đầy, `QuestManager`), tích hợp Aeliana trong `DialogueBox`, `QuestJournalPanel` (`KeyJ`), `QuestTrackerHUD`, `QuestNotification`; **34/34** test PASS (`docs/TASK_012_REPORT.md`) |
-| Task 012-A | Quest Reward Event Isolation (Bugfix) | **Chờ nghiệm thu** | Sửa `QuestRewardManager.ts` truyền `emitCollectEvent = false` vào `inventory.addItem(...)` để vật phẩm thưởng nhiệm vụ không phát sự kiện `ITEM_COLLECTED` làm tăng sai tiến độ `COLLECT_ITEM`; **10/10** test isolation PASS + hồi quy Quest/Equipment/Inventory/Loot PASS, `typecheck` & `build` 4/4 workspace PASS (`docs/TASK_012A_BUGFIX_REPORT.md`) |
+| Task 012 | Quest & Mission System | **Completed / Accepted** | Game Director đã nghiệm thu cùng bản vá 012-A; triển khai `apps/web/src/game/quest/` (4 quest Floor 1, `QuestEventBus`, `QuestObjectiveTracker`, `QuestRewardManager`), tích hợp Aeliana, `QuestJournalPanel` (`KeyJ`), `QuestTrackerHUD`, `QuestNotification` (`docs/TASK_012_REPORT.md`) |
+| Task 012-A | Quest Reward Event Isolation (Bugfix) | **Completed / Accepted** | Game Director đã nghiệm thu; `QuestRewardManager.ts` truyền `emitCollectEvent = false` ngăn vật phẩm thưởng phát `ITEM_COLLECTED` giả (`docs/TASK_012A_BUGFIX_REPORT.md`) |
+| Task 013 | Dungeon Gameplay & Boss System | **Chờ nghiệm thu** | Biến `DUNGEON_GATE` thành dungeon 3D chơi được thực sự (`AETHELGARD ANCIENT RUINS`: 4 khu vực, 3 đợt quái, 2 cổng phong ấn động có collider, Boss 3-Phase `ANCIENT RUIN GUARDIAN` Lv.5 `600 HP` với Telegraph 3D, thưởng nguyên tử `emitCollectEvent = false`, 9 UI Dungeon); **30/30** test đơn vị (gồm 10/10 chu kỳ vào/thoát `0` leak) + 4 bộ hồi quy + Chrome GPU E2E (`115 FPS` avg, `0` lỗi) PASS (`docs/TASK_013_DESIGN.md`, `docs/TASK_013_REPORT.md`) |
 
 ---
 
@@ -45,13 +46,13 @@
 | Frontend (`apps/web`) — Skill System & Active Abilities | Hoàn thành (Task 009 — Accepted) | `SkillManager`, `SkillResource` (MP `100/100`, `5 MP/s`), `SkillCooldownManager`, `SkillTargeting`, `SkillProjectile`, `SkillEffectFactory`, `SkillHotbar` (`1–4`), MP Bar; 4 kỹ năng active (`Crescent Slash`, `Arcane Bolt`, `Whirlwind`, `Battle Focus`) |
 | Frontend (`apps/web`) — Inventory & Loot System | Hoàn thành (Task 010 — Accepted) | `InventoryManager` (30 slots + Gold), `ItemDatabase`, `InventoryValidator`, `ItemUseManager` (Health/Mana Potion), `LootManager`, `LootDropManager`, `LootDropEntity` (3D ground drops), `InventoryPanel` (`KeyB`), ưu tiên `E` (Dialogue → NPC → Loot) |
 | Frontend (`apps/web`) — Equipment & Character Gear | Hoàn thành (Task 011 — Accepted) | `EquipmentManager` (6 slots), `EquipmentDatabase` (6 món mẫu), `EquipmentStatsCalculator` (Base + Bonus = Final + Defense), `EquipmentVisualManager` (8 socket 3D), `EquipmentPanel` (`KeyV`), mở rộng `InventoryPanel` (Equip/Compare/Unequip) |
-| Frontend (`apps/web`) — Quest & Mission System | Đã triển khai (Task 012 — chờ nghiệm thu) | `QuestManager`, `QuestDatabase` (4 quest Floor 1), `QuestEventBus`, `QuestObjectiveTracker` (5 loại objective), `QuestRewardManager` (atomic EXP/Gold/Item), `QuestJournalPanel` (`KeyJ`), `QuestTrackerHUD`, `QuestNotification` & tích hợp Aeliana |
-| Multiplayer sync (movement / NPC / combat / stats / skills / inventory / equipment / quest) | Chưa triển khai | Đã có seams `INPCNetworkSyncAdapter`, `IEnemyNetworkSyncAdapter`, `ICombatAuthority`, `IProgressionPersistenceAdapter`, `ISkillExecutionAuthority`, `IInventoryPersistenceAdapter`, `ILootAuthority`, `IEquipmentSyncAdapter`, `IQuestSyncAdapter`; ngoài phạm vi Task 012 |
-| Dungeon gameplay & Boss | Chưa triển khai | Mới có cổng & vị trí tương tác dự kiến |
+| Frontend (`apps/web`) — Quest & Mission System | Hoàn thành (Task 012 / 012-A — Accepted) | `QuestManager`, `QuestDatabase` (4 quest Floor 1), `QuestEventBus`, `QuestObjectiveTracker` (5 loại objective), `QuestRewardManager` (atomic EXP/Gold/Item, `emitCollectEvent = false`), `QuestJournalPanel` (`KeyJ`), `QuestTrackerHUD`, `QuestNotification` & tích hợp Aeliana |
+| Frontend (`apps/web`) — Dungeon & Boss System | Đã triển khai (Task 013 — chờ nghiệm thu) | `apps/web/src/game/dungeon/`: `AETHELGARD ANCIENT RUINS` 4 khu vực, 3 đợt quái, 2 cổng phong ấn động, Boss 3-Phase `ANCIENT RUIN GUARDIAN` (Lv.5, `600 HP`, `Ruin Shockwave`, `Ancient Energy Eruption`), 9 UI Dungeon, thưởng nguyên tử & cleanup 0 leak |
+| Multiplayer sync (movement / NPC / combat / stats / skills / inventory / equipment / quest / dungeon) | Chưa triển khai | Đã có seams `INPCNetworkSyncAdapter`, `IEnemyNetworkSyncAdapter`, `ICombatAuthority`, `IProgressionPersistenceAdapter`, `ISkillExecutionAuthority`, `IInventoryPersistenceAdapter`, `ILootAuthority`, `IEquipmentSyncAdapter`, `IQuestSyncAdapter`, `IDungeonSyncAdapter`; ngoài phạm vi Task 013 |
 | Database (PostgreSQL + Prisma) | Chưa triển khai | PostgreSQL thiếu `bin` + service (xem `docs/PROJECT_AUDIT.md`) |
 | Redis & Docker | Chưa triển khai | Chưa cài Redis và Docker |
 | Authentication (JWT) | Chưa triển khai | — |
-| Shop / Crafting / Enhancement / Skill Tree / Trading / Party / Guild / Daily Quest | Chưa triển khai | Ngoài phạm vi Task 012 |
+| Shop / Crafting / Enhancement / Skill Tree / Trading / Party / Guild / Daily Quest | Chưa triển khai | Ngoài phạm vi Task 013 |
 
 ---
 
@@ -71,5 +72,5 @@
 
 ## 4. Bước tiếp theo dự kiến (chờ Game Director phê duyệt)
 
-1. Game Director kiểm tra và nghiệm thu Task 012 & Task 012-A (`docs/TASK_012_REPORT.md`, `docs/TASK_012A_BUGFIX_REPORT.md` và ảnh bằng chứng tại `docs/evidence/task012/`).
-2. Chờ chỉ đạo chính thức cho Task 013.
+1. Game Director kiểm tra và nghiệm thu Task 013 (`docs/TASK_013_DESIGN.md`, `docs/TASK_013_REPORT.md` và 8 ảnh bằng chứng tại `docs/evidence/task013/`).
+2. Chờ chỉ đạo chính thức cho Task 014.

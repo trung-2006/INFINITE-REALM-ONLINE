@@ -12,7 +12,7 @@ import type { EnemyConfig, IEnemyNetworkSyncAdapter } from "./types/Enemy.types"
 export class EnemyManager {
   private readonly scene: Scene;
   private readonly physics: GroundPhysics;
-  private readonly shadowGenerator?: ShadowGenerator;
+  private shadowGenerator?: ShadowGenerator;
   private readonly palette: EnemyMaterialPalette;
   private readonly spawner = new EnemySpawner();
   private readonly entities = new Map<string, EnemyEntity>();
@@ -30,6 +30,10 @@ export class EnemyManager {
     this.shadowGenerator = shadowGenerator;
     this.syncAdapter = syncAdapter;
     this.palette = createEnemyMaterialPalette(scene);
+  }
+
+  public setShadowGenerator(shadowGenerator?: ShadowGenerator): void {
+    this.shadowGenerator = shadowGenerator;
   }
 
   public loadEnemiesForMap(mapId: string): readonly EnemyEntity[] {
@@ -56,6 +60,27 @@ export class EnemyManager {
     }
 
     return this.getActiveEnemies();
+  }
+
+  /**
+   * Spawns additional enemies (e.g., dungeon waves or boss) without clearing existing ones.
+   * Ignores duplicate IDs cleanly.
+   */
+  public spawnAdditionalEnemies(configs: readonly EnemyConfig[]): readonly EnemyEntity[] {
+    if (this.disposed) {
+      return [];
+    }
+    const spawned: EnemyEntity[] = [];
+    for (const config of configs) {
+      if (this.entities.has(config.id)) {
+        console.warn(`[enemy] Duplicate enemy id "${config.id}" ignored.`);
+        continue;
+      }
+      const entity = new EnemyEntity(this.scene, config, this.palette, this.shadowGenerator);
+      this.entities.set(config.id, entity);
+      spawned.push(entity);
+    }
+    return spawned;
   }
 
   public getActiveEnemies(): readonly EnemyEntity[] {
@@ -94,7 +119,9 @@ export class EnemyManager {
     if (this.disposed) {
       return;
     }
-    this.spawner.scheduleRespawn(enemy);
+    if (!enemy.config.disableRespawn && enemy.config.respawnSeconds > 0) {
+      this.spawner.scheduleRespawn(enemy);
+    }
     this.syncAdapter.onEnemyDied?.(enemy.getId());
   }
 

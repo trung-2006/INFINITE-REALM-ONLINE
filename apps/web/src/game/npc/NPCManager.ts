@@ -12,7 +12,7 @@ import type { NPCConfig } from "./types/NPC.types";
 export class NPCManager {
   private readonly scene: Scene;
   private readonly physics: GroundPhysics;
-  private readonly shadowGenerator?: ShadowGenerator;
+  private shadowGenerator?: ShadowGenerator;
   private readonly palette: NPCMaterialPalette;
   private readonly entities = new Map<string, NPCEntity>();
   private readonly registeredColliderIds: string[] = [];
@@ -23,6 +23,10 @@ export class NPCManager {
     this.physics = physics;
     this.shadowGenerator = shadowGenerator;
     this.palette = createNPCMaterialPalette(scene);
+  }
+
+  public setShadowGenerator(shadowGenerator?: ShadowGenerator): void {
+    this.shadowGenerator = shadowGenerator;
   }
 
   public loadNPCsForMap(mapId: string): readonly NPCEntity[] {

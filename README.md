@@ -2,7 +2,7 @@
 
 Dự án MMORPG 3D Anime Fantasy chạy trực tiếp trên trình duyệt, xây dựng theo kiến trúc monorepo với frontend 3D (Babylon.js 9), backend API (Express 5), máy chủ realtime (Colyseus 0.18) và định hướng hạ tầng dữ liệu (PostgreSQL + Prisma, Redis).
 
-> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 012** (Audit môi trường, Khởi tạo Monorepo, Nền tảng Web/API/Realtime/Shared, Third-Person Character Controller + 5 Animation, World Environment & Map System Floor 1 với 4 khu vực, Bugfix/Polish Task 005-B, NPC & Interaction Framework với **Aeliana** + 3D Nameplate, Enemy & Combat Framework với 3 Forest Wolf, Character Stats & Progression System, Skill System & Active Abilities phím `1–4`, Inventory & Loot System phím `B`, Equipment & Character Gear System phím `V`, và **Quest & Mission System** event-driven với 4 nhiệm vụ Floor 1 từ Aeliana, Nhật Ký `[J]`, Quest Tracker HUD & giao dịch thưởng nguyên tử EXP/Gold/Item — kiểm thử **34/34 PASS** trên GPU Chrome `125.4 FPS` avg, `552` meshes, `0` lỗi console).
+> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 013** (Audit môi trường, Monorepo, Nền tảng Web/API/Realtime/Shared, Third-Person Character Controller + 5 Animation, World Environment Floor 1 với 4 khu vực, Bugfix Task 005-B, NPC & Dialogue với **Aeliana**, Enemy & Combat Framework, Character Stats & Progression, Skill System `1–4`, Inventory & Loot `[B]`, Equipment & Gear `[V]`, Quest & Mission System `[J]` + bản vá cô lập sự kiện Task 012-A, và **Dungeon Gameplay & Boss System — `AETHELGARD ANCIENT RUINS`** với 4 khu vực, 3 đợt quái, 2 cổng phong ấn động, Boss 3-Phase **ANCIENT RUIN GUARDIAN** Lv.5 `600 HP` + Telegraph 3D + thưởng nguyên tử — kiểm thử **30/30 PASS** gồm 10/10 chu kỳ vào/thoát `0` leak + Chrome GPU E2E **`115 FPS` avg**, `0` lỗi console).
 
 ---
 
@@ -54,7 +54,10 @@ INFINITE-REALM-ONLINE/
 │   ├── TASK_010_REPORT.md
 │   ├── TASK_011_REPORT.md
 │   ├── TASK_012_REPORT.md
-│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 012)
+│   ├── TASK_012A_BUGFIX_REPORT.md
+│   ├── TASK_013_DESIGN.md
+│   ├── TASK_013_REPORT.md
+│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 013)
 ├── scripts/
 ├── .gitignore
 ├── .env.example
@@ -93,8 +96,8 @@ npm run build
 - `W / A / S / D`: Di chuyển theo hướng camera
 - `Shift`: Chạy nhanh
 - `Space`: Nhảy
-- `E`: Tương tác mở hội thoại với NPC hoặc nhặt vật phẩm rơi trên mặt đất (ưu tiên Dialogue → NPC → Loot)
-- `Escape`: Đóng hộp thoại NPC, Nhật Ký Nhiệm Vụ, Trang Bị hoặc Túi Đồ
+- `E`: Tương tác mở hội thoại với NPC, nhặt vật phẩm rơi trên mặt đất, mở bảng vào Dungeon tại Cổng Hầm Ngục hoặc thoát Dungeon tại Cổng Thoát (ưu tiên Dialogue → NPC → Loot → Exit Portal → Dungeon Gate)
+- `Escape`: Đóng hộp thoại NPC, bảng Dungeon, Nhật Ký Nhiệm Vụ, Trang Bị hoặc Túi Đồ
 - `Chuột trái (LMB)` hoặc `F`: Đánh thường cận chiến (có cooldown, kiểm tra tầm & hướng đánh)
 - `1 / 2 / 3 / 4`: Sử dụng kỹ năng chủ động (`Crescent Slash` Lv.1, `Arcane Bolt` Lv.2, `Whirlwind` Lv.3, `Battle Focus` Lv.5)
 - `C`: Mở/đóng bảng Character Status (Level, EXP, cộng điểm STR/VIT/AGI/DEX & Derived Stats)
@@ -107,9 +110,9 @@ npm run build
 
 ---
 
-## 5. Gallery ảnh chụp từng lượt chạy (Task 002 → Task 012)
+## 5. Gallery ảnh chụp từng lượt chạy (Task 002 → Task 013)
 
-Toàn bộ ảnh gốc (76 file PNG) được lưu trong thư mục [`docs/evidence/`](docs/evidence/).
+Toàn bộ ảnh gốc (84 file PNG) được lưu trong thư mục [`docs/evidence/`](docs/evidence/).
 
 ### Task 002 — Khởi tạo cấu trúc Monorepo
 ![VS Code Project Structure](docs/evidence/task002-vscode-structure.png)
@@ -192,6 +195,15 @@ Toàn bộ ảnh gốc (76 file PNG) được lưu trong thư mục [`docs/evide
 | Nhật Ký Nhiệm Vụ (`J` — `1/4 Xong`, `First Hunt 1/3 ★`) | Character Status (`C`) + Quest Journal (`J` — không chồng lấn) |
 | ![Quest Journal Active Progress](docs/evidence/task012/05_quest_journal_active_progress.png) | ![Quest Journal and Status](docs/evidence/task012/06_quest_journal_and_status.png) |
 
+### Task 013 — Dungeon Gameplay & Boss System (`AETHELGARD ANCIENT RUINS` + Boss 3 Phase — 30/30 PASS)
+| Bảng vào Dungeon tại Cổng Hầm Ngục (`[E]`) | Area 2 — Hành Lang Đổ Nát (Wave 1 + Crescent Slash) |
+| :---: | :---: |
+| ![Dungeon Entry Panel](docs/evidence/task013/01_dungeon_entry_panel.png) | ![Corridor Wave 1 Combat](docs/evidence/task013/02_dungeon_corridor_wave1_combat.png) |
+| Area 4 — Đấu trường Boss (`ANCIENT RUIN GUARDIAN` Lv.5 Phase 1) | Boss Phase 2 Rampage + Telegraph `Ruin Shockwave` (`105 FPS`) |
+| ![Boss Chamber Phase 1](docs/evidence/task013/04_boss_chamber_phase1_hpbar.png) | ![Boss Phase 2 Telegraph](docs/evidence/task013/05_boss_phase2_telegraph_combat.png) |
+| Hoàn thành Dungeon & Nhận thưởng nguyên tử (`52s`) | Trở về Overworld `DUNGEON_GATE` (`134 FPS`, `LV 4`, `0` leak) |
+| ![Dungeon Complete Reward](docs/evidence/task013/06_dungeon_complete_reward_panel.png) | ![Return To Overworld](docs/evidence/task013/07_return_to_overworld_clean.png) |
+
 ---
 
 ## 6. Tài liệu & Báo cáo dự án
@@ -212,3 +224,6 @@ Toàn bộ ảnh gốc (76 file PNG) được lưu trong thư mục [`docs/evide
 - [docs/TASK_010_REPORT.md](docs/TASK_010_REPORT.md) — Task 010: Inventory & Loot System
 - [docs/TASK_011_REPORT.md](docs/TASK_011_REPORT.md) — Task 011: Equipment & Character Gear System
 - [docs/TASK_012_REPORT.md](docs/TASK_012_REPORT.md) — Task 012: Quest & Mission System
+- [docs/TASK_012A_BUGFIX_REPORT.md](docs/TASK_012A_BUGFIX_REPORT.md) — Task 012-A: Quest Reward Event Isolation (Bugfix)
+- [docs/TASK_013_DESIGN.md](docs/TASK_013_DESIGN.md) — Task 013: Tài liệu thiết kế Dungeon & Boss System
+- [docs/TASK_013_REPORT.md](docs/TASK_013_REPORT.md) — Task 013: Dungeon Gameplay & Boss System (`AETHELGARD ANCIENT RUINS`)

@@ -3,6 +3,13 @@ import type { ZoneId } from "../game/world/config/ZoneConfig";
 import { useGameStore } from "../stores/useGameStore";
 import { CharacterStatusPanel } from "./CharacterStatusPanel";
 import { DialogueBox } from "./DialogueBox";
+import { BossHPBar, BossPhaseNotification, DungeonObjectiveHUD } from "./DungeonHUD";
+import {
+  DungeonCompletePanel,
+  DungeonEntryPanel,
+  DungeonFailedPanel,
+  ExitDungeonConfirmation,
+} from "./DungeonModals";
 import { EquipmentPanel } from "./EquipmentPanel";
 import { InventoryPanel } from "./InventoryPanel";
 import { QuestJournalPanel } from "./QuestJournalPanel";
@@ -49,6 +56,7 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
   const inventory = useGameStore((state) => state.inventory);
   const equipment = useGameStore((state) => state.equipment);
   const quest = useGameStore((state) => state.quest);
+  const dungeon = useGameStore((state) => state.dungeon);
   const nearbyNpc = useGameStore((state) => state.nearbyNpc);
   const nearbyLoot = useGameStore((state) => state.nearbyLoot);
   const activeDialogue = useGameStore((state) => state.activeDialogue);
@@ -67,6 +75,10 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
   const enemyHpPct = targetEnemy
     ? Math.max(0, Math.min(100, (targetEnemy.currentHp / Math.max(1, targetEnemy.maxHp)) * 100))
     : 0;
+  const anyDungeonModalOpen =
+    dungeon.entryPanelOpen || dungeon.exitConfirmOpen || dungeon.resultModalOpen;
+  const showStandardTargetEnemy =
+    Boolean(targetEnemy) && !(dungeon.isInDungeon && dungeon.boss && targetEnemy?.id === dungeon.boss.id);
 
   return (
     <div className="hud-layer" aria-label="Game HUD">
@@ -157,8 +169,21 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
       {/* Character Status Panel (Left-Side Non-Blocking Drawer) */}
       <CharacterStatusPanel />
 
-      {/* Left-Side Compact Quest Tracker HUD (hidden when Status/Dialogue open) */}
-      <QuestTrackerHUD />
+      {/* Left-Side Compact Quest Tracker HUD (hidden when Status/Dialogue/Dungeon active) */}
+      {!dungeon.isInDungeon ? <QuestTrackerHUD /> : null}
+
+      {/* Left-Side Dungeon Objective & Wave Progress HUD */}
+      <DungeonObjectiveHUD />
+
+      {/* Top-Center Boss HP Bar & Phase Notification */}
+      <BossHPBar />
+      <BossPhaseNotification />
+
+      {/* Dungeon Modals (Entry, Complete + Reward, Failed, Exit Confirmation) */}
+      <DungeonEntryPanel />
+      <DungeonCompletePanel />
+      <DungeonFailedPanel />
+      <ExitDungeonConfirmation />
 
       {/* Center Inventory Panel (30 Slots + Gold + Item Inspector) */}
       <InventoryPanel />
@@ -189,8 +214,8 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
         </div>
       ) : null}
 
-      {/* Top-Center: Enemy Target Frame */}
-      {targetEnemy ? (
+      {/* Top-Center: Enemy Target Frame (hidden when BossHPBar already displays the Boss) */}
+      {showStandardTargetEnemy && targetEnemy ? (
         <div className="hud-enemy-target" data-testid="enemy-target-hud" aria-label="Enemy Target">
           <div className="hud-enemy-target-top">
             <div className="hud-enemy-name-group">
@@ -216,8 +241,8 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
         </div>
       ) : null}
 
-      {/* Center Dead Banner (no auto-respawn in Task 007) */}
-      {combat.playerHealth.isDead ? (
+      {/* Center Dead Banner (outside Dungeon; inside Dungeon uses DungeonFailedPanel) */}
+      {combat.playerHealth.isDead && !dungeon.isInDungeon ? (
         <div className="hud-dead-banner" data-testid="player-dead-banner" role="status">
           <strong>BẠN ĐÃ BỊ HẠ GỤC (DEAD)</strong>
           <span>HP đã về 0 — Hệ thống hồi sinh nhân vật chưa mở ở Task 007.</span>
@@ -307,13 +332,31 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
         </div>
       ) : null}
 
-      {/* Bottom-Center: Contextual Landmark / Future Dungeon Interaction Prompt */}
+      {/* Bottom-Center: Dungeon Exit Portal Prompt (inside Dungeon after Boss defeat) */}
       {!activeDialogue &&
       !inventoryPanelOpen &&
       !equipmentPanelOpen &&
       !questPanelOpen &&
+      !anyDungeonModalOpen &&
       !nearbyNpc &&
       !nearbyLoot &&
+      dungeon.isInDungeon &&
+      dungeon.nearExitPortal ? (
+        <div className="hud-interaction-banner" data-testid="dungeon-exit-portal-prompt">
+          <strong>Cổng Thoát Hầm Ngục — Aethelgard Ancient Ruins</strong>
+          <span>Nhấn [E] để thoát khỏi Dungeon và trở về Aethelgard.</span>
+        </div>
+      ) : null}
+
+      {/* Bottom-Center: Contextual Landmark / Dungeon Gate Interaction Prompt */}
+      {!activeDialogue &&
+      !inventoryPanelOpen &&
+      !equipmentPanelOpen &&
+      !questPanelOpen &&
+      !anyDungeonModalOpen &&
+      !nearbyNpc &&
+      !nearbyLoot &&
+      !dungeon.isInDungeon &&
       telemetry.nearbyInteraction ? (
         <div className="hud-interaction-banner" data-testid="hud-interaction-prompt">
           <strong>{telemetry.nearbyInteraction.label}</strong>
@@ -466,22 +509,24 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
               </code>
             </div>
 
-            <div className="debug-zones">
-              <span className="debug-zones-label">Zone Spawn Points</span>
-              <div className="debug-zone-buttons">
-                {ZONE_QUICK_SPAWNS.map((z) => (
-                  <button
-                    key={z.id}
-                    type="button"
-                    data-testid={`spawn-zone-${z.id}`}
-                    className={`debug-zone-btn ${telemetry.zone.id === z.id ? "debug-zone-btn-active" : ""}`}
-                    onClick={() => requestSpawnAtZone(z.id)}
-                  >
-                    {z.shortLabel}
-                  </button>
-                ))}
+            {!dungeon.isInDungeon ? (
+              <div className="debug-zones">
+                <span className="debug-zones-label">Zone Spawn Points</span>
+                <div className="debug-zone-buttons">
+                  {ZONE_QUICK_SPAWNS.map((z) => (
+                    <button
+                      key={z.id}
+                      type="button"
+                      data-testid={`spawn-zone-${z.id}`}
+                      className={`debug-zone-btn ${telemetry.zone.id === z.id ? "debug-zone-btn-active" : ""}`}
+                      onClick={() => requestSpawnAtZone(z.id)}
+                    >
+                      {z.shortLabel}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            ) : null}
 
             <label className="debug-slider" htmlFor="mouse-sensitivity">
               <span>

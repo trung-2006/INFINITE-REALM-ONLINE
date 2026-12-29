@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { CombatHUDState } from "../game/combat/Combat.types";
+import type { DungeonHUDState } from "../game/dungeon/types/Dungeon.types";
 import { ZERO_EQUIPMENT_BONUS } from "../game/equipment/config/EquipmentConfig";
 import { calculateFinalCharacterStats } from "../game/equipment/EquipmentStatsCalculator";
 import type { EquipmentHUDState, EquipmentSlotType } from "../game/equipment/types/Equipment.types";
@@ -219,6 +220,42 @@ const DEFAULT_QUEST_STATE: QuestHUDState = {
   notification: null,
 };
 
+const DEFAULT_DUNGEON_STATE: DungeonHUDState = {
+  isInDungeon: false,
+  instanceId: null,
+  dungeonId: "dungeon_aethelgard_ancient_ruins",
+  dungeonName: "AETHELGARD ANCIENT RUINS",
+  dungeonSubtitle: "Hầm Ngục Tầng 1 · Di Tích Cổ Đại",
+  recommendedLevel: 2,
+  state: "IDLE",
+  currentAreaName: "Sanctuary Plaza",
+  currentAreaIndex: 0,
+  elapsedSeconds: 0,
+  timeLimitSeconds: 600,
+  remainingSeconds: 600,
+  objectives: [],
+  wave: {
+    currentWave: 0,
+    totalWaves: 3,
+    waveTitle: "",
+    enemiesRemaining: 0,
+    enemiesTotal: 0,
+    allWavesCleared: false,
+    unlockedGateIds: [],
+  },
+  boss: null,
+  bossPhaseNotification: null,
+  rewards: null,
+  entryPanelOpen: false,
+  exitConfirmOpen: false,
+  resultModalOpen: false,
+  exitPortalActive: false,
+  nearExitPortal: false,
+  failReason: null,
+  feedbackMessage: null,
+  feedbackIsError: false,
+};
+
 export interface PendingDialogueChoice {
   readonly choiceId: string;
   readonly seq: number;
@@ -266,6 +303,21 @@ export interface PendingQuestAction {
   readonly seq: number;
 }
 
+export interface PendingDungeonCommand {
+  readonly kind:
+    | "OPEN_ENTRY"
+    | "CLOSE_ENTRY"
+    | "ENTER"
+    | "OPEN_EXIT_CONFIRM"
+    | "CANCEL_EXIT_CONFIRM"
+    | "CONFIRM_EXIT"
+    | "CLAIM_REWARD"
+    | "OPEN_RESULT_MODAL"
+    | "CLOSE_RESULT_MODAL";
+  readonly dungeonId?: string;
+  readonly seq: number;
+}
+
 interface GameStore {
   engineStatus: EngineStatus;
   engineError: string | null;
@@ -286,6 +338,7 @@ interface GameStore {
   inventory: InventoryHUDState;
   equipment: EquipmentHUDState;
   quest: QuestHUDState;
+  dungeon: DungeonHUDState;
   nearbyNpc: NearbyNPCInfo | null;
   nearbyLoot: NearbyLootInfo | null;
   activeDialogue: ActiveDialogueSnapshot | null;
@@ -302,6 +355,7 @@ interface GameStore {
   pendingQuestAccept: PendingQuestAction | null;
   pendingQuestClaim: PendingQuestAction | null;
   pendingQuestTrack: PendingQuestAction | null;
+  pendingDungeonCommand: PendingDungeonCommand | null;
   setEngineStatus: (status: EngineStatus, error?: string) => void;
   setSceneInfo: (info: SceneInfo) => void;
   toggleDebug: () => void;
@@ -325,6 +379,7 @@ interface GameStore {
   setInventory: (inventory: InventoryHUDState) => void;
   setEquipment: (equipment: EquipmentHUDState) => void;
   setQuest: (quest: QuestHUDState) => void;
+  setDungeon: (dungeon: DungeonHUDState) => void;
   setNearbyNpc: (nearbyNpc: NearbyNPCInfo | null) => void;
   setNearbyLoot: (nearbyLoot: NearbyLootInfo | null) => void;
   setActiveDialogue: (dialogue: ActiveDialogueSnapshot | null) => void;
@@ -353,6 +408,8 @@ interface GameStore {
   clearPendingQuestClaim: () => void;
   requestTrackQuest: (questId: string) => void;
   clearPendingQuestTrack: () => void;
+  requestDungeonCommand: (kind: PendingDungeonCommand["kind"], dungeonId?: string) => void;
+  clearPendingDungeonCommand: () => void;
 }
 
 export const useGameStore = create<GameStore>((set) => ({
@@ -375,6 +432,7 @@ export const useGameStore = create<GameStore>((set) => ({
   inventory: DEFAULT_INVENTORY_STATE,
   equipment: DEFAULT_EQUIPMENT_STATE,
   quest: DEFAULT_QUEST_STATE,
+  dungeon: DEFAULT_DUNGEON_STATE,
   nearbyNpc: null,
   nearbyLoot: null,
   activeDialogue: null,
@@ -391,6 +449,7 @@ export const useGameStore = create<GameStore>((set) => ({
   pendingQuestAccept: null,
   pendingQuestClaim: null,
   pendingQuestTrack: null,
+  pendingDungeonCommand: null,
   setEngineStatus: (status, error) =>
     set({
       engineStatus: status,
@@ -467,6 +526,7 @@ export const useGameStore = create<GameStore>((set) => ({
   setInventory: (inventory) => set({ inventory }),
   setEquipment: (equipment) => set({ equipment }),
   setQuest: (quest) => set({ quest }),
+  setDungeon: (dungeon) => set({ dungeon }),
   setNearbyNpc: (nearbyNpc) => set({ nearbyNpc }),
   setNearbyLoot: (nearbyLoot) => set({ nearbyLoot }),
   setActiveDialogue: (activeDialogue) => set({ activeDialogue }),
@@ -566,4 +626,17 @@ export const useGameStore = create<GameStore>((set) => ({
       },
     })),
   clearPendingQuestTrack: () => set({ pendingQuestTrack: null }),
+  requestDungeonCommand: (kind, dungeonId) =>
+    set((state) => ({
+      pendingDungeonCommand: {
+        kind,
+        dungeonId,
+        seq: (state.pendingDungeonCommand?.seq ?? 0) + 1,
+      },
+    })),
+  clearPendingDungeonCommand: () => set({ pendingDungeonCommand: null }),
 }));
+
+if (import.meta.env.DEV && typeof window !== "undefined") {
+  (window as unknown as Record<string, unknown>).__IRO_STORE__ = useGameStore;
+}

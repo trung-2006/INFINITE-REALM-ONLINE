@@ -2839,3 +2839,554 @@ code {
   font-size: 0.78rem;
   color: #9bd4ff;
 }
+
+
+/* ==========================================
+   Dungeon Gameplay & Boss System UI (Task 013)
+   ========================================== */
+.dungeon-objective-hud {
+  pointer-events: auto;
+  position: absolute;
+  top: 256px;
+  left: 16px;
+  width: 286px;
+  padding: 11px 12px;
+  border-radius: 13px;
+  background: linear-gradient(155deg, rgba(12, 16, 36, 0.9), rgba(20, 14, 42, 0.88));
+  border: 1px solid rgba(167, 139, 250, 0.5);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52);
+  backdrop-filter: blur(8px);
+  display: grid;
+  gap: 8px;
+  z-index: 15;
+}
+
+.dungeon-obj-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dungeon-obj-title-wrap {
+  display: grid;
+  gap: 1px;
+}
+
+.dungeon-eyebrow {
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #c4b5fd;
+  text-transform: uppercase;
+}
+
+.dungeon-obj-title {
+  font-size: 0.86rem;
+  color: #f8fafc;
+}
+
+.dungeon-timer-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(30, 27, 75, 0.82);
+  border: 1px solid rgba(167, 139, 250, 0.45);
+  color: #e9d5ff;
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.dungeon-wave-box {
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(129, 140, 248, 0.35);
+  display: grid;
+  gap: 4px;
+}
+
+.dungeon-wave-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  color: #e0e7ff;
+}
+
+.dungeon-wave-top code {
+  font-family: "Cascadia Code", Consolas, monospace;
+  color: #fcd34d;
+  font-size: 0.68rem;
+}
+
+.dungeon-wave-sub {
+  font-size: 0.67rem;
+  color: #94a3b8;
+}
+
+.dungeon-wave-track {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.9);
+  overflow: hidden;
+}
+
+.dungeon-wave-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #818cf8, #f472b6);
+  transition: width 180ms ease;
+}
+
+.dungeon-obj-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.dungeon-obj-item {
+  display: grid;
+  grid-template-columns: 14px 1fr auto;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.7rem;
+  padding: 3px 5px;
+  border-radius: 6px;
+}
+
+.dungeon-obj-active {
+  background: rgba(99, 102, 241, 0.16);
+  color: #f8fafc;
+  font-weight: 600;
+}
+
+.dungeon-obj-done {
+  color: #86efac;
+  opacity: 0.85;
+}
+
+.dungeon-obj-pending {
+  color: #94a3b8;
+}
+
+.dungeon-obj-count {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 0.66rem;
+}
+
+.dungeon-obj-footer {
+  display: flex;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+.dungeon-mini-btn {
+  flex: 1;
+  padding: 5px 8px;
+  border-radius: 7px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dungeon-mini-btn-gold {
+  border: 1px solid rgba(251, 191, 36, 0.7);
+  background: rgba(180, 83, 9, 0.75);
+  color: #fef3c7;
+}
+
+.dungeon-mini-btn-danger {
+  border: 1px solid rgba(248, 113, 113, 0.55);
+  background: rgba(127, 29, 29, 0.68);
+  color: #fee2e2;
+}
+
+/* Boss HP Bar (Top-Center, cleanly below top toolbar) */
+.boss-hp-bar {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(490px, calc(100vw - 640px));
+  min-width: 320px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: linear-gradient(160deg, rgba(22, 10, 26, 0.94), rgba(14, 14, 34, 0.92));
+  border: 1px solid rgba(251, 113, 133, 0.65);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.62),
+    inset 0 0 22px rgba(244, 63, 94, 0.16);
+  backdrop-filter: blur(10px);
+  display: grid;
+  gap: 6px;
+  z-index: 22;
+}
+
+.boss-hp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.boss-hp-identity {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.boss-level-badge {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(190, 18, 60, 0.85);
+  color: #ffe4e6;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+
+.boss-name {
+  font-size: 0.88rem;
+  letter-spacing: 0.04em;
+  color: #fff1f2;
+}
+
+.boss-subtitle {
+  font-size: 0.68rem;
+  color: #fda4af;
+}
+
+.boss-phase-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  background: rgba(15, 23, 42, 0.78);
+  font-size: 0.62rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.boss-hp-track {
+  position: relative;
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(244, 63, 94, 0.35);
+  overflow: hidden;
+}
+
+.boss-hp-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 140ms ease;
+}
+
+.boss-phase-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.boss-hp-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.7rem;
+  color: #fecdd3;
+}
+
+.boss-hp-meta code {
+  font-family: "Cascadia Code", Consolas, monospace;
+}
+
+.boss-fsm-pill {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(30, 41, 59, 0.85);
+  color: #cbd5e1;
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 0.62rem;
+}
+
+.boss-cast-bar {
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(127, 29, 29, 0.55);
+  border: 1px solid rgba(251, 146, 60, 0.75);
+  display: grid;
+  gap: 4px;
+}
+
+.boss-cast-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.69rem;
+  font-weight: 800;
+  color: #fed7aa;
+}
+
+.boss-cast-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.85);
+  overflow: hidden;
+}
+
+.boss-cast-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #fb923c, #ef4444);
+}
+
+/* Boss Phase Notification Banner (positioned below BossHPBar + CastBar) */
+.boss-phase-notification {
+  position: absolute;
+  top: 206px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 20px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, rgba(24, 12, 32, 0.95), rgba(15, 20, 42, 0.92));
+  border: 2px solid #f59e0b;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.68);
+  text-align: center;
+  display: grid;
+  gap: 3px;
+  z-index: 26;
+}
+
+.boss-phase-notification strong {
+  font-size: 0.92rem;
+  letter-spacing: 0.06em;
+}
+
+.boss-phase-notification span {
+  font-size: 0.74rem;
+  color: #e2e8f0;
+}
+
+/* Dungeon Modals (Entry, Complete, Failed, Exit Confirm) */
+.dungeon-modal-backdrop {
+  pointer-events: auto;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(4, 7, 18, 0.56);
+  backdrop-filter: blur(5px);
+  z-index: 35;
+}
+
+.dungeon-modal-card {
+  width: min(520px, calc(100vw - 36px));
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: linear-gradient(155deg, rgba(12, 16, 36, 0.97), rgba(24, 16, 46, 0.96));
+  border: 1px solid rgba(167, 139, 250, 0.65);
+  box-shadow:
+    0 22px 54px rgba(0, 0, 0, 0.72),
+    inset 0 0 28px rgba(139, 92, 246, 0.16);
+  display: grid;
+  gap: 13px;
+}
+
+.dungeon-modal-complete {
+  border-color: rgba(251, 191, 36, 0.78);
+}
+
+.dungeon-modal-failed {
+  border-color: rgba(248, 113, 113, 0.78);
+}
+
+.dungeon-modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dungeon-modal-header h2 {
+  margin: 2px 0 0;
+  font-size: 1.12rem;
+  color: #f8fafc;
+  letter-spacing: 0.03em;
+}
+
+.dungeon-modal-eyebrow {
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #a78bfa;
+  text-transform: uppercase;
+}
+
+.dungeon-eyebrow-gold {
+  color: #fbbf24;
+}
+
+.dungeon-eyebrow-danger {
+  color: #fb7185;
+}
+
+.dungeon-modal-desc {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.48;
+  color: #cbd5e1;
+}
+
+.dungeon-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dungeon-meta-pill {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  display: grid;
+  gap: 2px;
+}
+
+.dungeon-meta-pill span {
+  font-size: 0.66rem;
+  color: #94a3b8;
+}
+
+.dungeon-meta-pill strong {
+  font-size: 0.76rem;
+  color: #f1f5f9;
+}
+
+.dungeon-reward-panel {
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  display: grid;
+  gap: 10px;
+}
+
+.dungeon-reward-summary {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dungeon-reward-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.dungeon-reward-exp {
+  background: rgba(14, 116, 144, 0.45);
+  border: 1px solid rgba(56, 189, 248, 0.6);
+  color: #bae6fd;
+}
+
+.dungeon-reward-gold {
+  background: rgba(180, 83, 9, 0.45);
+  border: 1px solid rgba(251, 191, 36, 0.65);
+  color: #fde68a;
+}
+
+.dungeon-reward-items {
+  display: grid;
+  gap: 7px;
+}
+
+.dungeon-reward-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+}
+
+.dungeon-reward-icon {
+  font-size: 1.25rem;
+}
+
+.dungeon-reward-info {
+  display: grid;
+  gap: 1px;
+  font-size: 0.76rem;
+}
+
+.dungeon-reward-info span {
+  font-size: 0.68rem;
+  color: #94a3b8;
+}
+
+.dungeon-reward-error {
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(127, 29, 29, 0.72);
+  border: 1px solid rgba(248, 113, 113, 0.65);
+  color: #fecaca;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.dungeon-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+}
+
+.dungeon-btn-primary,
+.dungeon-btn-secondary,
+.dungeon-btn-gold,
+.dungeon-btn-danger {
+  padding: 9px 15px;
+  border-radius: 10px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dungeon-btn-primary {
+  border: 1px solid rgba(167, 139, 250, 0.75);
+  background: linear-gradient(90deg, #6366f1, #8b5cf6);
+  color: #ffffff;
+}
+
+.dungeon-btn-secondary {
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: rgba(30, 41, 59, 0.82);
+  color: #e2e8f0;
+}
+
+.dungeon-btn-gold {
+  width: 100%;
+  border: 1px solid rgba(251, 191, 36, 0.85);
+  background: linear-gradient(90deg, #d97706, #f59e0b);
+  color: #1e1b4b;
+}
+
+.dungeon-btn-claimed {
+  opacity: 0.72;
+  cursor: default;
+  background: rgba(22, 101, 52, 0.75);
+  border-color: rgba(74, 222, 128, 0.7);
+  color: #dcfce7;
+}
+
+.dungeon-btn-danger {
+  border: 1px solid rgba(248, 113, 113, 0.8);
+  background: linear-gradient(90deg, #b91c1c, #e11d48);
+  color: #fff1f2;
+}
