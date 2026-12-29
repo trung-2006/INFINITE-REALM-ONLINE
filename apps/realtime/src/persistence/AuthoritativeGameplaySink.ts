@@ -394,6 +394,32 @@ export class AuthoritativeGameplaySink {
     this.markProcessed(ctx.eventId);
   }
 
+  public async persistDungeonExited(
+    ctx: RealtimeTrustedContext,
+    input: { readonly characterId: string; readonly instanceId: string },
+  ): Promise<void> {
+    assertRealtimeTrustedContext(ctx);
+    if (this.processedEventIds.has(ctx.eventId)) return;
+
+    await prisma.$transaction(async (tx) => {
+      const locked = await this.lockCharacter(input.characterId, tx);
+      if (!locked) return;
+      await tx.dungeonCompletion.updateMany({
+        where: {
+          instanceId: input.instanceId,
+          characterId: input.characterId,
+          state: DungeonRunState.ACTIVE,
+        },
+        data: {
+          state: DungeonRunState.FAILED,
+          completedAt: new Date(),
+        },
+      });
+    });
+
+    this.markProcessed(ctx.eventId);
+  }
+
   public async persistCheckpoint(
     ctx: RealtimeTrustedContext,
     input: {

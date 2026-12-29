@@ -155,12 +155,16 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
 
   override async onLeave(client: Client, code?: number): Promise<void> {
-    const consented = code === 4000;
+    const consented = code === 4000 || code === 1000;
     const player = this.simulation.players.get(client.sessionId);
     if (!player) {
       this.state.players.delete(client.sessionId);
       return;
     }
+    // If this session was already replaced by a newer login of the same character, clean up immediately
+    const wasReplaced =
+      Boolean(player.characterId) &&
+      this.characterToSession.get(player.characterId) !== client.sessionId;
 
     // Save checkpoint immediately on disconnect (even mid-combat!)
     player.pendingInput = null;
@@ -186,7 +190,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       });
     }
 
-    if (!consented && player.authenticated) {
+    if (!consented && !wasReplaced && player.authenticated) {
       player.disconnected = true;
       console.log(
         `[realtime] Player ${player.name} disconnected unexpectedly; holding ${REALTIME_ENV.RECONNECTION_GRACE_SECONDS}s reconnection window`,
@@ -538,6 +542,22 @@ export class WorldRoom extends Room<{ state: WorldState }> {
                 instanceId: ev.instanceId,
                 dungeonId: ev.dungeonId,
                 completionTimeSeconds: ev.completionTimeSeconds,
+              }),
+          });
+        }
+        break;
+      }
+
+      case "DUNGEON_EXITED": {
+        if (ev.authenticated && ev.characterId) {
+          const ctx = createRealtimeTrustedContext("COLYSEUS_DUNGEON_ROOM", this.roomId, ev.eventId);
+          this.persistenceQueue.enqueue(ev.characterId, {
+            eventId: ev.eventId,
+            label: `DUNGEON_EXITED(${ev.instanceId})`,
+            execute: () =>
+              this.sink.persistDungeonExited(ctx, {
+                characterId: ev.characterId,
+                instanceId: ev.instanceId,
               }),
           });
         }

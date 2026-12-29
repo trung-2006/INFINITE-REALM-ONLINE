@@ -1,8 +1,8 @@
-# SECURITY NOTES — INFINITE REALM ONLINE (TASK 014, 014-A & TASK 015)
+# SECURITY NOTES — INFINITE REALM ONLINE (TASK 014, 014-A, 015 & 015-A)
 
 - **Dự án:** INFINITE REALM ONLINE (`C:\Projects\INFINITE-REALM-ONLINE`)
-- **Phạm vi:** Account System, Authentication, Authorization, REST Authority Boundary (`READ` / `PLAYER_ACTION` / `SERVER_EVENT`), Colyseus Server-Authoritative Multiplayer (`20 Hz`), Concurrency Locking & PostgreSQL/Prisma
-- **Ngày cập nhật:** 2026-12-29 (cập nhật sau Task 015)
+- **Phạm vi:** Account System, Authentication, Authorization, REST Authority Boundary (`READ` / `PLAYER_ACTION` / `SERVER_EVENT`), Colyseus Server-Authoritative Multiplayer (`20 Hz`), Client Authority Cutover (`ONLINE` / `RECONNECTING` / `DISCONNECTED`), Concurrency Locking & PostgreSQL/Prisma
+- **Ngày cập nhật:** 2026-12-29 (cập nhật sau Task 015-A)
 
 ---
 
@@ -29,12 +29,12 @@
 | 17 | **Realtime WebSocket Auth & Ownership (Task 015)** | `WorldRoom.onJoin` xác thực JWT + `PlayerSession` chưa thu hồi trên PostgreSQL + đối chiếu `character.userId === jwt.sub`. Mọi nỗ lực join bằng `characterId` của tài khoản khác bị từ chối ngay (`FORBIDDEN`). | **VERIFIED** |
 | 18 | **Input-Only Strict Realtime Protocol & Anti-Replay (Task 015)** | Toàn bộ message client dùng Zod `.strict()` + chặn trường cấm (`x/y/z/damage/enemyHp/enemyDead/exp/gold/itemId/quest/dungeon`) + wildcard `"*"` chặn message lạ + `seq` tăng đơn điệu chống replay + `MessageRateLimiter` trượt. | **VERIFIED** |
 | 19 | **Server Combat/Skill/Loot/Dungeon Authority & Idempotent Async DB Queue (Task 015)** | Sát thương, tầm đánh, góc hướng, LOS xuyên tường, MP, cooldown, Enemy AI, Loot owner-lock (15s) + claim nguyên tử, Dungeon 3 waves & 3-Phase Boss đều do máy chủ quyết định và ghi PostgreSQL qua `PersistenceQueue` (retry + idempotent `eventId` + `FOR UPDATE`). | **VERIFIED** |
+| 20 | **Client Authority Cutover & Anti-Offline-Downgrade (Task 015-A)** | Khi đã xác thực Online (`onlineSessionExpected = true`), client cắt đứt hoàn toàn local EnemyAI/Combat/Loot/Dungeon (`localEnemies = 0`, `localSimTicks = 0`); mất kết nối luôn khóa mutation & hiển thị `RECONNECTING`/`DISCONNECTED`, tuyệt đối không âm thầm hạ cấp về chế độ Offline hay gửi ghi dữ liệu giả. Thoát Dungeon chủ động ghi `FAILED` vào PostgreSQL (`DUNGEON_EXITED`). | **VERIFIED** |
 
 ---
 
-## 2. Khuyến nghị & Giới hạn Trung thực (Sau Task 015)
+## 2. Khuyến nghị & Giới hạn Trung thực (Sau Task 015-A)
 
 1. **HTTPS / WSS & HttpOnly Secure Cookie:** Khi triển khai lên Internet, dùng `HTTPS`/`WSS` và chuyển lưu token từ `sessionStorage` sang `HttpOnly + Secure + SameSite=Strict` cookie kết hợp Refresh Token xoay vòng.
 2. **Redis-backed Rate Limiting & Distributed State:** Khi mở rộng nhiều node API/Realtime, chuyển store rate limit và trạng thái phòng sang Redis.
-3. **Đồng bộ hoàn toàn Visual Enemy/Loot trên Client:** Ở Task 015, toàn bộ kết quả bền vững (EXP, Loot, Quest, Dungeon) đã hoàn toàn authoritative trên server; bước tiếp theo có thể cắt bỏ hoàn toàn local combat preview trên client để 100% visual entity chỉ phản chiếu `WorldState`.
-4. **Database Least-Privilege Role:** Tạo riêng PostgreSQL role không phải superuser (`iro_app`) chỉ có quyền `SELECT/INSERT/UPDATE/DELETE` trên schema `public` cho môi trường production.
+3. **Database Least-Privilege Role:** Tạo riêng PostgreSQL role không phải superuser (`iro_app`) chỉ có quyền `SELECT/INSERT/UPDATE/DELETE` trên schema `public` cho môi trường production.

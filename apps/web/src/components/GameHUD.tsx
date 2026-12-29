@@ -60,6 +60,8 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
   const dungeon = useGameStore((state) => state.dungeon);
   const loadedCharacter = useGameStore((state) => state.loadedCharacter);
   const authToken = useGameStore((state) => state.authToken);
+  const networkStatus = useGameStore((state) => state.networkStatus);
+  const requestManualReconnect = useGameStore((state) => state.requestManualReconnect);
   const returnToCharacterSelect = useGameStore((state) => state.returnToCharacterSelect);
   const clearAuthSession = useGameStore((state) => state.clearAuthSession);
   const nearbyNpc = useGameStore((state) => state.nearbyNpc);
@@ -87,6 +89,41 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
 
   return (
     <div className="hud-layer" aria-label="Game HUD">
+      {networkStatus.mode === "RECONNECTING" || networkStatus.mode === "DISCONNECTED" ? (
+        <div
+          data-testid="network-disconnect-banner"
+          style={{
+            position: "fixed",
+            top: 66,
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 60,
+            padding: "10px 18px",
+            borderRadius: 12,
+            background: "rgba(22, 12, 26, 0.94)",
+            border: "1px solid rgba(251, 191, 36, 0.72)",
+            color: "#fef3c7",
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+            pointerEvents: "auto",
+            boxShadow: "0 8px 28px rgba(0, 0, 0, 0.55)",
+          }}
+        >
+          <span>{networkStatus.statusMessage ?? "Đang kết nối lại máy chủ..."}</span>
+          {networkStatus.mode === "DISCONNECTED" ? (
+            <button
+              type="button"
+              className="dungeon-mini-btn"
+              data-testid="btn-manual-reconnect"
+              onClick={requestManualReconnect}
+            >
+              Thử kết nối lại
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       {/* Top-Left: Anime Fantasy Game Crest, Current Zone Name, Coordinates & Player HP Bar */}
       <div className="hud-top-left">
         <header className="hud-crest">
@@ -102,6 +139,34 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
               </span>
               <span className="crest-zone-tag" data-testid="hud-zone-id">
                 {telemetry.zone.id}
+              </span>
+              <span
+                className="crest-zone-tag"
+                data-testid="hud-authority-mode"
+                style={{
+                  borderColor:
+                    networkStatus.mode === "ONLINE"
+                      ? "rgba(52, 211, 153, 0.75)"
+                      : networkStatus.mode === "RECONNECTING" || networkStatus.mode === "CONNECTING"
+                        ? "rgba(251, 191, 36, 0.8)"
+                        : "rgba(248, 113, 113, 0.8)",
+                  color:
+                    networkStatus.mode === "ONLINE"
+                      ? "#6ee7b7"
+                      : networkStatus.mode === "RECONNECTING" || networkStatus.mode === "CONNECTING"
+                        ? "#fde68a"
+                        : "#fca5a5",
+                }}
+              >
+                {networkStatus.mode === "ONLINE"
+                  ? `ONLINE · ${networkStatus.onlinePlayers}P${networkStatus.latencyMs > 0 ? ` · ${networkStatus.latencyMs}ms` : ""}`
+                  : networkStatus.mode === "RECONNECTING"
+                    ? `RECONNECTING (${networkStatus.reconnectAttempt}/${networkStatus.maxReconnectAttempts})`
+                    : networkStatus.mode === "DISCONNECTED"
+                      ? "DISCONNECTED"
+                      : networkStatus.mode === "CONNECTING"
+                        ? "CONNECTING..."
+                        : "OFFLINE Prototype"}
               </span>
             </div>
             <h1 className="crest-title">

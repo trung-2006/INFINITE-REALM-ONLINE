@@ -2,7 +2,7 @@
 
 Dự án MMORPG 3D Anime Fantasy chạy trực tiếp trên trình duyệt, xây dựng theo kiến trúc monorepo với frontend 3D (Babylon.js 9), backend API (Express 5), máy chủ realtime (Colyseus 0.18) và định hướng hạ tầng dữ liệu (PostgreSQL + Prisma, Redis).
 
-> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 015** (Monorepo 5 workspaces, Third-Person Character Controller, World Environment Floor 1, NPC **Aeliana**, Enemy & Combat, Progression, Active Skills `1–4`, Inventory `[B]`, Equipment `[V]`, Quest `[J]`, Dungeon **AETHELGARD ANCIENT RUINS** + Boss 3 Phase **ANCIENT RUIN GUARDIAN**, **Task 014 / 014-A — Player Persistence & Security Hardening** trên **PostgreSQL 17.12 + Prisma 6** thật, và **Task 015 — Server-Authoritative Multiplayer Foundation** trên **Colyseus 0.18 (20 Hz)** với Movement/Combat/Skills/Enemy AI/Loot/Dungeon/Boss authoritative, `PersistenceQueue` bất đồng bộ retry + idempotent, Prediction/Reconciliation & Remote Player 3D sync — **25/25** test Task 015 + **14/14** regression Task 014-A + **5/5** build/typecheck PASS, benchmark 10 live clients `avgTick = 0.131 ms`).
+> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 015-A** (Monorepo 5 workspaces, Third-Person Character Controller, World Environment Floor 1, NPC **Aeliana**, Enemy & Combat, Progression, Active Skills `1–4`, Inventory `[B]`, Equipment `[V]`, Quest `[J]`, Dungeon **AETHELGARD ANCIENT RUINS** + Boss 3 Phase **ANCIENT RUIN GUARDIAN**, **Task 014 / 014-A — Player Persistence & Security Hardening** trên **PostgreSQL 17.12 + Prisma 6**, **Task 015 — Server-Authoritative Multiplayer Foundation** trên **Colyseus 0.18 (20 Hz)**, và **Task 015-A — Client WorldState Rendering & Authority Cutover** cắt đứt 100% local simulation khi `ONLINE`, `WorldStateAdapter` + `WorldStateRenderer` đồng bộ Players/Enemies/Loot/Dungeon/Boss/Telegraph sang Babylon.js, **20/20** reconnect liên tiếp `0` mesh/material leak, `0` console errors, `128–135 FPS` trên Chrome GPU — **9/9** Task 015-A + **25/25** Task 015 + **14/14** Task 014-A + **5/5** build/typecheck PASS).
 
 ---
 
@@ -67,7 +67,10 @@ INFINITE-REALM-ONLINE/
 │   ├── TASK_015_AUDIT.md
 │   ├── TASK_015_DESIGN.md
 │   ├── TASK_015_REPORT.md
-│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 015)
+│   ├── TASK_015A_AUDIT.md
+│   ├── TASK_015A_DESIGN.md
+│   ├── TASK_015A_REPORT.md
+│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 015-A)
 ├── scripts/
 ├── .gitignore
 ├── .env.example
@@ -221,6 +224,11 @@ Toàn bộ ảnh gốc (84 file PNG) được lưu trong thư mục [`docs/evide
 | Vào Thế giới 3D từ PostgreSQL & Đeo Kiếm (`125 FPS`) | Sau Reload Trình duyệt — Giữ nguyên `Gear 1/6` (`127 FPS`) |
 | ![Game World Hydrated](docs/evidence/task014/03_game_world_hydrated_from_pg.png) | ![Reload Persistence Verified](docs/evidence/task014/04_reload_persistence_verified.png) |
 
+### Task 015-A — Client WorldState Rendering & Authority Cutover (Colyseus `WorldState` → Babylon.js — 9/9 + 25/25 + 14/14 PASS)
+| Sanctuary Plaza (`ONLINE · 2P`, Remote Player `Aria_6tkw`, `127 FPS`, `0` local sim) | Emerald Outskirts (2 Server Forest Wolves + Target `CHASE · 100/100 HP`, `135 FPS`) |
+| :---: | :---: |
+| ![Online Authoritative WorldState Synced](docs/evidence/task015a/01_online_authoritative_worldstate_synced.png) | ![Outskirts Server Wolves Rendered](docs/evidence/task015a/02_outskirts_server_wolves_rendered.png) |
+
 ---
 
 ## 6. Tài liệu & Báo cáo dự án
@@ -248,3 +256,11 @@ Toàn bộ ảnh gốc (84 file PNG) được lưu trong thư mục [`docs/evide
 - [docs/TASK_014_DESIGN.md](docs/TASK_014_DESIGN.md) — Task 014: Thiết kế Database & Persistence Architecture
 - [docs/SECURITY_NOTES.md](docs/SECURITY_NOTES.md) — Task 014: Ghi chú Bảo mật & Chống gian lận
 - [docs/TASK_014_REPORT.md](docs/TASK_014_REPORT.md) — Task 014: Player Persistence & Database Foundation (31/31 PASS)
+- [docs/TASK_014A_SECURITY_AUDIT.md](docs/TASK_014A_SECURITY_AUDIT.md) — Task 014-A: Kiểm toán bảo mật & phân loại Endpoint Authority
+- [docs/TASK_014A_REPORT.md](docs/TASK_014A_REPORT.md) — Task 014-A: Security & Gameplay Authority Hardening (14/14 PASS)
+- [docs/TASK_015_AUDIT.md](docs/TASK_015_AUDIT.md) — Task 015: Audit nền tảng Multiplayer & Authority
+- [docs/TASK_015_DESIGN.md](docs/TASK_015_DESIGN.md) — Task 015: Kiến trúc Server-Authoritative Multiplayer (20 Hz)
+- [docs/TASK_015_REPORT.md](docs/TASK_015_REPORT.md) — Task 015: Server-Authoritative Multiplayer Foundation (25/25 PASS)
+- [docs/TASK_015A_AUDIT.md](docs/TASK_015A_AUDIT.md) — Task 015-A: Kiểm toán WorldState Rendering & Local Simulation
+- [docs/TASK_015A_DESIGN.md](docs/TASK_015A_DESIGN.md) — Task 015-A: Thiết kế `WorldStateAdapter`, `WorldStateRenderer` & 0-Leak Reconnect
+- [docs/TASK_015A_REPORT.md](docs/TASK_015A_REPORT.md) — Task 015-A: Client WorldState Rendering & Authority Cutover (9/9 + 25/25 + 14/14 PASS)

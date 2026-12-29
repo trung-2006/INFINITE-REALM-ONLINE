@@ -84,7 +84,7 @@ INFINITE REALM ONLINE sử dụng kiến trúc **monorepo** tách biệt thành 
 | Công nghệ | Colyseus `0.18.12` + `@colyseus/schema` `5` + WebSocket + Prisma 6 |
 | Cổng mặc định | `2567` (`/health`, `/metrics`) |
 | Tick mô phỏng | Cố định **20 Hz** (`SimulationClock`, `50 ms/tick`) |
-| Trạng thái | **Hoạt động (Task 015 — Server-Authoritative)** |
+| Trạng thái | **Hoạt động (Task 015 & 015-A — Server-Authoritative + Full Client Cutover)** |
 
 **Trách nhiệm đã triển khai (Task 015):**
 - `rooms/WorldRoom.ts`: lớp mạng mỏng quản lý kết nối, xác thực JWT + `PlayerSession` + Character ownership (`AuthVerifier`), giữ 15s grace window cho reconnect, rate limiting & input validation.
@@ -136,16 +136,16 @@ INFINITE REALM ONLINE sử dụng kiến trúc **monorepo** tách biệt thành 
 
 ---
 
-## 8. Trạng thái triển khai hiện tại (Đến Task 014)
+## 8. Trạng thái triển khai hiện tại (Đến Task 015-A)
 
 | Workspace | Package | Công nghệ đã cài | Điểm vào / Endpoint |
 | --- | --- | --- | --- |
-| `packages/shared` | `@infinite-realm/shared` | TypeScript | `src/index.ts` → `dist/` (constants, Auth/Character/Persistence DTOs, types) |
+| `packages/shared` | `@infinite-realm/shared` | TypeScript | `src/index.ts` → `dist/` (constants, Auth/Character/Persistence/Realtime DTOs, types) |
 | `packages/database` | `@infinite-realm/database` | Prisma `6.19.3`, `@prisma/client`, PostgreSQL `17.12` | `prisma/schema.prisma` (13 models), `migrations/`, `src/index.ts` |
-| `apps/api` | `@infinite-realm/api` | Express 5, TypeScript, Zod, bcryptjs, jsonwebtoken, helmet, express-rate-limit | `src/index.ts` · `/api/health`, `/api/info`, `/api/auth/*`, `/api/characters/*` (Repositories + Load/Save Services) |
-| `apps/realtime` | `@infinite-realm/realtime` | Colyseus 0.18, `@colyseus/schema`, `@colyseus/ws-transport`, Express 5 | `src/index.ts` · Room `world` (`WorldRoom`, state `players`) · `GET /health` |
-| `apps/web` | `@infinite-realm/web` | React 19, Vite 8, Babylon.js 9, Zustand 5 | `AuthScreen` → `CharacterSelectScreen` → `LoadingScreen` → `GameCanvas` + `GameHUD` (hydrated từ PostgreSQL) |
+| `apps/api` | `@infinite-realm/api` | Express 5, TypeScript, Zod, bcryptjs, jsonwebtoken, helmet, express-rate-limit | `src/index.ts` · `/api/health`, `/api/info`, `/api/auth/*`, `/api/characters/*` (`READ` / `PLAYER_ACTION`; khóa `SERVER_EVENT`) |
+| `apps/realtime` | `@infinite-realm/realtime` | Colyseus 0.18, `@colyseus/schema`, `@colyseus/ws-transport`, Express 5, Zod | `src/index.ts` · Room `world` (`WorldRoom`, 20 Hz Authoritative Simulation + `PersistenceQueue`) · `GET /health`, `GET /metrics` |
+| `apps/web` | `@infinite-realm/web` | React 19, Vite 8, Babylon.js 9, Zustand 5, `@colyseus/sdk` | `AuthScreen` → `CharacterSelectScreen` → `LoadingScreen` → `GameCanvas` + `GameHUD` (`WorldStateAdapter` + `WorldStateRenderer`, 0 local sim khi `ONLINE`) |
 
 - Root `tsconfig.json` cung cấp cấu hình TypeScript nền tảng; từng workspace có `tsconfig.json` riêng.
 - `npm run build` build theo thứ tự `shared` → `database` → `api` → `realtime` → `web`.
-- Chưa triển khai Redis, Docker hoặc đồng bộ multiplayer realtime nâng cao (ngoài phạm vi Task 014).
+- Chưa triển khai Redis, Docker hoặc Party/Guild (ngoài phạm vi Task 015-A).

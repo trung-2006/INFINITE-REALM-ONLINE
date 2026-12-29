@@ -18,6 +18,7 @@ import type { AttributeKey, ProgressionSnapshot } from "../game/progression/type
 import type { QuestHUDState } from "../game/quest/types/Quest.types";
 import { PLAYER_MP_CONFIG, SKILL_CONFIGS } from "../game/skills/config/SkillConfig";
 import type { SkillHUDState, SkillSlotNumber } from "../game/skills/types/Skill.types";
+import type { NetworkStatusSnapshot } from "../game/network/RealtimeClient";
 import type { ZoneId } from "../game/world/config/ZoneConfig";
 
 export type EngineStatus = "idle" | "ready" | "error";
@@ -335,6 +336,8 @@ interface GameStore {
   loadedCharacter: FullCharacterSnapshotDTO | null;
   engineStatus: EngineStatus;
   engineError: string | null;
+  networkStatus: NetworkStatusSnapshot;
+  pendingManualReconnectSeq: number;
   sceneInfo: SceneInfo;
   debugEnabled: boolean;
   statusPanelOpen: boolean;
@@ -371,6 +374,8 @@ interface GameStore {
   pendingQuestTrack: PendingQuestAction | null;
   pendingDungeonCommand: PendingDungeonCommand | null;
   setEngineStatus: (status: EngineStatus, error?: string) => void;
+  setNetworkStatus: (status: NetworkStatusSnapshot) => void;
+  requestManualReconnect: () => void;
   setSceneInfo: (info: SceneInfo) => void;
   toggleDebug: () => void;
   setDebugEnabled: (enabled: boolean) => void;
@@ -444,6 +449,16 @@ export const useGameStore = create<GameStore>((set) => ({
   loadedCharacter: null,
   engineStatus: "idle",
   engineError: null,
+  networkStatus: {
+    mode: "OFFLINE",
+    sessionId: null,
+    onlinePlayers: 0,
+    latencyMs: 0,
+    reconnectAttempt: 0,
+    maxReconnectAttempts: 3,
+    statusMessage: null,
+  },
+  pendingManualReconnectSeq: 0,
   sceneInfo: { meshCount: 0, colliderCount: 0, npcCount: 0, enemyCount: 0 },
   debugEnabled: true,
   statusPanelOpen: false,
@@ -484,6 +499,9 @@ export const useGameStore = create<GameStore>((set) => ({
       engineStatus: status,
       engineError: error ?? null,
     }),
+  setNetworkStatus: (networkStatus) => set({ networkStatus }),
+  requestManualReconnect: () =>
+    set((state) => ({ pendingManualReconnectSeq: state.pendingManualReconnectSeq + 1 })),
   setSceneInfo: (info) => set({ sceneInfo: info }),
   toggleDebug: () => set((state) => ({ debugEnabled: !state.debugEnabled })),
   setDebugEnabled: (enabled) => set({ debugEnabled: enabled }),

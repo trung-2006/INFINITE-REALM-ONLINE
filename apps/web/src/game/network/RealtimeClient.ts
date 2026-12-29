@@ -9,188 +9,126 @@ import {
   type ClientMoveInputPayload,
   type ClientNpcInteractPayload,
   type ClientSkillIntentPayload,
-  type MovementAnimState,
   type ServerBossTelegraphEventDTO,
   type ServerCombatHitEventDTO,
   type ServerRejectEventDTO,
   type ServerSkillCastEventDTO,
 } from "@infinite-realm/shared";
-import type { RemotePlayerSnapshot } from "./RemotePlayerManager";
+import {
+  WorldStateAdapter,
+  type AuthoritativePlayerSnapshot,
+  type AuthoritativeWorldSnapshot,
+  type NetworkAuthorityMode,
+} from "./WorldStateAdapter";
+export type { NetworkAuthorityMode };
 
 const REALTIME_URL =
   (import.meta.env.VITE_REALTIME_URL as string | undefined) ?? "ws://localhost:2567";
 
-export interface ServerLocalPlayerSnapshot {
-  readonly id: string;
-  readonly mapId: string;
-  readonly zoneId: string;
-  readonly dungeonInstanceId: string;
+export interface ServerEnemyDiedEventDTO {
+  readonly eventId: string;
+  readonly enemyId: string;
+  readonly enemyPreset: string;
+  readonly enemyName: string;
+  readonly killerSessionId: string;
+  readonly expReward: number;
   readonly x: number;
-  readonly y: number;
   readonly z: number;
-  readonly rotY: number;
-  readonly hp: number;
-  readonly maxHp: number;
-  readonly mp: number;
-  readonly maxMp: number;
-  readonly level: number;
-  readonly exp: number;
-  readonly attributePoints: number;
-  readonly gold: number;
-  readonly isDead: boolean;
-  readonly lastProcessedSeq: number;
+  readonly isBoss: boolean;
+  readonly timestamp: number;
 }
 
-export interface ServerEnemySnapshot {
-  readonly id: string;
-  readonly preset: string;
-  readonly name: string;
+export interface ServerLootClaimedEventDTO {
+  readonly eventId: string;
+  readonly dropId: string;
+  readonly claimerSessionId: string;
+  readonly claimerCharacterId: string;
+  readonly itemId: string;
+  readonly itemName: string;
+  readonly quantity: number;
   readonly dungeonInstanceId: string;
-  readonly x: number;
-  readonly y: number;
-  readonly z: number;
-  readonly rotY: number;
-  readonly hp: number;
-  readonly maxHp: number;
-  readonly aiState: string;
-  readonly isBoss: boolean;
-  readonly bossPhase: number;
+  readonly timestamp: number;
+}
+
+export interface ServerDungeonUpdateEventDTO {
+  readonly type: "DUNGEON_STARTED" | "DUNGEON_WAVE_CLEARED" | "DUNGEON_COMPLETED";
+  readonly eventId: string;
+  readonly instanceId: string;
+  readonly dungeonId?: string;
+  readonly waveNumber?: number;
+  readonly unlockedGateId?: string;
+  readonly completionTimeSeconds?: number;
+  readonly timestamp: number;
+}
+
+export interface NetworkStatusSnapshot {
+  readonly mode: NetworkAuthorityMode;
+  readonly sessionId: string | null;
+  readonly onlinePlayers: number;
+  readonly latencyMs: number;
+  readonly reconnectAttempt: number;
+  readonly maxReconnectAttempts: number;
+  readonly statusMessage: string | null;
 }
 
 export interface RealtimeClientCallbacks {
-  readonly onConnectionChange?: (connected: boolean, sessionId: string | null, playerCount: number) => void;
+  readonly onStatusChange?: (status: NetworkStatusSnapshot) => void;
+  readonly onWorldStateChange?: (snapshot: AuthoritativeWorldSnapshot) => void;
   readonly onCombatHit?: (event: ServerCombatHitEventDTO) => void;
+  readonly onEnemyDied?: (event: ServerEnemyDiedEventDTO) => void;
   readonly onSkillCast?: (event: ServerSkillCastEventDTO) => void;
   readonly onBossTelegraph?: (event: ServerBossTelegraphEventDTO) => void;
+  readonly onLootClaimed?: (event: ServerLootClaimedEventDTO) => void;
+  readonly onDungeonUpdate?: (event: ServerDungeonUpdateEventDTO) => void;
   readonly onServerReject?: (event: ServerRejectEventDTO) => void;
 }
 
-interface RawStatePlayer {
-  id?: string;
-  name?: string;
-  mapId?: string;
-  zoneId?: string;
-  dungeonInstanceId?: string;
-  x?: number;
-  y?: number;
-  z?: number;
-  rotY?: number;
-  animState?: string;
-  hp?: number;
-  maxHp?: number;
-  mp?: number;
-  maxMp?: number;
-  level?: number;
-  exp?: number;
-  attributePoints?: number;
-  gold?: number;
-  isDead?: boolean;
-  lastProcessedSeq?: number;
-}
-
-interface RawStateEnemy {
-  id?: string;
-  preset?: string;
-  name?: string;
-  dungeonInstanceId?: string;
-  x?: number;
-  y?: number;
-  z?: number;
-  rotY?: number;
-  hp?: number;
-  maxHp?: number;
-  aiState?: string;
-  isBoss?: boolean;
-  bossPhase?: number;
-}
-
-interface RawWorldState {
-  serverTick?: number;
-  players?: Map<string, RawStatePlayer> | { forEach?: (cb: (val: RawStatePlayer, key: string) => void) => void };
-  enemies?: Map<string, RawStateEnemy> | { forEach?: (cb: (val: RawStateEnemy, key: string) => void) => void };
-}
-
 /**
- * Authoritative Colyseus Realtime Client Adapter (Task 015).
- * Strictly sends ONLY validated player input/action intents (NEVER raw positions, damage, or rewards)
- * and exposes authoritative server snapshots for reconciliation, remote players, and enemies.
+ * Authoritative Colyseus Realtime Client Adapter (Task 015-A).
+ *
+ * Enforces strict ONLINE / RECONNECTING / DISCONNECTED / OFFLINE separation:
+ * - Authenticated sessions NEVER silently downgrade to OFFLINE on disconnect.
+ * - Automatically retries connection with exponential backoff and cleanly resets WorldStateAdapter.
+ * - Sends strictly input/action intents (NEVER raw position, damage, death, or rewards).
  */
 export class RealtimeClient {
   private readonly callbacks: RealtimeClientCallbacks;
+  private readonly adapter = new WorldStateAdapter();
   private client: ColyseusClient | null = null;
   private room: Room | null = null;
-  private connected = false;
+  private mode: NetworkAuthorityMode = "OFFLINE";
   private disposed = false;
+  private intentionalLeave = false;
   private inputSeq = 0;
   private actionSeq = 0;
   private rttMs = 0;
+  private reconnectAttempt = 0;
+  private readonly maxReconnectAttempts = 3;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
+  private lastToken: string | null = null;
+  private lastCharacterId: string | null = null;
+  private latestSnapshot: AuthoritativeWorldSnapshot | null = null;
+  private statusMessage: string | null = null;
 
   constructor(callbacks: RealtimeClientCallbacks = {}) {
     this.callbacks = callbacks;
   }
 
-  public async connect(token: string, characterId: string): Promise<boolean> {
-    if (this.disposed) return false;
-    try {
-      this.client = new ColyseusClient(REALTIME_URL);
-      const room = await this.client.joinOrCreate(REALTIME_ROOM_NAME, {
-        token,
-        characterId,
-      });
-      if (this.disposed) {
-        await room.leave(true).catch(() => {});
-        return false;
-      }
+  public getMode(): NetworkAuthorityMode {
+    return this.mode;
+  }
 
-      this.room = room;
-      this.connected = true;
-
-      room.onMessage(SERVER_EVENT_TYPES.COMBAT_HIT, (payload: ServerCombatHitEventDTO) => {
-        this.callbacks.onCombatHit?.(payload);
-      });
-      room.onMessage(SERVER_EVENT_TYPES.SKILL_CAST, (payload: ServerSkillCastEventDTO) => {
-        this.callbacks.onSkillCast?.(payload);
-      });
-      room.onMessage(SERVER_EVENT_TYPES.BOSS_TELEGRAPH, (payload: ServerBossTelegraphEventDTO) => {
-        this.callbacks.onBossTelegraph?.(payload);
-      });
-      room.onMessage(SERVER_EVENT_TYPES.SERVER_REJECT, (payload: ServerRejectEventDTO) => {
-        this.callbacks.onServerReject?.(payload);
-      });
-      room.onMessage(SERVER_EVENT_TYPES.PONG, (payload: { clientTime?: number }) => {
-        if (typeof payload?.clientTime === "number") {
-          this.rttMs = Math.max(0, Date.now() - payload.clientTime);
-        }
-      });
-
-      room.onLeave(() => {
-        this.connected = false;
-        this.callbacks.onConnectionChange?.(false, null, 0);
-      });
-
-      this.pingTimer = setInterval(() => {
-        if (this.connected && this.room) {
-          this.room.send(CLIENT_MESSAGE_TYPES.PING, { clientTime: Date.now() });
-        }
-      }, 3000);
-
-      room.onStateChange.once(() => {
-        if (!this.disposed && this.connected) {
-          const totalPlayers = Math.max(1, this.getRemotePlayers().length);
-          this.callbacks.onConnectionChange?.(true, room.sessionId, totalPlayers);
-        }
-      });
-      return true;
-    } catch {
-      this.connected = false;
-      this.callbacks.onConnectionChange?.(false, null, 0);
-      return false;
-    }
+  public isOnline(): boolean {
+    return this.mode === "ONLINE" && this.room !== null;
   }
 
   public isConnected(): boolean {
-    return this.connected && this.room !== null;
+    return this.isOnline();
+  }
+
+  public isReconnectingOrDisconnected(): boolean {
+    return this.mode === "RECONNECTING" || this.mode === "DISCONNECTED";
   }
 
   public getSessionId(): string | null {
@@ -201,8 +139,93 @@ export class RealtimeClient {
     return this.rttMs;
   }
 
-  public sendMoveInput(input: Omit<ClientMoveInputPayload, "seq" | "timestamp">): ClientMoveInputPayload | null {
-    if (!this.connected || !this.room) return null;
+  public getStatusSnapshot(): NetworkStatusSnapshot {
+    return {
+      mode: this.mode,
+      sessionId: this.room?.sessionId ?? null,
+      onlinePlayers: this.latestSnapshot?.players.size ?? 0,
+      latencyMs: this.rttMs,
+      reconnectAttempt: this.reconnectAttempt,
+      maxReconnectAttempts: this.maxReconnectAttempts,
+      statusMessage: this.statusMessage,
+    };
+  }
+
+  public async connect(token: string, characterId: string): Promise<boolean> {
+    if (this.disposed) return false;
+    this.lastToken = token;
+    this.lastCharacterId = characterId;
+    this.intentionalLeave = false;
+    this.clearReconnectTimer();
+
+    if (this.mode !== "RECONNECTING") {
+      this.mode = "CONNECTING";
+      this.statusMessage = "Đang kết nối máy chủ Authoritative (20 Hz)...";
+      this.emitStatus();
+    }
+
+    try {
+      this.cleanupRoomHandle();
+      this.adapter.reset();
+      this.client = new ColyseusClient(REALTIME_URL);
+      const room = await this.client.joinOrCreate(REALTIME_ROOM_NAME, {
+        token,
+        characterId,
+      });
+
+      if (this.disposed) {
+        await room.leave(true).catch(() => {});
+        return false;
+      }
+
+      this.room = room;
+      this.mode = "ONLINE";
+      this.reconnectAttempt = 0;
+      this.statusMessage = "Server Authoritative · 20 Hz";
+      this.bindRoomListeners(room);
+      this.startPingLoop();
+      this.emitStatus();
+      return true;
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "Không thể kết nối ws://localhost:2567";
+      if (this.reconnectAttempt < this.maxReconnectAttempts) {
+        this.scheduleReconnect(reason);
+      } else {
+        this.mode = "DISCONNECTED";
+        this.statusMessage = `Mất kết nối máy chủ: ${reason}. Không chạy mô phỏng offline để bảo vệ dữ liệu.`;
+        this.emitStatus();
+      }
+      return false;
+    }
+  }
+
+  public async retryManualReconnect(): Promise<boolean> {
+    if (this.disposed || !this.lastToken || !this.lastCharacterId) return false;
+    this.reconnectAttempt = 0;
+    this.mode = "RECONNECTING";
+    this.statusMessage = "Đang thử kết nối lại máy chủ...";
+    this.emitStatus();
+    return this.connect(this.lastToken, this.lastCharacterId);
+  }
+
+  public getLatestWorldSnapshot(): AuthoritativeWorldSnapshot | null {
+    if (!this.isOnline() || !this.room) return null;
+    const snap = this.adapter.extractSnapshot(this.room.state);
+    this.latestSnapshot = snap;
+    return snap;
+  }
+
+  public getLocalPlayerSnapshot(): AuthoritativePlayerSnapshot | null {
+    const snap = this.getLatestWorldSnapshot();
+    const sid = this.room?.sessionId;
+    if (!snap || !sid) return null;
+    return snap.players.get(sid) ?? null;
+  }
+
+  public sendMoveInput(
+    input: Omit<ClientMoveInputPayload, "seq" | "timestamp">,
+  ): ClientMoveInputPayload | null {
+    if (!this.isOnline() || !this.room) return null;
     this.inputSeq += 1;
     const payload: ClientMoveInputPayload = {
       seq: this.inputSeq,
@@ -218,7 +241,7 @@ export class RealtimeClient {
   }
 
   public sendAttackIntent(facingYaw: number, targetEnemyId?: string): void {
-    if (!this.connected || !this.room) return;
+    if (!this.isOnline() || !this.room) return;
     this.actionSeq += 1;
     const payload: ClientAttackIntentPayload = {
       seq: this.actionSeq,
@@ -230,7 +253,7 @@ export class RealtimeClient {
   }
 
   public sendSkillIntent(slot: 1 | 2 | 3 | 4, facingYaw: number, targetEnemyId?: string): void {
-    if (!this.connected || !this.room) return;
+    if (!this.isOnline() || !this.room) return;
     this.actionSeq += 1;
     const payload: ClientSkillIntentPayload = {
       seq: this.actionSeq,
@@ -243,129 +266,168 @@ export class RealtimeClient {
   }
 
   public sendLootPickup(dropId: string): void {
-    if (!this.connected || !this.room) return;
+    if (!this.isOnline() || !this.room) return;
     const payload: ClientLootPickupPayload = { dropId };
     this.room.send(CLIENT_MESSAGE_TYPES.LOOT_PICKUP, payload);
   }
 
   public sendNpcInteract(npcId: string): void {
-    if (!this.connected || !this.room) return;
+    if (!this.isOnline() || !this.room) return;
     const payload: ClientNpcInteractPayload = { npcId };
     this.room.send(CLIENT_MESSAGE_TYPES.NPC_INTERACT, payload);
   }
 
   public sendDungeonEnter(dungeonId: string): void {
-    if (!this.connected || !this.room) return;
+    if (!this.isOnline() || !this.room) return;
     const payload: ClientDungeonEnterPayload = { dungeonId };
     this.room.send(CLIENT_MESSAGE_TYPES.DUNGEON_ENTER, payload);
   }
 
   public sendDungeonExit(): void {
-    if (!this.connected || !this.room) return;
+    if (!this.isOnline() || !this.room) return;
     this.room.send(CLIENT_MESSAGE_TYPES.DUNGEON_EXIT, {});
   }
 
-  public getLocalPlayerSnapshot(): ServerLocalPlayerSnapshot | null {
-    if (!this.connected || !this.room) return null;
-    const sid = this.room.sessionId;
-    const state = this.room.state as RawWorldState | undefined;
-    if (!state?.players) return null;
-
-    let found: RawStatePlayer | undefined;
-    if (typeof (state.players as Map<string, RawStatePlayer>).get === "function") {
-      found = (state.players as Map<string, RawStatePlayer>).get(sid);
-    } else if (typeof state.players.forEach === "function") {
-      state.players.forEach((val, key) => {
-        if (key === sid) found = val;
-      });
-    }
-    if (!found) return null;
-
-    return {
-      id: found.id ?? sid,
-      mapId: found.mapId ?? "floor_01_aethelgard",
-      zoneId: found.zoneId ?? "STARTING_CITY",
-      dungeonInstanceId: found.dungeonInstanceId ?? "",
-      x: found.x ?? 0,
-      y: found.y ?? 0,
-      z: found.z ?? -7,
-      rotY: found.rotY ?? 0,
-      hp: found.hp ?? 100,
-      maxHp: found.maxHp ?? 100,
-      mp: found.mp ?? 100,
-      maxMp: found.maxMp ?? 100,
-      level: found.level ?? 1,
-      exp: found.exp ?? 0,
-      attributePoints: found.attributePoints ?? 0,
-      gold: found.gold ?? 0,
-      isDead: Boolean(found.isDead),
-      lastProcessedSeq: found.lastProcessedSeq ?? 0,
-    };
-  }
-
-  public getRemotePlayers(): RemotePlayerSnapshot[] {
-    if (!this.connected || !this.room) return [];
-    const state = this.room.state as RawWorldState | undefined;
-    if (!state?.players || typeof state.players.forEach !== "function") return [];
-
-    const out: RemotePlayerSnapshot[] = [];
-    state.players.forEach((p, key) => {
-      out.push({
-        id: p.id ?? key,
-        name: p.name ?? "Adventurer",
-        level: p.level ?? 1,
-        mapId: p.mapId ?? "floor_01_aethelgard",
-        dungeonInstanceId: p.dungeonInstanceId ?? "",
-        x: p.x ?? 0,
-        y: p.y ?? 0,
-        z: p.z ?? 0,
-        rotY: p.rotY ?? 0,
-        animState: (p.animState as MovementAnimState) ?? "IDLE",
-        hp: p.hp ?? 100,
-        maxHp: p.maxHp ?? 100,
-        isDead: Boolean(p.isDead),
-      });
-    });
-    return out;
-  }
-
-  public getServerEnemies(): ServerEnemySnapshot[] {
-    if (!this.connected || !this.room) return [];
-    const state = this.room.state as RawWorldState | undefined;
-    if (!state?.enemies || typeof state.enemies.forEach !== "function") return [];
-
-    const out: ServerEnemySnapshot[] = [];
-    state.enemies.forEach((e, key) => {
-      out.push({
-        id: e.id ?? key,
-        preset: e.preset ?? "forest_wolf",
-        name: e.name ?? "Enemy",
-        dungeonInstanceId: e.dungeonInstanceId ?? "",
-        x: e.x ?? 0,
-        y: e.y ?? 0,
-        z: e.z ?? 0,
-        rotY: e.rotY ?? 0,
-        hp: e.hp ?? 100,
-        maxHp: e.maxHp ?? 100,
-        aiState: e.aiState ?? "IDLE",
-        isBoss: Boolean(e.isBoss),
-        bossPhase: e.bossPhase ?? 1,
-      });
-    });
-    return out;
+  public sendPlayerRespawn(): void {
+    if (!this.isOnline() || !this.room) return;
+    this.room.send(CLIENT_MESSAGE_TYPES.PLAYER_RESPAWN, {});
   }
 
   public dispose(): void {
     this.disposed = true;
+    this.intentionalLeave = true;
+    this.clearReconnectTimer();
+    this.cleanupRoomHandle();
+    this.adapter.reset();
+    this.latestSnapshot = null;
+    this.client = null;
+    this.mode = "OFFLINE";
+  }
+
+  private bindRoomListeners(room: Room): void {
+    room.onStateChange((state) => {
+      if (this.disposed || this.room !== room) return;
+      const snap = this.adapter.extractSnapshot(state);
+      const prevCount = this.latestSnapshot?.players.size ?? -1;
+      this.latestSnapshot = snap;
+      this.callbacks.onWorldStateChange?.(snap);
+      if (prevCount !== snap.players.size) {
+        this.emitStatus();
+      }
+    });
+
+    room.onMessage(SERVER_EVENT_TYPES.COMBAT_HIT, (payload: ServerCombatHitEventDTO) => {
+      this.callbacks.onCombatHit?.(payload);
+    });
+    room.onMessage(SERVER_EVENT_TYPES.ENEMY_DIED, (payload: ServerEnemyDiedEventDTO) => {
+      this.callbacks.onEnemyDied?.(payload);
+    });
+    room.onMessage(SERVER_EVENT_TYPES.SKILL_CAST, (payload: ServerSkillCastEventDTO) => {
+      this.callbacks.onSkillCast?.(payload);
+    });
+    room.onMessage(SERVER_EVENT_TYPES.BOSS_TELEGRAPH, (payload: ServerBossTelegraphEventDTO) => {
+      this.callbacks.onBossTelegraph?.(payload);
+    });
+    room.onMessage(SERVER_EVENT_TYPES.LOOT_SPAWNED, () => {
+      // Visual spawn is driven deterministically from WorldState.lootDrops (zero duplicates!)
+    });
+    room.onMessage(SERVER_EVENT_TYPES.LOOT_CLAIMED, (payload: ServerLootClaimedEventDTO) => {
+      this.callbacks.onLootClaimed?.(payload);
+    });
+    room.onMessage(SERVER_EVENT_TYPES.DUNGEON_UPDATE, (payload: ServerDungeonUpdateEventDTO) => {
+      this.callbacks.onDungeonUpdate?.(payload);
+    });
+    room.onMessage(SERVER_EVENT_TYPES.PROGRESSION_SYNC, () => {});
+    room.onMessage(SERVER_EVENT_TYPES.SERVER_REJECT, (payload: ServerRejectEventDTO) => {
+      this.callbacks.onServerReject?.(payload);
+    });
+    room.onMessage(SERVER_EVENT_TYPES.PONG, (payload: { clientTime?: number }) => {
+      if (typeof payload?.clientTime === "number") {
+        this.rttMs = Math.max(0, Date.now() - payload.clientTime);
+        this.emitStatus();
+      }
+    });
+
+    room.onLeave((code) => {
+      if (this.disposed || this.room !== room) return;
+      this.room = null;
+      this.stopPingLoop();
+      this.latestSnapshot = null;
+
+      if (this.intentionalLeave) {
+        this.mode = "OFFLINE";
+        this.emitStatus();
+        return;
+      }
+
+      // Unexpected disconnect: NEVER silently downgrade to offline local simulation!
+      if (code === 4001) {
+        this.mode = "DISCONNECTED";
+        this.statusMessage = "Nhân vật đã được đăng nhập từ phiên khác.";
+        this.emitStatus();
+        return;
+      }
+
+      this.scheduleReconnect(`Mất kết nối máy chủ (code ${code})`);
+    });
+  }
+
+  private scheduleReconnect(reason: string): void {
+    if (this.disposed || !this.lastToken || !this.lastCharacterId) return;
+    if (this.reconnectAttempt >= this.maxReconnectAttempts) {
+      this.mode = "DISCONNECTED";
+      this.statusMessage = `${reason}. Không thể kết nối lại sau ${this.maxReconnectAttempts} lần thử.`;
+      this.emitStatus();
+      return;
+    }
+
+    this.reconnectAttempt += 1;
+    this.mode = "RECONNECTING";
+    const delayMs = 800 * this.reconnectAttempt;
+    this.statusMessage = `Đang kết nối lại máy chủ (lần ${this.reconnectAttempt}/${this.maxReconnectAttempts})...`;
+    this.emitStatus();
+
+    this.clearReconnectTimer();
+    this.reconnectTimer = setTimeout(() => {
+      if (!this.disposed && this.lastToken && this.lastCharacterId) {
+        void this.connect(this.lastToken, this.lastCharacterId);
+      }
+    }, delayMs);
+  }
+
+  private startPingLoop(): void {
+    this.stopPingLoop();
+    this.pingTimer = setInterval(() => {
+      if (this.isOnline() && this.room) {
+        this.room.send(CLIENT_MESSAGE_TYPES.PING, { clientTime: Date.now() });
+      }
+    }, 3000);
+  }
+
+  private stopPingLoop(): void {
     if (this.pingTimer) {
       clearInterval(this.pingTimer);
       this.pingTimer = null;
     }
-    if (this.room) {
-      void this.room.leave(true).catch(() => {});
-      this.room = null;
+  }
+
+  private clearReconnectTimer(): void {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
     }
-    this.client = null;
-    this.connected = false;
+  }
+
+  private cleanupRoomHandle(): void {
+    this.stopPingLoop();
+    if (this.room) {
+      const old = this.room;
+      this.room = null;
+      void old.leave(true).catch(() => {});
+    }
+  }
+
+  private emitStatus(): void {
+    this.callbacks.onStatusChange?.(this.getStatusSnapshot());
   }
 }

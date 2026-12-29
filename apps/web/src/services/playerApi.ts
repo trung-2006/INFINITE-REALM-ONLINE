@@ -222,4 +222,15 @@ export const playerApi = {
       { method: "POST", token },
     );
   },
+
+  claimDungeonReward(
+    token: string,
+    characterId: string,
+    instanceId: string,
+  ): Promise<{ character: FullCharacterSnapshotDTO }> {
+    return requestJson<{ character: FullCharacterSnapshotDTO }>(
+      `/api/characters/${characterId}/dungeon/claim`,
+      { method: "POST", token, body: { instanceId } },
+    );
+  },
 };

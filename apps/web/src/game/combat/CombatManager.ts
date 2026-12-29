@@ -1,5 +1,6 @@
 import type { Vector3 } from "@babylonjs/core";
 import type { EnemyEntity } from "../enemy/EnemyEntity";
+import type { EnemyTargetSnapshot } from "../enemy/types/Enemy.types";
 import type { EnemyManager } from "../enemy/EnemyManager";
 import type { EquipmentManager } from "../equipment/EquipmentManager";
 import type { GroundPhysics } from "../physics/GroundPhysics";
@@ -506,14 +507,28 @@ export class CombatManager {
     this.pushEvent("system", `${enemy.config.name} đã hồi sinh tại Emerald Outskirts.`);
   }
 
-  public getHUDState(playerPos: Vector3): CombatHUDState {
-    const targetEnemy = this.selectDisplayTarget(playerPos);
+  public recordServerCritical(damage: number): void {
+    this.lastCriticalText = `CRITICAL HIT! -${damage} HP`;
+    this.lastCriticalTimestamp = Date.now();
+  }
+
+  public getHUDState(
+    playerPos: Vector3,
+    targetOverride?: EnemyTargetSnapshot | null,
+  ): CombatHUDState {
+    const targetEnemy =
+      targetOverride !== undefined
+        ? targetOverride
+        : (() => {
+            const local = this.selectDisplayTarget(playerPos);
+            return local ? local.toTargetSnapshot(playerPos) : null;
+          })();
     const critStillFresh =
       this.lastCriticalTimestamp !== null && Date.now() - this.lastCriticalTimestamp < 1600;
 
     return {
       playerHealth: this.playerHealth.getSnapshot(),
-      targetEnemy: targetEnemy ? targetEnemy.toTargetSnapshot(playerPos) : null,
+      targetEnemy,
       attackCooldownRemaining: this.getAttackCooldownRemaining(),
       attackCooldownTotal: this.getCurrentCooldownTotal(),
       recentEvents: [...this.recentEvents],

@@ -1,4 +1,4 @@
-import { Engine, Scene } from "@babylonjs/core";
+import { Engine, Scene, Vector3 } from "@babylonjs/core";
 import type { FullCharacterSnapshotDTO } from "@infinite-realm/shared";
 import { playerApi } from "../../services/playerApi";
 import type { GameplayTelemetry } from "../../stores/useGameStore";
@@ -44,8 +44,12 @@ import { DEFAULT_WORLD_CONFIG, type WorldConfig } from "../world/config/WorldCon
 import type { ZoneId } from "../world/config/ZoneConfig";
 import { WorldManager } from "../world/WorldManager";
 import { PredictionReconciler } from "../network/PredictionReconciler";
-import { RealtimeClient } from "../network/RealtimeClient";
-import { RemotePlayerManager } from "../network/RemotePlayerManager";
+import {
+  RealtimeClient,
+  type NetworkAuthorityMode,
+  type NetworkStatusSnapshot,
+} from "../network/RealtimeClient";
+import { WorldStateRenderer } from "../network/WorldStateRenderer";
 
 export interface GameEngineCallbacks {
   readonly onReady?: (
@@ -55,6 +59,7 @@ export interface GameEngineCallbacks {
     enemyCount: number,
   ) => void;
   readonly onError?: (message: string) => void;
+  readonly onNetworkStatusChange?: (status: NetworkStatusSnapshot) => void;
   readonly onTelemetry?: (telemetry: GameplayTelemetry) => void;
   readonly onCombatChange?: (combat: CombatHUDState) => void;
   readonly onProgressionChange?: (progression: ProgressionSnapshot) => void;
@@ -115,14 +120,23 @@ export class GameEngine {
   private readonly controller: CharacterController;
   private readonly realtimeClient: RealtimeClient;
   private readonly predictionReconciler: PredictionReconciler;
-  private readonly remotePlayerManager: RemotePlayerManager;
+  private readonly worldStateRenderer: WorldStateRenderer;
   private readonly callbacks: GameEngineCallbacks;
   private readonly persistedCharacterId: string | null;
   private readonly authToken: string | null;
+  private readonly onlineSessionExpected: boolean;
 
   private isDisposed = false;
   private autoSaveAccumulator = 0;
   private networkSendAccumulator = 0;
+  private onlineDungeonEntryOpen = false;
+  private onlineDungeonExitConfirmOpen = false;
+  private onlineDungeonResultOpen = false;
+  private currentServerDungeonInstanceId = "";
+  private lastNetworkMode: NetworkAuthorityMode = "OFFLINE";
+  private localSimTicksExecuted = 0;
+  private serverSyncTicksExecuted = 0;
+  private backendRefreshTimer: ReturnType<typeof setTimeout> | null = null;
   private inventoryOpen = false;
   private equipmentOpen = false;
   private questOpen = false;
@@ -149,6 +163,7 @@ export class GameEngine {
     this.callbacks = options.callbacks ?? {};
     this.persistedCharacterId = options.initialCharacter?.id ?? null;
     this.authToken = options.authToken ?? null;
+    this.onlineSessionExpected = Boolean(this.authToken && this.persistedCharacterId);
     const worldConfig = options.worldConfig ?? DEFAULT_WORLD_CONFIG;
     const baseCharConfig = options.characterConfig ?? DEFAULT_CHARACTER_CONFIG;
     const camConfig = options.cameraConfig ?? DEFAULT_CAMERA_CONFIG;
@@ -177,7 +192,11 @@ export class GameEngine {
       this.physics,
       this.worldManager.getShadowGenerator(),
     );
-    this.enemyManager.loadEnemiesForMap(worldConfig.defaultMapId);
+    // Task 015-A: ONLY spawn local prototype enemies when running in explicit OFFLINE mode.
+    // When authenticated ONLINE, WorldStateRenderer renders all enemies strictly from Colyseus WorldState!
+    if (!this.onlineSessionExpected) {
+      this.enemyManager.loadEnemiesForMap(worldConfig.defaultMapId);
+    }
     this.progressionManager = new ProgressionManager();
     this.playerHealth = new PlayerHealth(this.progressionManager.getDerivedStats().maxHp);
     this.combatEffects = new CombatEffects(this.scene);
@@ -219,23 +238,99 @@ export class GameEngine {
       new CharacterAnimator(),
     );
 
-    // Task 015 — Authoritative Colyseus Realtime Client + Prediction Reconciler + Remote Players
+    // Task 015-A — Authoritative Colyseus Realtime Client + Prediction Reconciler
     this.predictionReconciler = new PredictionReconciler();
-    this.remotePlayerManager = new RemotePlayerManager(this.scene);
     this.realtimeClient = new RealtimeClient({
-      onConnectionChange: (connected, _sid, count) => {
-        if (!this.isDisposed && connected) {
+      onStatusChange: (status) => {
+        if (this.isDisposed) return;
+        const prevMode = this.lastNetworkMode;
+        this.lastNetworkMode = status.mode;
+        this.callbacks.onNetworkStatusChange?.(status);
+        if (status.mode === "ONLINE" && prevMode !== "ONLINE") {
           this.combatManager.pushSystemEvent(
-            `Đã kết nối Server Authoritative (${count} người chơi trực tuyến · 20 Hz)`,
+            `Đã kết nối Server Authoritative (${status.onlinePlayers} người chơi · 20 Hz)`,
           );
+        } else if (status.mode === "RECONNECTING" || status.mode === "DISCONNECTED") {
+          this.worldStateRenderer.clearAllDynamicEntities();
+          this.predictionReconciler.reset();
         }
+      },
+      onWorldStateChange: (worldSnap) => {
+        if (this.isDisposed || !this.onlineSessionExpected) return;
+        const sid = this.realtimeClient.getSessionId();
+        const local = sid ? worldSnap.players.get(sid) ?? null : null;
+        const nextDungeonId = local?.dungeonInstanceId ?? "";
+        this.syncOnlineDungeonMapTransition(nextDungeonId);
+        this.worldStateRenderer.syncFromWorldState(worldSnap, sid, nextDungeonId);
+        if (local) {
+          this.syncLocalPlayerFromServer(local);
+        }
+        this.emitSceneInfoSnapshot(false);
       },
       onCombatHit: (ev) => {
         if (this.isDisposed) return;
+        const hitPos = new Vector3(ev.x, Math.max(0, ev.y - 1.0), ev.z);
+        this.combatEffects.spawnHitBurst(hitPos, ev.isCritical);
+        if (ev.targetType === "ENEMY") {
+          this.worldStateRenderer.triggerEnemyHitFlash(ev.targetId);
+        }
         if (ev.attackerType === "PLAYER" && ev.attackerId === this.realtimeClient.getSessionId()) {
+          if (ev.isCritical) {
+            this.combatManager.recordServerCritical(ev.damage);
+          }
           this.combatManager.pushSystemEvent(
-            `[Server] Gây ${ev.damage} sát thương${ev.isCritical ? " (CHÍ MẠNG!)" : ""}`,
+            `[Server] Gây ${ev.damage} sát thương${ev.isCritical ? " (CHÍ MẠNG!)" : ""} (${ev.remainingHp}/${ev.maxHp} HP)`,
           );
+        } else if (ev.targetType === "PLAYER" && ev.targetId === this.realtimeClient.getSessionId()) {
+          this.controller.triggerHurtAnim();
+          this.combatManager.pushSystemEvent(
+            `[Server] Nhận ${ev.damage} sát thương (${ev.remainingHp}/${ev.maxHp} HP)`,
+          );
+        }
+      },
+      onEnemyDied: (ev) => {
+        if (this.isDisposed) return;
+        this.combatEffects.spawnDeathBurst(new Vector3(ev.x, 0, ev.z));
+        if (ev.killerSessionId === this.realtimeClient.getSessionId()) {
+          this.combatManager.pushSystemEvent(
+            `[Server] Đã hạ gục ${ev.enemyName}! (+${ev.expReward} EXP)`,
+          );
+          this.scheduleAuthoritativeBackendRefresh();
+        }
+      },
+      onSkillCast: (ev) => {
+        if (this.isDisposed) return;
+        this.worldStateRenderer.triggerServerSkillVfx(ev);
+        if (ev.casterId === this.realtimeClient.getSessionId()) {
+          this.controller.triggerAttackAnim();
+        }
+      },
+      onBossTelegraph: (ev) => {
+        if (this.isDisposed) return;
+        this.worldStateRenderer.spawnServerBossTelegraph(ev);
+        this.combatManager.pushSystemEvent(`[Boss] ${ev.skillName} — Né khỏi vùng cảnh báo!`);
+      },
+      onLootClaimed: (ev) => {
+        if (this.isDisposed) return;
+        if (ev.claimerSessionId === this.realtimeClient.getSessionId()) {
+          this.combatManager.pushSystemEvent(
+            `[Server] Đã nhặt ${ev.itemName} ×${ev.quantity}`,
+          );
+          this.scheduleAuthoritativeBackendRefresh();
+        }
+      },
+      onDungeonUpdate: (ev) => {
+        if (this.isDisposed) return;
+        if (ev.type === "DUNGEON_WAVE_CLEARED") {
+          this.combatManager.pushSystemEvent(
+            `[Server] Đã hoàn thành Đợt ${ev.waveNumber}/3!`,
+          );
+        } else if (ev.type === "DUNGEON_COMPLETED") {
+          this.onlineDungeonResultOpen = true;
+          this.combatManager.pushSystemEvent(
+            "[Server] CHIẾN THẮNG! Ancient Ruin Guardian đã bị hạ gục!",
+          );
+          this.scheduleAuthoritativeBackendRefresh();
         }
       },
       onServerReject: (ev) => {
@@ -245,9 +340,6 @@ export class GameEngine {
         }
       },
     });
-    if (this.authToken && this.persistedCharacterId) {
-      void this.realtimeClient.connect(this.authToken, this.persistedCharacterId);
-    }
 
     this.inventoryManager = new InventoryManager();
     if (!options.initialCharacter) {
@@ -353,6 +445,19 @@ export class GameEngine {
       this.skillManager.mp,
     );
     this.inventoryManager.setItemUseManager(this.itemUseManager);
+
+    this.worldStateRenderer = new WorldStateRenderer(
+      this.scene,
+      this.physics,
+      this.inventoryManager.itemDb,
+      this.skillManager.effects,
+      this.worldManager.getShadowGenerator(),
+    );
+    if (this.onlineSessionExpected && this.authToken && this.persistedCharacterId) {
+      void this.realtimeClient.connect(this.authToken, this.persistedCharacterId);
+    } else {
+      this.callbacks.onNetworkStatusChange?.(this.realtimeClient.getStatusSnapshot());
+    }
 
     this.dungeonManager = new DungeonManager(
       this.scene,
@@ -527,7 +632,9 @@ export class GameEngine {
 
       // 2. Update NPC idle animations, ground loot drops, and proximity detection
       this.npcManager.update(dt, this.elapsedSeconds);
-      this.lootDropManager.update(dt, this.elapsedSeconds);
+      if (!this.onlineSessionExpected) {
+        this.lootDropManager.update(dt, this.elapsedSeconds);
+      }
       const preMovePos = this.character.getPosition();
       let nearbyNpc = this.npcInteractionManager.update(
         preMovePos.x,
@@ -537,16 +644,24 @@ export class GameEngine {
 
       let combatStateDirty = false;
       let skillStateDirty = false;
+      const isOnlineModalOpen =
+        this.onlineDungeonEntryOpen ||
+        this.onlineDungeonExitConfirmOpen ||
+        this.onlineDungeonResultOpen;
       const anyModalPanelOpen =
         this.inventoryOpen ||
         this.equipmentOpen ||
         this.questOpen ||
-        this.dungeonManager.isAnyDungeonModalOpen();
+        (this.onlineSessionExpected
+          ? isOnlineModalOpen
+          : this.dungeonManager.isAnyDungeonModalOpen());
+      const networkBlocksActions =
+        this.onlineSessionExpected && !this.realtimeClient.isOnline();
 
       // 3. Handle E key with strict single-target priority:
       //    Priority 1: Open Dialogue -> continue/close dialogue
-      //    Priority 2: Nearest valid NPC -> open NPC dialogue + emit NPC_INTERACT quest event
-      //    Priority 3: Nearest valid Loot -> pick up loot into Inventory
+      //    Priority 2: Nearest valid NPC -> open NPC dialogue + send NPC_INTERACT
+      //    Priority 3: Nearest valid Loot -> ONLINE sends LOOT_PICKUP intent; OFFLINE picks up locally
       //    Priority 4: Inside Dungeon near Exit Portal -> open Exit Confirmation
       //    Priority 5: Outside Dungeon near Dungeon Gate Portal -> open Dungeon Entry Panel
       if (this.input.consumeInteractPress()) {
@@ -557,16 +672,17 @@ export class GameEngine {
             preMovePos.z,
             this.npcDialogueManager.getActiveNPCId(),
           );
-        } else if (!this.playerHealth.isDead() && !anyModalPanelOpen) {
+        } else if (!this.playerHealth.isDead() && !anyModalPanelOpen && !networkBlocksActions) {
           const nearestEntity = this.npcInteractionManager.getNearestInteractableEntity();
           if (nearestEntity) {
             if (this.npcDialogueManager.openDialogue(nearestEntity)) {
-              this.questManager.eventBus.emit({
-                type: "NPC_INTERACT",
-                npcId: nearestEntity.config.id,
-              });
-              if (this.realtimeClient.isConnected()) {
+              if (this.onlineSessionExpected) {
                 this.realtimeClient.sendNpcInteract(nearestEntity.config.id);
+              } else {
+                this.questManager.eventBus.emit({
+                  type: "NPC_INTERACT",
+                  npcId: nearestEntity.config.id,
+                });
               }
             }
             nearbyNpc = this.npcInteractionManager.update(
@@ -574,6 +690,18 @@ export class GameEngine {
               preMovePos.z,
               this.npcDialogueManager.getActiveNPCId(),
             );
+          } else if (this.onlineSessionExpected) {
+            const serverLoot = this.worldStateRenderer.findNearestLoot(preMovePos.x, preMovePos.z);
+            if (serverLoot) {
+              // Task 015-A: ONLINE sends LOOT_PICKUP intent only; NEVER locally mints items!
+              this.realtimeClient.sendLootPickup(serverLoot.dropId);
+            } else if (this.currentServerDungeonInstanceId) {
+              if (this.worldStateRenderer.isNearExitPortal(preMovePos)) {
+                this.onlineDungeonExitConfirmOpen = true;
+              }
+            } else if (this.lastTelemetry?.nearbyInteraction?.id === "dungeon_floor_01_portal") {
+              this.onlineDungeonEntryOpen = true;
+            }
           } else {
             const pickup = this.lootDropManager.tryPickupNearest(preMovePos.x, preMovePos.z);
             if (pickup.pickedUp || pickup.reason === "INVENTORY_FULL") {
@@ -599,7 +727,9 @@ export class GameEngine {
       // Suppress Loot prompt whenever Dialogue/Inventory/Equipment is open or an NPC has E priority
       const nearbyLoot =
         !this.npcDialogueManager.isDialogueOpen() && !anyModalPanelOpen && !nearbyNpc
-          ? this.lootDropManager.findNearestLoot(preMovePos.x, preMovePos.z)
+          ? this.onlineSessionExpected
+            ? this.worldStateRenderer.findNearestLoot(preMovePos.x, preMovePos.z)
+            : this.lootDropManager.findNearestLoot(preMovePos.x, preMovePos.z)
           : null;
       const nextLootKey = nearbyLoot ? `${nearbyLoot.dropId}:${nearbyLoot.quantity}` : null;
       if (nextLootKey !== this.lastNearbyLootKey) {
@@ -607,155 +737,188 @@ export class GameEngine {
         this.callbacks.onNearbyLootChange?.(nearbyLoot);
       }
 
-      // 4. Handle Player Normal Attack (Left Click / J) & Active Skills (1–4)
-      this.combatManager.update(dt);
+      // 4. Handle Player Normal Attack (Left Click / F) & Active Skills (1–4)
       const isActionBlocked =
         this.npcDialogueManager.isDialogueOpen() ||
         anyModalPanelOpen ||
-        this.playerHealth.isDead();
+        this.playerHealth.isDead() ||
+        networkBlocksActions;
 
-      if (this.input.consumeAttackPress()) {
-        if (this.realtimeClient.isConnected() && !isActionBlocked) {
-          this.realtimeClient.sendAttackIntent(this.character.getRotationY());
+      if (this.onlineSessionExpected) {
+        // ONLINE AUTHORITY CUTOVER: send intent ONLY; NEVER run local damage/MP/EXP/death simulation!
+        if (this.input.consumeAttackPress() && !isActionBlocked) {
+          const target = this.worldStateRenderer.findNearestTargetEnemy(preMovePos);
+          this.controller.triggerAttackAnim();
+          this.combatEffects.spawnPlayerSlash(preMovePos, this.character.getRotationY());
+          this.realtimeClient.sendAttackIntent(this.character.getRotationY(), target?.id);
+          combatStateDirty = true;
         }
-        const outcome = this.combatManager.tryPlayerAttack(
-          preMovePos,
-          this.character.getRotationY(),
-          isActionBlocked,
-        );
-        if (outcome.performed) {
+        const skillSlot = this.input.consumeSkillSlotPress();
+        if (skillSlot !== null && !isActionBlocked) {
+          const target = this.worldStateRenderer.findNearestTargetEnemy(preMovePos);
+          this.realtimeClient.sendSkillIntent(skillSlot, this.character.getRotationY(), target?.id);
+          skillStateDirty = true;
+        }
+      } else {
+        this.combatManager.update(dt);
+        if (this.input.consumeAttackPress()) {
+          const outcome = this.combatManager.tryPlayerAttack(
+            preMovePos,
+            this.character.getRotationY(),
+            isActionBlocked,
+          );
+          if (outcome.performed) {
+            combatStateDirty = true;
+          }
+        }
+        const skillSlot = this.input.consumeSkillSlotPress();
+        if (skillSlot !== null) {
+          this.skillManager.tryUseSkillBySlot(
+            skillSlot,
+            preMovePos,
+            this.character.getRotationY(),
+            isActionBlocked,
+          );
+          skillStateDirty = true;
           combatStateDirty = true;
         }
       }
 
-      const skillSlot = this.input.consumeSkillSlotPress();
-      if (skillSlot !== null) {
-        if (this.realtimeClient.isConnected() && !isActionBlocked) {
-          this.realtimeClient.sendSkillIntent(skillSlot, this.character.getRotationY());
-        }
-        this.skillManager.tryUseSkillBySlot(
-          skillSlot,
-          preMovePos,
-          this.character.getRotationY(),
-          isActionBlocked,
-        );
-        skillStateDirty = true;
-        combatStateDirty = true;
-      }
-
-      // 5. Keep controller lock synced with dialogue, inventory, equipment & life state
+      // 5. Keep controller lock synced with dialogue, modals, life state & network reconnection
       this.controller.setControlLocked(
-        this.npcDialogueManager.isDialogueOpen() || anyModalPanelOpen,
+        this.npcDialogueManager.isDialogueOpen() || anyModalPanelOpen || networkBlocksActions,
       );
       const snapshot = this.controller.update(dt);
       const charPos = this.character.getPosition();
 
-      // Task 015 — Send input-only packets at 20 Hz, reconcile local prediction, interpolate remote players
-      if (this.realtimeClient.isConnected()) {
-        this.networkSendAccumulator += dt;
-        if (this.networkSendAccumulator >= 0.05) {
-          this.networkSendAccumulator = 0;
-          const camForward = this.camera.getHorizontalForward();
-          const camRight = this.camera.getHorizontalRight();
-          const mx =
-            camForward.x * snapshot.input.forward + camRight.x * snapshot.input.right;
-          const mz =
-            camForward.z * snapshot.input.forward + camRight.z * snapshot.input.right;
-          const len = Math.hypot(mx, mz);
-          const sent = this.realtimeClient.sendMoveInput({
-            moveX: len > 1e-4 ? mx / len : 0,
-            moveZ: len > 1e-4 ? mz / len : 0,
-            sprint: snapshot.input.isRunning,
-            jump: snapshot.input.keys.jump,
-            facingYaw: this.character.getRotationY(),
-          });
-          if (sent) {
-            this.predictionReconciler.recordSentInput(sent);
+      // 6. Strict Authority Split: ONLINE (Server WorldStateRenderer) vs OFFLINE (Local Prototype)
+      if (this.onlineSessionExpected) {
+        if (this.realtimeClient.isOnline()) {
+          this.serverSyncTicksExecuted += 1;
+          this.networkSendAccumulator += dt;
+          if (this.networkSendAccumulator >= 0.05) {
+            this.networkSendAccumulator = 0;
+            const camForward = this.camera.getHorizontalForward();
+            const camRight = this.camera.getHorizontalRight();
+            const mx =
+              camForward.x * snapshot.input.forward + camRight.x * snapshot.input.right;
+            const mz =
+              camForward.z * snapshot.input.forward + camRight.z * snapshot.input.right;
+            const len = Math.hypot(mx, mz);
+            const sent = this.realtimeClient.sendMoveInput({
+              moveX: len > 1e-4 ? mx / len : 0,
+              moveZ: len > 1e-4 ? mz / len : 0,
+              sprint: snapshot.input.isRunning,
+              jump: snapshot.input.keys.jump,
+              facingYaw: this.character.getRotationY(),
+            });
+            if (sent) {
+              this.predictionReconciler.recordSentInput(sent);
+            }
           }
-        }
 
-        const srvLocal = this.realtimeClient.getLocalPlayerSnapshot();
-        if (srvLocal && !this.dungeonManager.isInDungeon()) {
-          const rec = this.predictionReconciler.reconcile(
-            charPos.x,
-            charPos.y,
-            charPos.z,
-            srvLocal.x,
-            srvLocal.y,
-            srvLocal.z,
-            srvLocal.lastProcessedSeq,
-          );
-          if (rec.action === "SNAP") {
-            this.character.setPosition(rec.targetX, rec.targetY, rec.targetZ);
-          } else if (rec.action === "LERP") {
-            const blend = Math.min(1, 10 * dt);
-            this.character.setPosition(
-              charPos.x + (rec.targetX - charPos.x) * blend,
-              charPos.y + (rec.targetY - charPos.y) * blend,
-              charPos.z + (rec.targetZ - charPos.z) * blend,
+          const worldSnap = this.realtimeClient.getLatestWorldSnapshot();
+          const sid = this.realtimeClient.getSessionId();
+          const srvLocal = worldSnap && sid ? worldSnap.players.get(sid) ?? null : null;
+          if (worldSnap) {
+            const nextDungeonId = srvLocal?.dungeonInstanceId ?? "";
+            this.syncOnlineDungeonMapTransition(nextDungeonId);
+            this.worldStateRenderer.syncFromWorldState(worldSnap, sid, nextDungeonId);
+          }
+          if (srvLocal) {
+            this.syncLocalPlayerFromServer(srvLocal);
+            const rec = this.predictionReconciler.reconcile(
+              charPos.x,
+              charPos.y,
+              charPos.z,
+              srvLocal.x,
+              srvLocal.y,
+              srvLocal.z,
+              srvLocal.lastProcessedSeq,
             );
+            if (rec.action === "SNAP") {
+              this.character.setPosition(rec.targetX, rec.targetY, rec.targetZ);
+            } else if (rec.action === "LERP") {
+              const blend = Math.min(1, 10 * dt);
+              this.character.setPosition(
+                charPos.x + (rec.targetX - charPos.x) * blend,
+                charPos.y + (rec.targetY - charPos.y) * blend,
+                charPos.z + (rec.targetZ - charPos.z) * blend,
+              );
+            }
           }
+          this.worldStateRenderer.update(dt, this.elapsedSeconds, charPos);
         }
-
-        this.remotePlayerManager.syncPlayers(
-          this.realtimeClient.getRemotePlayers(),
-          this.realtimeClient.getSessionId(),
-          srvLocal?.dungeonInstanceId ?? "",
-        );
-        this.remotePlayerManager.update(dt);
-      }
-
-      if (this.skillManager.update(dt, charPos)) {
-        combatStateDirty = true;
-        skillStateDirty = true;
-      }
-
-      this.enemyManager.update(
-        dt,
-        this.elapsedSeconds,
-        charPos,
-        !this.playerHealth.isDead(),
-        (enemy) => {
-          const dealt = this.combatManager.applyEnemyAttackOnPlayer(enemy, charPos);
-          if (dealt > 0) {
-            combatStateDirty = true;
-          }
-        },
-        (respawned) => {
-          this.combatManager.notifyEnemyRespawned(respawned);
+        // Only transient VFX update when online — ZERO local EnemyAI, Skill damage, or Dungeon AI!
+        this.combatEffects.update(dt);
+        this.skillManager.effects.update(dt, charPos);
+      } else {
+        this.localSimTicksExecuted += 1;
+        if (this.skillManager.update(dt, charPos)) {
           combatStateDirty = true;
-        },
-      );
-      this.combatEffects.update(dt);
-      if (
-        this.dungeonManager.update(
+          skillStateDirty = true;
+        }
+        this.enemyManager.update(
           dt,
           this.elapsedSeconds,
           charPos,
           !this.playerHealth.isDead(),
-        )
-      ) {
-        combatStateDirty = true;
+          (enemy) => {
+            const dealt = this.combatManager.applyEnemyAttackOnPlayer(enemy, charPos);
+            if (dealt > 0) {
+              combatStateDirty = true;
+            }
+          },
+          (respawned) => {
+            this.combatManager.notifyEnemyRespawned(respawned);
+            combatStateDirty = true;
+          },
+        );
+        this.combatEffects.update(dt);
+        if (
+          this.dungeonManager.update(
+            dt,
+            this.elapsedSeconds,
+            charPos,
+            !this.playerHealth.isDead(),
+          )
+        ) {
+          combatStateDirty = true;
+        }
       }
 
       const worldSnapshot = this.worldManager.update(charPos.x, charPos.z, this.elapsedSeconds);
       const currentZoneId = worldSnapshot.zone?.id ?? null;
       if (currentZoneId && currentZoneId !== this.lastZoneId) {
         this.lastZoneId = currentZoneId;
-        this.questManager.eventBus.emit({ type: "ZONE_ENTERED", zoneId: currentZoneId });
+        if (!this.onlineSessionExpected) {
+          this.questManager.eventBus.emit({ type: "ZONE_ENTERED", zoneId: currentZoneId });
+        }
       }
       this.camera.update(charPos, dt);
       this.scene.render();
 
+      const combatHudSnapshot = this.onlineSessionExpected
+        ? this.combatManager.getHUDState(
+            charPos,
+            this.worldStateRenderer.findNearestTargetEnemy(charPos),
+          )
+        : this.combatManager.getHUDState(charPos);
+
       if (combatStateDirty) {
-        this.callbacks.onCombatChange?.(this.combatManager.getHUDState(charPos));
+        this.callbacks.onCombatChange?.(combatHudSnapshot);
       }
       if (skillStateDirty) {
         this.callbacks.onSkillsChange?.(this.skillManager.getHUDState());
       }
 
       this.telemetryAccumulator += dt;
-      if (this.authToken && this.persistedCharacterId && !this.dungeonManager.isInDungeon()) {
+      if (
+        !this.onlineSessionExpected &&
+        this.authToken &&
+        this.persistedCharacterId &&
+        !this.dungeonManager.isInDungeon()
+      ) {
         this.autoSaveAccumulator += dt;
         if (this.autoSaveAccumulator >= 6.0) {
           this.autoSaveAccumulator = 0;
@@ -794,14 +957,26 @@ export class GameEngine {
         };
         this.lastTelemetry = telemetry;
         this.callbacks.onTelemetry?.(telemetry);
-        this.callbacks.onCombatChange?.(this.combatManager.getHUDState(charPos));
+        this.callbacks.onCombatChange?.(combatHudSnapshot);
         this.callbacks.onSkillsChange?.(this.skillManager.getHUDState());
         this.callbacks.onInventoryChange?.(this.inventoryManager.getInventorySnapshot());
         this.callbacks.onEquipmentChange?.(this.equipmentManager.getEquipmentSnapshot());
         this.callbacks.onQuestChange?.(this.questManager.getHUDState());
-        this.callbacks.onDungeonChange?.(this.dungeonManager.getHUDState());
+        this.callbacks.onDungeonChange?.(
+          this.onlineSessionExpected
+            ? this.worldStateRenderer.buildAuthoritativeDungeonHUDState(charPos, {
+                entryPanelOpen: this.onlineDungeonEntryOpen,
+                exitConfirmOpen: this.onlineDungeonExitConfirmOpen,
+                resultModalOpen: this.onlineDungeonResultOpen,
+              })
+            : this.dungeonManager.getHUDState(),
+        );
       }
     });
+
+    if (import.meta.env.DEV && typeof window !== "undefined") {
+      (window as unknown as Record<string, unknown>).__IRO_ENGINE__ = this;
+    }
 
     this.emitSceneInfoSnapshot(true);
     this.callbacks.onProgressionChange?.(this.progressionManager.getSnapshot());
@@ -921,11 +1096,16 @@ export class GameEngine {
     if (this.isDisposed) {
       return false;
     }
+    if (this.onlineSessionExpected) {
+      this.onlineDungeonEntryOpen = true;
+      return true;
+    }
     return this.dungeonManager.openEntryPanel(dungeonId);
   }
 
   public closeDungeonEntryPanel(): void {
     if (!this.isDisposed) {
+      this.onlineDungeonEntryOpen = false;
       this.dungeonManager.closeEntryPanel();
     }
   }
@@ -934,11 +1114,14 @@ export class GameEngine {
     if (this.isDisposed) {
       return false;
     }
+    if (this.onlineSessionExpected) {
+      if (!this.realtimeClient.isOnline()) return false;
+      this.onlineDungeonEntryOpen = false;
+      this.realtimeClient.sendDungeonEnter(dungeonId ?? "dungeon_aethelgard_ancient_ruins");
+      return true;
+    }
     const ok = this.dungeonManager.enterDungeon(dungeonId);
     if (ok) {
-      if (this.realtimeClient.isConnected()) {
-        this.realtimeClient.sendDungeonEnter(dungeonId ?? "dungeon_aethelgard_ancient_ruins");
-      }
       this.emitSceneInfoSnapshot(false);
       this.emitEquipmentAndCombatSnapshots();
     }
@@ -949,23 +1132,54 @@ export class GameEngine {
     if (this.isDisposed) {
       return false;
     }
+    if (this.onlineSessionExpected) {
+      this.onlineDungeonExitConfirmOpen = true;
+      return true;
+    }
     return this.dungeonManager.openExitConfirmation();
   }
 
   public cancelDungeonExitConfirm(): void {
     if (!this.isDisposed) {
+      this.onlineDungeonExitConfirmOpen = false;
       this.dungeonManager.cancelExitConfirmation();
     }
   }
 
   public setDungeonResultModalOpen(open: boolean): void {
     if (!this.isDisposed) {
+      this.onlineDungeonResultOpen = open;
       this.dungeonManager.setResultModalOpen(open);
     }
   }
 
   public claimDungeonRewards(): boolean {
     if (this.isDisposed) {
+      return false;
+    }
+    if (this.onlineSessionExpected) {
+      if (this.authToken && this.persistedCharacterId && this.currentServerDungeonInstanceId) {
+        void playerApi
+          .claimDungeonReward(
+            this.authToken,
+            this.persistedCharacterId,
+            this.currentServerDungeonInstanceId,
+          )
+          .then(({ character }) => {
+            if (!this.isDisposed) {
+              this.hydrateFromAuthoritativeCharacter(character);
+              this.combatManager.pushSystemEvent("[Server] Đã nhận phần thưởng Dungeon thành công!");
+            }
+          })
+          .catch((err) => {
+            if (!this.isDisposed) {
+              this.combatManager.pushSystemEvent(
+                `[Server] ${err instanceof Error ? err.message : "Không thể nhận thưởng Dungeon."}`,
+              );
+            }
+          });
+        return true;
+      }
       return false;
     }
     const res = this.dungeonManager.claimDungeonRewards(this.playerHealth.isDead());
@@ -977,15 +1191,123 @@ export class GameEngine {
     if (this.isDisposed) {
       return false;
     }
+    if (this.onlineSessionExpected) {
+      this.onlineDungeonExitConfirmOpen = false;
+      this.onlineDungeonResultOpen = false;
+      this.realtimeClient.sendDungeonExit();
+      return true;
+    }
     const ok = this.dungeonManager.exitDungeon();
     if (ok) {
-      if (this.realtimeClient.isConnected()) {
-        this.realtimeClient.sendDungeonExit();
-      }
       this.emitSceneInfoSnapshot(false);
       this.emitEquipmentAndCombatSnapshots();
     }
     return ok;
+  }
+
+  public async retryRealtimeReconnect(): Promise<boolean> {
+    if (this.isDisposed || !this.onlineSessionExpected) return false;
+    return this.realtimeClient.retryManualReconnect();
+  }
+
+  public getAuthorityDiagnostics() {
+    return {
+      onlineSessionExpected: this.onlineSessionExpected,
+      mode: this.realtimeClient.getMode(),
+      sessionId: this.realtimeClient.getSessionId(),
+      localEnemyCount: this.enemyManager.getEnemyCount(),
+      renderedServerEnemyCount: this.worldStateRenderer.getRenderedEnemyCount(),
+      renderedServerEnemyIds: this.worldStateRenderer.getRenderedEnemyIds(),
+      renderedServerLootCount: this.worldStateRenderer.getRenderedLootCount(),
+      renderedServerLootIds: this.worldStateRenderer.getRenderedLootIds(),
+      remotePlayerCount: this.worldStateRenderer.remotePlayers.getRemoteCount(),
+      localSimTicksExecuted: this.localSimTicksExecuted,
+      serverSyncTicksExecuted: this.serverSyncTicksExecuted,
+      sceneMeshCount: this.scene.meshes.length,
+      sceneMaterialCount: this.scene.materials.length,
+    };
+  }
+
+  private syncOnlineDungeonMapTransition(nextDungeonId: string): void {
+    if (nextDungeonId === this.currentServerDungeonInstanceId) return;
+    this.currentServerDungeonInstanceId = nextDungeonId;
+    const targetMapId = nextDungeonId ? "dungeon_aethelgard_ruins" : "floor_01_aethelgard";
+    if (this.worldManager.getActiveMapConfig().id !== targetMapId) {
+      this.worldManager.loadMap(targetMapId);
+      const sg = this.worldManager.getShadowGenerator();
+      this.character.setShadowGenerator(sg);
+      this.worldStateRenderer.setShadowGenerator(sg);
+      if (targetMapId === "floor_01_aethelgard") {
+        this.npcManager.loadNPCsForMap(targetMapId);
+      } else {
+        this.npcManager.clearNPCs();
+      }
+      this.emitSceneInfoSnapshot(false);
+    }
+  }
+
+  private syncLocalPlayerFromServer(local: {
+    readonly hp: number;
+    readonly maxHp: number;
+    readonly mp: number;
+    readonly level: number;
+    readonly exp: number;
+    readonly attributePoints: number;
+    readonly isDead: boolean;
+  }): void {
+    this.playerHealth.hydrate(local.hp, local.maxHp);
+    this.skillManager.mp.setCurrentMp(local.mp);
+    this.controller.setDead(local.isDead);
+    const curProg = this.progressionManager.getSnapshot();
+    if (
+      curProg.level !== local.level ||
+      curProg.exp !== local.exp ||
+      curProg.attributePoints !== local.attributePoints
+    ) {
+      this.progressionManager.hydrate({
+        level: local.level,
+        exp: local.exp,
+        attributePoints: local.attributePoints,
+        totalKills: curProg.totalKills,
+        attributes: curProg.attributes,
+      });
+    }
+  }
+
+  private scheduleAuthoritativeBackendRefresh(): void {
+    if (!this.authToken || !this.persistedCharacterId || this.isDisposed) return;
+    if (this.backendRefreshTimer) clearTimeout(this.backendRefreshTimer);
+    this.backendRefreshTimer = setTimeout(() => {
+      if (this.isDisposed || !this.authToken || !this.persistedCharacterId) return;
+      void playerApi
+        .loadCharacter(this.authToken, this.persistedCharacterId)
+        .then(({ character }) => {
+          if (!this.isDisposed) {
+            this.hydrateFromAuthoritativeCharacter(character);
+          }
+        })
+        .catch(() => {});
+    }, 350);
+  }
+
+  private hydrateFromAuthoritativeCharacter(c: FullCharacterSnapshotDTO): void {
+    this.progressionManager.hydrate({
+      level: c.progression.level,
+      exp: c.progression.exp,
+      attributePoints: c.progression.attributePoints,
+      totalKills: c.progression.totalKills,
+      attributes: {
+        str: c.baseStats.str,
+        vit: c.baseStats.vit,
+        agi: c.baseStats.agi,
+        dex: c.baseStats.dex,
+      },
+    });
+    this.inventoryManager.hydrate(c.inventory.items, c.gold);
+    this.equipmentManager.hydrate(c.equipment);
+    this.questManager.hydrate(c.quests);
+    this.emitEquipmentAndCombatSnapshots();
+    this.callbacks.onQuestChange?.(this.questManager.getHUDState());
   }
 
   private emitSceneInfoSnapshot(isInitialReady: boolean): void {
@@ -993,7 +1315,9 @@ export class GameEngine {
     const totalColliders = stats.boxColliderCount + stats.cylinderColliderCount;
     const meshCount = this.scene.meshes.length;
     const npcCount = this.npcManager.getNPCCount();
-    const enemyCount = this.enemyManager.getEnemyCount();
+    const enemyCount = this.onlineSessionExpected
+      ? this.worldStateRenderer.getRenderedEnemyCount()
+      : this.enemyManager.getEnemyCount();
     if (isInitialReady) {
       this.callbacks.onReady?.(meshCount, totalColliders, npcCount, enemyCount);
     } else {
@@ -1113,6 +1437,12 @@ export class GameEngine {
   public castSkillBySlot(slot: SkillSlotNumber): boolean {
     if (this.isDisposed) {
       return false;
+    }
+    if (this.onlineSessionExpected) {
+      if (!this.realtimeClient.isOnline() || this.playerHealth.isDead()) return false;
+      const target = this.worldStateRenderer.findNearestTargetEnemy(this.character.getPosition());
+      this.realtimeClient.sendSkillIntent(slot, this.character.getRotationY(), target?.id);
+      return true;
     }
     const isActionBlocked =
       this.npcDialogueManager.isDialogueOpen() ||
@@ -1237,8 +1567,15 @@ export class GameEngine {
     this.unsubscribeQuest = null;
     this.unsubscribeDungeon?.();
     this.unsubscribeDungeon = null;
+    if (this.backendRefreshTimer) {
+      clearTimeout(this.backendRefreshTimer);
+      this.backendRefreshTimer = null;
+    }
+    if (import.meta.env.DEV && typeof window !== "undefined") {
+      delete (window as unknown as Record<string, unknown>).__IRO_ENGINE__;
+    }
     this.dungeonManager.dispose();
-    this.remotePlayerManager.dispose();
+    this.worldStateRenderer.dispose();
     this.realtimeClient.dispose();
     this.predictionReconciler.reset();
     this.questManager.dispose();

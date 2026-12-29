@@ -7,6 +7,8 @@ export function GameCanvas() {
   const engineRef = useRef<GameEngine | null>(null);
 
   const setEngineStatus = useGameStore((state) => state.setEngineStatus);
+  const setNetworkStatus = useGameStore((state) => state.setNetworkStatus);
+  const pendingManualReconnectSeq = useGameStore((state) => state.pendingManualReconnectSeq);
   const setSceneInfo = useGameStore((state) => state.setSceneInfo);
   const setTelemetry = useGameStore((state) => state.setTelemetry);
   const setCombat = useGameStore((state) => state.setCombat);
@@ -81,6 +83,9 @@ export function GameCanvas() {
           },
           onError: (message) => {
             setEngineStatus("error", message);
+          },
+          onNetworkStatusChange: (status) => {
+            setNetworkStatus(status);
           },
           onTelemetry: (telemetry) => {
             setTelemetry(telemetry);
@@ -348,6 +353,12 @@ export function GameCanvas() {
     }
     clearPendingDungeonCommand();
   }, [pendingDungeonCommand, clearPendingDungeonCommand]);
+
+  useEffect(() => {
+    if (pendingManualReconnectSeq > 0) {
+      void engineRef.current?.retryRealtimeReconnect();
+    }
+  }, [pendingManualReconnectSeq]);
 
   return (
     <canvas

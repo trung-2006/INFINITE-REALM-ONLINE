@@ -129,6 +129,17 @@ export class DungeonSimulation {
     if (instance) {
       instance.participantSessionIds.delete(player.sessionId);
       if (instance.participantSessionIds.size === 0) {
+        if (instance.state === "ACTIVE") {
+          instance.state = "FAILED";
+          this.eventBus.emit({
+            type: "DUNGEON_EXITED",
+            eventId: `dexit_${instance.instanceId}`,
+            characterId: instance.ownerCharacterId,
+            authenticated: instance.ownerAuthenticated,
+            instanceId: instance.instanceId,
+            timestamp: Date.now(),
+          });
+        }
         this.cleanupInstance(instId, enemies, lootDrops);
       }
     }

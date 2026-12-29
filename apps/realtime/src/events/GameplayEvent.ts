@@ -105,6 +105,14 @@ export type GameplayEvent =
       readonly timestamp: number;
     }
   | {
+      readonly type: "DUNGEON_EXITED";
+      readonly eventId: string;
+      readonly characterId: string;
+      readonly authenticated: boolean;
+      readonly instanceId: string;
+      readonly timestamp: number;
+    }
+  | {
       readonly type: "PLAYER_DIED";
       readonly eventId: string;
       readonly sessionId: string;
