@@ -63,6 +63,20 @@ app.use((req: Request, res: Response<ApiErrorResponse>) => {
 
 // Global error handler
 app.use((err: unknown, _req: Request, res: Response<ApiErrorResponse>, _next: NextFunction) => {
+  if (
+    typeof err === "object" &&
+    err !== null &&
+    "type" in err &&
+    (err as { type?: string }).type === "entity.parse.failed"
+  ) {
+    res.status(400).json({
+      error: "Bad Request",
+      message: "Invalid JSON payload",
+      timestamp: new Date().toISOString(),
+    });
+    return;
+  }
+
   console.error("[api] Unhandled error:", err);
   res.status(500).json({
     error: "Internal Server Error",

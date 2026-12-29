@@ -12,7 +12,7 @@
 | --- | --- | --- | --- |
 | Task 001 | Kiểm tra project và môi trường | **Hoàn thành** | Báo cáo tại `docs/PROJECT_AUDIT.md` |
 | Task 002 | Khởi tạo project và cấu trúc kiến trúc | **Hoàn thành** | Game Director đã phê duyệt; monorepo, Git, cấu hình gốc và tài liệu tại `C:\Projects\INFINITE-REALM-ONLINE` |
-| Task 003 | Khởi tạo nền tảng kỹ thuật | **Đang thực hiện / Chờ phê duyệt** | Đã khởi tạo 4 workspaces, cài dependencies, build thành công và chạy kiểm thử API, Realtime, Web |
+| Task 003 | Khởi tạo nền tảng kỹ thuật | **Chờ phê duyệt** | Đã khởi tạo 4 workspaces, cài dependencies, build và hoàn thành kiểm thử nghiệm thu Task 003-A (chi tiết tại `docs/TASK_003_REPORT.md`) |
 
 ---
 

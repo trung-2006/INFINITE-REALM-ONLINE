@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@babylonjs/core": "^9.40.0",
+    "@colyseus/sdk": "^0.18.11",
     "@infinite-realm/shared": "*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

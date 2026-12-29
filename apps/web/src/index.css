@@ -202,3 +202,127 @@ code {
   color: #8b98be;
   line-height: 1.5;
 }
+
+.nav-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.btn {
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(140, 170, 255, 0.28);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  color: #e8eeff;
+  background: rgba(24, 34, 68, 0.8);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: linear-gradient(90deg, #2563eb, #4f46e5);
+  border-color: rgba(147, 197, 253, 0.6);
+}
+
+.btn-secondary {
+  background: rgba(24, 34, 68, 0.75);
+}
+
+.btn-danger {
+  background: rgba(153, 27, 27, 0.75);
+  border-color: rgba(248, 113, 113, 0.5);
+}
+
+.mp-health-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(18, 28, 56, 0.75);
+  border: 1px solid rgba(120, 150, 255, 0.16);
+  font-size: 0.84rem;
+  margin-bottom: 16px;
+}
+
+.mp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 760px) {
+  .mp-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.mp-card {
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(18, 26, 54, 0.7);
+  border: 1px solid rgba(120, 150, 255, 0.18);
+  display: grid;
+  gap: 10px;
+}
+
+.mp-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.mp-meta {
+  display: grid;
+  gap: 4px;
+  font-size: 0.82rem;
+  color: #b7c3e0;
+}
+
+.mp-player-list {
+  list-style: none;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(8, 12, 28, 0.65);
+  min-height: 54px;
+  display: grid;
+  gap: 4px;
+  font-size: 0.8rem;
+}
+
+.mp-player-list .muted {
+  color: #7c89ad;
+}
+
+.mp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mp-logs {
+  margin-top: 16px;
+}
+
+.mp-logs pre {
+  margin: 8px 0 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(6, 10, 24, 0.85);
+  border: 1px solid rgba(120, 150, 255, 0.15);
+  font-size: 0.78rem;
+  color: #a5c4ff;
+  max-height: 220px;
+  overflow: auto;
+}

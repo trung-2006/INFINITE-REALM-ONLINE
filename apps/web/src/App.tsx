@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   API_ROUTES,
   DEFAULT_PORTS,
@@ -6,12 +7,21 @@ import {
   REALTIME_ROOM_NAME,
 } from "@infinite-realm/shared";
 import { BabylonScene } from "./components/BabylonScene";
+import { MultiplayerTestPanel } from "./components/MultiplayerTestPanel";
 import { useGameStore } from "./store/useGameStore";
 
 function App() {
   const engineStatus = useGameStore((state) => state.engineStatus);
   const engineError = useGameStore((state) => state.engineError);
   const meshCount = useGameStore((state) => state.sceneInfo.meshCount);
+  const [view, setView] = useState<"home" | "multiplayer-test">(() =>
+    window.location.hash === "#mp-test" ? "multiplayer-test" : "home",
+  );
+
+  const switchView = (next: "home" | "multiplayer-test") => {
+    setView(next);
+    window.location.hash = next === "multiplayer-test" ? "#mp-test" : "";
+  };
 
   const statusLabel =
     engineStatus === "ready"
@@ -34,9 +44,30 @@ function App() {
           <span className="badge badge-neutral">Scene Meshes: {meshCount}</span>
           <span className="badge badge-neutral">Zustand Store: ACTIVE</span>
         </div>
+        <nav className="nav-tabs" aria-label="Verification views">
+          <button
+            type="button"
+            className={`btn ${view === "home" ? "btn-primary" : "btn-secondary"}`}
+            onClick={() => switchView("home")}
+          >
+            Trang khởi đầu &amp; 3D Scene
+          </button>
+          <button
+            type="button"
+            className={`btn ${view === "multiplayer-test" ? "btn-primary" : "btn-secondary"}`}
+            onClick={() => switchView("multiplayer-test")}
+          >
+            Multiplayer Test (Internal)
+          </button>
+        </nav>
         {engineError ? <p className="error-text">Chi tiết lỗi: {engineError}</p> : null}
       </header>
 
+      {view === "multiplayer-test" ? (
+        <main>
+          <MultiplayerTestPanel />
+        </main>
+      ) : (
       <main className="content-grid">
         <section className="panel scene-panel">
           <div className="panel-header">
@@ -80,6 +111,7 @@ function App() {
           </p>
         </section>
       </main>
+      )}
     </div>
   );
 }
