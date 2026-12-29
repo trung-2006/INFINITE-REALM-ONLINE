@@ -155,29 +155,6 @@ export const playerApi = {
     );
   },
 
-  recordEnemyKill(
-    token: string,
-    characterId: string,
-    enemyPreset: string,
-  ): Promise<{ character: FullCharacterSnapshotDTO }> {
-    return requestJson<{ character: FullCharacterSnapshotDTO }>(
-      `/api/characters/${characterId}/progression/enemy-kill`,
-      { method: "POST", token, body: { enemyPreset } },
-    );
-  },
-
-  addInventoryItem(
-    token: string,
-    characterId: string,
-    itemId: string,
-    quantity: number,
-  ): Promise<{ character: FullCharacterSnapshotDTO }> {
-    return requestJson<{ character: FullCharacterSnapshotDTO }>(
-      `/api/characters/${characterId}/inventory/add`,
-      { method: "POST", token, body: { itemId, quantity } },
-    );
-  },
-
   removeInventoryItem(
     token: string,
     characterId: string,

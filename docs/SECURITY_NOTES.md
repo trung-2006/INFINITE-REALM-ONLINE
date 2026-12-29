@@ -1,8 +1,8 @@
-# SECURITY NOTES — INFINITE REALM ONLINE (TASK 014)
+# SECURITY NOTES — INFINITE REALM ONLINE (TASK 014 & TASK 014-A)
 
 - **Dự án:** INFINITE REALM ONLINE (`C:\Projects\INFINITE-REALM-ONLINE`)
-- **Phạm vi:** Account System, Authentication, Authorization, Player Persistence API & PostgreSQL/Prisma
-- **Ngày cập nhật:** 2026-12-29
+- **Phạm vi:** Account System, Authentication, Authorization, Gameplay Authority Boundary (`READ` / `PLAYER_ACTION` / `SERVER_EVENT`), Concurrency Locking & PostgreSQL/Prisma
+- **Ngày cập nhật:** 2026-12-29 (cập nhật sau Task 014-A Hardening)
 
 ---
 
@@ -22,12 +22,16 @@
 | 10 | **Secret Management** | `.env` chứa `DATABASE_URL` và `JWT_SECRET` (96 ký tự hex ngẫu nhiên) nằm trong `.gitignore` và **không bao giờ được commit vào Git**. `apps/api/src/config/env.ts` từ chối khởi động nếu `JWT_SECRET` rỗng hoặc `< 16` ký tự. | **VERIFIED** |
 | 11 | **No Password Hash Exposure** | `AuthService` ánh xạ tường minh qua `toAuthUserDTO(...)` chỉ trả `id`, `email`, `username`, `status`, `createdAt`, `lastLoginAt` — không bao giờ trả `passwordHash` hay bảng `Account` thô. | **VERIFIED** |
 | 12 | **No Database URL / Stack Exposure** | Global error handler trong `apps/api/src/app.ts` chỉ trả mã lỗi & thông báo chuẩn hóa (`ApiErrorResponse`), không lộ `DATABASE_URL`, stack trace hay lỗi SQL thô ra client. | **VERIFIED** |
+| 13 | **Endpoint Authority Classification (Task 014-A)** | Toàn bộ backend được phân loại tường minh thành `READ`, `PLAYER_ACTION`, `SERVER_EVENT` tại `apps/api/src/authority/EndpointClassification.ts`. 5 endpoint `SERVER_EVENT` cũ (`/inventory/add`, `/progression/enemy-kill`, `/quests/:questId/progress`, `/dungeon/wave-clear`, `/dungeon/complete`) bị **khóa cứng bằng `403 SERVER_AUTHORITY_REQUIRED`** và xóa toàn bộ đường dẫn gọi từ client. | **VERIFIED** |
+| 14 | **Unforgeable `TrustedServerContext` (Task 014-A)** | `ServerGameplayAuthorityService` (`IAuthoritativeGameplaySink`) bắt buộc ngữ cảnh `TrustedServerContext` gắn private `unique symbol` (`TRUSTED_SERVER_BRAND`). Tuyệt đối **không nhúng secret tĩnh trong `apps/web`** để giả lập trusted server. | **VERIFIED** |
+| 15 | **Concurrency & Row-Level Locking (Task 014-A)** | Mọi mutation nhân vật đều thực thi trong `prisma.$transaction(...)` kèm `SELECT id FROM characters WHERE id = $1::uuid AND deleted_at IS NULL FOR UPDATE` + `updateMany` có điều kiện nguyên tử. Đã kiểm chứng thực tế với 10 request song song nhận thưởng Quest, 10 request song song nhận thưởng Dungeon, 19 request song song cộng điểm thuộc tính và 5 request song song dùng Potion: **0 double-claim, 0 số âm, 0 race exploit**. | **VERIFIED** |
+| 16 | **HP Self-Heal Prevention (Task 014-A)** | `PATCH /api/characters/:id` chỉ cho phép đồng bộ giảm `currentHp` (`<= persisted currentHp`), chặn triệt để client tự hồi đầy HP miễn phí không qua Health Potion. | **VERIFIED** |
 
 ---
 
-## 2. Khuyến nghị Tăng cường cho Giai đoạn Production (Sau Task 014)
+## 2. Khuyến nghị & Giới hạn Trung thực (Sau Task 014-A)
 
 1. **HTTPS & HttpOnly Secure Cookie:** Khi triển khai lên môi trường Internet, chuyển lưu token từ `sessionStorage` sang `HttpOnly + Secure + SameSite=Strict` cookie kết hợp cơ chế Refresh Token xoay vòng.
-2. **Redis-backed Rate Limiting & Session Cache:** Khi mở rộng nhiều node API/Realtime, chuyển store của `express-rate-limit` sang Redis để đồng bộ giới hạn toàn cụm.
-3. **Server-Authoritative Combat & Movement (Colyseus):** Ở Task 014, combat vẫn chạy ở client prototype trước khi tích hợp đồng bộ phòng chơi server-authoritative ở các task multiplayer tiếp theo; khi triển khai server-side combat, chuyển quyền gọi `recordEnemyKill` & `recordWaveClear` từ REST client sang nội bộ máy chủ Colyseus.
+2. **Redis-backed Rate Limiting & Distributed Dungeon State:** Khi mở rộng nhiều node API/Realtime, chuyển store của `express-rate-limit` và `ServerDungeonStateRegistry` sang Redis.
+3. **Server-Authoritative Combat & Movement (Colyseus — Chưa triển khai trong Task 014-A):** Vì chưa có máy chủ chiến đấu Colyseus, **chưa thể tuyên bố Dungeon hay Combat đã chống gian lận hoàn chỉnh end-to-end**; tuy nhiên bề mặt gian lận REST HTTP đã bị đóng triệt để và interface `IAuthoritativeGameplaySink` đã sẵn sàng để Colyseus đẩy sự kiện thật ở task tiếp theo.
 4. **Database Least-Privilege Role:** Tạo riêng PostgreSQL role không phải superuser (`iro_app`) chỉ có quyền `SELECT/INSERT/UPDATE/DELETE` trên schema `public` cho môi trường production.

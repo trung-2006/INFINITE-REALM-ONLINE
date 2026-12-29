@@ -2,10 +2,8 @@ import { prisma } from "@infinite-realm/database";
 import type { EquipmentSlotDTO, FullCharacterSnapshotDTO } from "@infinite-realm/shared";
 import { ENV } from "../config/env.js";
 import {
-  applyExpGain,
   computeFinalCharacterStats,
   PROGRESSION_RULES,
-  SERVER_ENEMY_EXP_BY_PRESET,
   SERVER_ITEM_CATALOG,
 } from "../config/gameCatalog.js";
 import { CharacterRepository } from "../repositories/CharacterRepository.js";
@@ -29,9 +27,14 @@ const VALID_ZONES = new Set([
 ]);
 
 /**
- * Authoritative Player Persistence & Mutation Service.
- * Every multi-table update executes inside prisma.$transaction(...) with strict ownership checks,
- * optimistic version control, and server-side rule enforcement (never trusting client Gold/EXP/Level/Stats).
+ * Authoritative Player Action Persistence Service (PLAYER_ACTION tier ONLY — Task 014-A).
+ *
+ * Security Invariants:
+ * - Every multi-table mutation runs inside prisma.$transaction(...) with a PostgreSQL
+ *   row-level FOR UPDATE lock on the character row (eliminating concurrent race exploits).
+ * - NEVER contains arbitrary addItem, client enemy-kill EXP, arbitrary quest delta,
+ *   client dungeon wave-clear, or client dungeon completion methods. Those belong
+ *   exclusively to ServerGameplayAuthorityService (SERVER_EVENT tier).
  */
 export class PlayerSaveService {
   private readonly characterRepo = new CharacterRepository();
@@ -105,6 +108,7 @@ export class PlayerSaveService {
     }
 
     return prisma.$transaction(async (tx) => {
+      await this.characterRepo.lockCharacterRow(characterId, tx);
       const current = await this.characterRepo.findOwnedFullById(characterId, userId, tx);
       if (!current) {
         throw new AppError(404, "CHARACTER_NOT_FOUND", "Nhân vật không tồn tại.");
@@ -145,9 +149,12 @@ export class PlayerSaveService {
           current.stats,
           current.equipments.map((e) => e.itemId),
         );
+        // Anti-self-heal hardening: PATCH may persist HP loss (<= persisted currentHp),
+        // NEVER increase HP above persisted currentHp (healing requires consumable or server event).
+        const maxAllowedPatchHp = Math.min(finalStats.maxHp, current.stats.currentHp);
         const safeHp =
           input.currentHp !== undefined
-            ? Math.max(0, Math.min(finalStats.maxHp, Math.round(input.currentHp)))
+            ? Math.max(0, Math.min(maxAllowedPatchHp, Math.round(input.currentHp)))
             : current.stats.currentHp;
         const safeMp =
           input.currentMp !== undefined
@@ -180,6 +187,7 @@ export class PlayerSaveService {
     await this.assertOwnership(characterId, userId);
 
     return prisma.$transaction(async (tx) => {
+      await this.characterRepo.lockCharacterRow(characterId, tx);
       const prog = await tx.characterProgression.findUnique({ where: { characterId } });
       const stats = await tx.characterStats.findUnique({ where: { characterId } });
       if (!prog || !stats) {
@@ -196,10 +204,14 @@ export class PlayerSaveService {
         );
       }
 
-      await tx.characterProgression.update({
-        where: { characterId },
+      const guard = await tx.characterProgression.updateMany({
+        where: { characterId, attributePoints: { gt: 0 } },
         data: { attributePoints: { decrement: 1 } },
       });
+      if (guard.count === 0) {
+        throw new AppError(409, "NO_ATTRIBUTE_POINTS", "Không còn điểm thuộc tính khả dụng.");
+      }
+
       await tx.characterStats.update({
         where: { characterId },
         data: { [attribute]: { increment: 1 } },
@@ -213,63 +225,6 @@ export class PlayerSaveService {
     });
   }
 
-  /**
-   * Authoritative kill reward: server looks up EXP from enemyPreset (ignores any client EXP numbers).
-   */
-  public async recordEnemyKill(
-    characterId: string,
-    userId: string,
-    enemyPreset: string,
-  ): Promise<FullCharacterSnapshotDTO> {
-    await this.assertOwnership(characterId, userId);
-    const expReward = SERVER_ENEMY_EXP_BY_PRESET[enemyPreset];
-    if (!expReward) {
-      throw new AppError(400, "INVALID_ENEMY_PRESET", `Loại quái "${enemyPreset}" không hợp lệ.`);
-    }
-
-    return prisma.$transaction(async (tx) => {
-      const prog = await tx.characterProgression.findUnique({ where: { characterId } });
-      if (!prog) {
-        throw new AppError(404, "CHARACTER_NOT_FOUND", "Không tìm thấy tiến trình nhân vật.");
-      }
-      const next = applyExpGain(prog.level, prog.exp, prog.attributePoints, expReward);
-      await tx.characterProgression.update({
-        where: { characterId },
-        data: {
-          level: next.level,
-          exp: next.exp,
-          attributePoints: next.attributePoints,
-          totalKills: { increment: 1 },
-          unlockedSkillIds: next.unlockedSkillIds,
-        },
-      });
-      await tx.character.update({
-        where: { id: characterId },
-        data: { version: { increment: 1 } },
-      });
-
-      return this.loadService.loadOwnedCharacter(characterId, userId, tx);
-    });
-  }
-
-  public async addInventoryItem(
-    characterId: string,
-    userId: string,
-    itemId: string,
-    quantity: number,
-    metadata?: Record<string, unknown>,
-  ): Promise<FullCharacterSnapshotDTO> {
-    await this.assertOwnership(characterId, userId);
-    return prisma.$transaction(async (tx) => {
-      await this.inventoryRepo.addItemStrict(characterId, itemId, quantity, metadata, tx);
-      await tx.character.update({
-        where: { id: characterId },
-        data: { version: { increment: 1 } },
-      });
-      return this.loadService.loadOwnedCharacter(characterId, userId, tx);
-    });
-  }
-
   public async removeInventoryItem(
     characterId: string,
     userId: string,
@@ -278,6 +233,7 @@ export class PlayerSaveService {
   ): Promise<FullCharacterSnapshotDTO> {
     await this.assertOwnership(characterId, userId);
     return prisma.$transaction(async (tx) => {
+      await this.characterRepo.lockCharacterRow(characterId, tx);
       await this.inventoryRepo.removeItemBySlot(characterId, slotIndex, quantity, tx);
       await tx.character.update({
         where: { id: characterId },
@@ -294,6 +250,7 @@ export class PlayerSaveService {
   ): Promise<FullCharacterSnapshotDTO> {
     await this.assertOwnership(characterId, userId);
     return prisma.$transaction(async (tx) => {
+      await this.characterRepo.lockCharacterRow(characterId, tx);
       const record = await this.characterRepo.findOwnedFullById(characterId, userId, tx);
       if (!record || !record.stats || !record.inventory) {
         throw new AppError(404, "CHARACTER_NOT_FOUND", "Không tìm thấy dữ liệu nhân vật.");
@@ -355,6 +312,7 @@ export class PlayerSaveService {
   ): Promise<FullCharacterSnapshotDTO> {
     await this.assertOwnership(characterId, userId);
     return prisma.$transaction(async (tx) => {
+      await this.characterRepo.lockCharacterRow(characterId, tx);
       const prog = await tx.characterProgression.findUnique({ where: { characterId } });
       if (!prog) {
         throw new AppError(404, "CHARACTER_NOT_FOUND", "Không tìm thấy tiến trình nhân vật.");
@@ -375,6 +333,7 @@ export class PlayerSaveService {
   ): Promise<FullCharacterSnapshotDTO> {
     await this.assertOwnership(characterId, userId);
     return prisma.$transaction(async (tx) => {
+      await this.characterRepo.lockCharacterRow(characterId, tx);
       await this.equipmentRepo.unequipSlot(characterId, slot, tx);
       await tx.character.update({
         where: { id: characterId },
@@ -391,21 +350,8 @@ export class PlayerSaveService {
   ): Promise<FullCharacterSnapshotDTO> {
     await this.assertOwnership(characterId, userId);
     return prisma.$transaction(async (tx) => {
+      await this.characterRepo.lockCharacterRow(characterId, tx);
       await this.questRepo.acceptQuest(characterId, questId, tx);
-      return this.loadService.loadOwnedCharacter(characterId, userId, tx);
-    });
-  }
-
-  public async recordQuestProgress(
-    characterId: string,
-    userId: string,
-    questId: string,
-    objectiveId: string,
-    delta = 1,
-  ): Promise<FullCharacterSnapshotDTO> {
-    await this.assertOwnership(characterId, userId);
-    return prisma.$transaction(async (tx) => {
-      await this.questRepo.incrementObjective(characterId, questId, objectiveId, delta, tx);
       return this.loadService.loadOwnedCharacter(characterId, userId, tx);
     });
   }
@@ -417,6 +363,7 @@ export class PlayerSaveService {
   ): Promise<FullCharacterSnapshotDTO> {
     await this.assertOwnership(characterId, userId);
     return prisma.$transaction(async (tx) => {
+      await this.characterRepo.lockCharacterRow(characterId, tx);
       await this.questRepo.claimRewardAtomic(characterId, questId, tx);
       return this.loadService.loadOwnedCharacter(characterId, userId, tx);
     });
@@ -425,32 +372,8 @@ export class PlayerSaveService {
   public async startDungeon(characterId: string, userId: string, dungeonId: string) {
     await this.assertOwnership(characterId, userId);
     return prisma.$transaction(async (tx) => {
+      await this.characterRepo.lockCharacterRow(characterId, tx);
       return this.dungeonRepo.startRun(characterId, dungeonId, tx);
-    });
-  }
-
-  public async recordDungeonWave(
-    characterId: string,
-    userId: string,
-    instanceId: string,
-    waveNumber: number,
-  ): Promise<void> {
-    await this.assertOwnership(characterId, userId);
-    await prisma.$transaction(async (tx) => {
-      await this.dungeonRepo.recordWaveClear(characterId, instanceId, waveNumber, tx);
-    });
-  }
-
-  public async completeDungeon(
-    characterId: string,
-    userId: string,
-    instanceId: string,
-  ): Promise<{ readonly completionTimeSeconds: number; readonly character: FullCharacterSnapshotDTO }> {
-    await this.assertOwnership(characterId, userId);
-    return prisma.$transaction(async (tx) => {
-      const done = await this.dungeonRepo.completeRun(characterId, instanceId, tx);
-      const character = await this.loadService.loadOwnedCharacter(characterId, userId, tx);
-      return { completionTimeSeconds: done.completionTimeSeconds, character };
     });
   }
 
@@ -461,6 +384,7 @@ export class PlayerSaveService {
   ): Promise<FullCharacterSnapshotDTO> {
     await this.assertOwnership(characterId, userId);
     return prisma.$transaction(async (tx) => {
+      await this.characterRepo.lockCharacterRow(characterId, tx);
       await this.dungeonRepo.claimRewardAtomic(characterId, instanceId, tx);
       return this.loadService.loadOwnedCharacter(characterId, userId, tx);
     });

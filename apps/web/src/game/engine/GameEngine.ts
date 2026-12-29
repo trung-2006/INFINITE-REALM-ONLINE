@@ -286,11 +286,9 @@ export class GameEngine {
             deathCycleId: enemy.getDeathCycleCount(),
           });
           this.dungeonManager.onEnemyKilled(enemy);
-          if (this.authToken && this.persistedCharacterId) {
-            void playerApi
-              .recordEnemyKill(this.authToken, this.persistedCharacterId, enemy.config.visual.preset)
-              .catch(() => {});
-          }
+          // Task 014-A: Enemy kill EXP, loot grants, quest progress, and dungeon wave clears
+          // are strictly SERVER_EVENT operations (never reported directly by client HTTP).
+          // Persistent kill/loot sync will be driven by Colyseus authoritative combat in Task 015+.
           const drops = this.lootDropManager.spawnLootForEnemy(enemy);
           if (drops.length > 0) {
             const label = drops.map((d) => `${d.item.name} ×${d.getQuantity()}`).join(", ");

@@ -81,6 +81,34 @@ export class CharacterRepository {
     });
   }
 
+  public async findFullByIdInternal(
+    characterId: string,
+    db: DbClient = prisma,
+  ): Promise<FullCharacterRecord | null> {
+    return db.character.findFirst({
+      where: { id: characterId, deletedAt: null },
+      include: FULL_CHARACTER_INCLUDE,
+    });
+  }
+
+  /**
+   * Acquires a PostgreSQL row-level FOR UPDATE lock on the character row inside an active
+   * Prisma transaction. Serializes concurrent mutations for the same character (e.g.
+   * simultaneous reward claims, attribute allocation, potion consumption, equipment swaps)
+   * without blocking other characters.
+   */
+  public async lockCharacterRow(
+    characterId: string,
+    tx: Prisma.TransactionClient,
+  ): Promise<boolean> {
+    const rows = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM characters
+      WHERE id = ${characterId}::uuid AND deleted_at IS NULL
+      FOR UPDATE
+    `;
+    return rows.length > 0;
+  }
+
   /**
    * Creates Character + CharacterStats + CharacterProgression + Inventory (30 slots + starter items)
    * + all 4 Floor 1 CharacterQuests & Objectives atomically inside one transaction.

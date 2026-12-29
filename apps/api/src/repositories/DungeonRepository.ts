@@ -5,6 +5,135 @@ import { AppError } from "../utils/errors.js";
 import type { DbClient } from "./CharacterRepository.js";
 import { InventoryRepository } from "./InventoryRepository.js";
 
+export interface ServerDungeonRuntimeState {
+  readonly instanceId: string;
+  readonly characterId: string;
+  readonly dungeonId: string;
+  currentWaveNumber: number;
+  remainingByPreset: Record<string, number>;
+  wavesVerifiedCount: number;
+  bossRemaining: number;
+  bossDefeated: boolean;
+}
+
+/**
+ * Server-owned authoritative Dungeon wave & boss combat state tracker.
+ * Prevents clients from forging wave-clear or completion proofs without verified kills.
+ * NOTE: Until Colyseus authoritative combat drives ServerGameplayAuthorityService in real time,
+ * this registry enforces strict server-side wave state verification for all trusted server events.
+ */
+class ServerDungeonStateRegistry {
+  private readonly instances = new Map<string, ServerDungeonRuntimeState>();
+
+  public initialize(instanceId: string, characterId: string, dungeonId: string): void {
+    const spec = SERVER_DUNGEON_CATALOG[dungeonId];
+    if (!spec || spec.waves.length === 0) {
+      return;
+    }
+    // Remove any older instance for this character
+    for (const [id, st] of this.instances.entries()) {
+      if (st.characterId === characterId) {
+        this.instances.delete(id);
+      }
+    }
+    const firstWave = spec.waves[0];
+    if (!firstWave) {
+      return;
+    }
+    this.instances.set(instanceId, {
+      instanceId,
+      characterId,
+      dungeonId,
+      currentWaveNumber: firstWave.waveNumber,
+      remainingByPreset: { ...firstWave.enemies },
+      wavesVerifiedCount: 0,
+      bossRemaining: 1,
+      bossDefeated: false,
+    });
+  }
+
+  public get(instanceId: string): ServerDungeonRuntimeState | undefined {
+    return this.instances.get(instanceId);
+  }
+
+  public recordVerifiedKill(
+    instanceId: string,
+    characterId: string,
+    enemyPreset: string,
+  ): { readonly waveCleared?: number; readonly bossDefeated?: boolean } {
+    const state = this.instances.get(instanceId);
+    if (!state || state.characterId !== characterId) {
+      throw new AppError(403, "INVALID_DUNGEON_INSTANCE", "Phiên Dungeon không hoạt động trên server.");
+    }
+    const spec = SERVER_DUNGEON_CATALOG[state.dungeonId];
+    if (!spec) {
+      throw new AppError(404, "DUNGEON_NOT_FOUND", "Không tìm thấy cấu hình Dungeon.");
+    }
+
+    // If all waves cleared, only the Boss remains
+    if (state.wavesVerifiedCount >= spec.totalWaves) {
+      if (enemyPreset !== spec.bossPreset) {
+        throw new AppError(409, "UNEXPECTED_DUNGEON_ENEMY", "Tất cả đợt quái đã xong, chỉ còn Boss.");
+      }
+      if (state.bossRemaining <= 0) {
+        throw new AppError(409, "BOSS_ALREADY_DEFEATED", "Boss của phiên Dungeon này đã bị hạ gục.");
+      }
+      state.bossRemaining -= 1;
+      state.bossDefeated = true;
+      return { bossDefeated: true };
+    }
+
+    const remaining = state.remainingByPreset[enemyPreset] ?? 0;
+    if (remaining <= 0) {
+      throw new AppError(
+        409,
+        "UNEXPECTED_WAVE_ENEMY",
+        `Đợt ${state.currentWaveNumber} không còn quái loại "${enemyPreset}".`,
+      );
+    }
+    state.remainingByPreset[enemyPreset] = remaining - 1;
+
+    const totalLeft = Object.values(state.remainingByPreset).reduce((sum, n) => sum + n, 0);
+    if (totalLeft === 0) {
+      const clearedWave = state.currentWaveNumber;
+      state.wavesVerifiedCount = clearedWave;
+      const nextWave = spec.waves.find((w) => w.waveNumber === clearedWave + 1);
+      if (nextWave) {
+        state.currentWaveNumber = nextWave.waveNumber;
+        state.remainingByPreset = { ...nextWave.enemies };
+      } else {
+        state.remainingByPreset = {};
+      }
+      return { waveCleared: clearedWave };
+    }
+
+    return {};
+  }
+
+  public isWaveVerifiedCleared(instanceId: string, characterId: string, waveNumber: number): boolean {
+    const state = this.instances.get(instanceId);
+    return Boolean(state && state.characterId === characterId && state.wavesVerifiedCount >= waveNumber);
+  }
+
+  public isBossVerifiedDefeated(instanceId: string, characterId: string): boolean {
+    const state = this.instances.get(instanceId);
+    const spec = state ? SERVER_DUNGEON_CATALOG[state.dungeonId] : undefined;
+    return Boolean(
+      state &&
+        spec &&
+        state.characterId === characterId &&
+        state.wavesVerifiedCount >= spec.totalWaves &&
+        state.bossDefeated,
+    );
+  }
+
+  public remove(instanceId: string): void {
+    this.instances.delete(instanceId);
+  }
+}
+
+export const serverDungeonStateRegistry = new ServerDungeonStateRegistry();
+
 export class DungeonRepository {
   private readonly inventoryRepo = new InventoryRepository();
 
@@ -52,6 +181,8 @@ export class DungeonRepository {
         bossDefeated: false,
       },
     });
+
+    serverDungeonStateRegistry.initialize(instanceId, characterId, dungeonId);
 
     return { instanceId, dungeonId };
   }

@@ -38,6 +38,32 @@ export class InventoryRepository {
     }
 
     const occupied = new Map(inventory.items.map((row) => [row.slotIndex, { ...row }]));
+
+    // Pre-validate total available capacity BEFORE any DB writes so INVENTORY_FULL is 100% side-effect free
+    let capacityNeeded = quantity;
+    if (spec.stackable) {
+      for (const row of inventory.items) {
+        if (capacityNeeded <= 0) break;
+        if (row.itemId === itemId && row.quantity < spec.maxStack) {
+          capacityNeeded -= Math.min(capacityNeeded, spec.maxStack - row.quantity);
+        }
+      }
+    }
+    if (capacityNeeded > 0) {
+      let emptySlots = 0;
+      for (let slot = 0; slot < inventory.capacity; slot++) {
+        if (!occupied.has(slot)) emptySlots += 1;
+      }
+      const perSlotCapacity = spec.stackable ? spec.maxStack : 1;
+      if (emptySlots * perSlotCapacity < capacityNeeded) {
+        throw new AppError(
+          409,
+          "INVENTORY_FULL",
+          `Túi đồ đã đầy (${inventory.capacity} ô) — không thể thêm ${spec.name} ×${quantity}.`,
+        );
+      }
+    }
+
     let remaining = quantity;
 
     // 1. Fill existing stacks if stackable

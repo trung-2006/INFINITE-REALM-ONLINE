@@ -59,75 +59,103 @@ export class QuestRepository {
       }
     }
 
-    await db.characterQuest.update({
-      where: { id: row.id },
+    const accepted = await db.characterQuest.updateMany({
+      where: { id: row.id, state: QuestState.AVAILABLE },
       data: {
         state: QuestState.ACTIVE,
         acceptedAt: new Date(),
       },
     });
+    if (accepted.count === 0) {
+      throw new AppError(409, "QUEST_NOT_AVAILABLE", `Nhiệm vụ "${questId}" đã thay đổi trạng thái.`);
+    }
   }
 
   /**
-   * Advances a single objective by a validated increment (+1..+3 max per call) on an ACTIVE quest.
-   * Rejects arbitrary client count overrides or edits to LOCKED/AVAILABLE/CLAIMED quests.
+   * Authoritative server-only quest progression triggered strictly by verified gameplay events
+   * (KILL_ENEMY, COLLECT_ITEM from verified loot, TALK_TO_NPC).
+   * NEVER accepts arbitrary client questId/objectiveId/delta payloads.
    */
-  public async incrementObjective(
+  public async applyVerifiedGameplayEvent(
     characterId: string,
-    questId: string,
-    objectiveId: string,
-    delta: number,
+    event:
+      | { readonly type: "KILL_ENEMY"; readonly enemyPreset: string; readonly count: number }
+      | { readonly type: "COLLECT_ITEM"; readonly itemId: string; readonly count: number }
+      | { readonly type: "TALK_TO_NPC"; readonly npcId: string },
     db: DbClient = prisma,
-  ): Promise<void> {
-    if (!Number.isInteger(delta) || delta < 1 || delta > 3) {
-      throw new AppError(400, "INVALID_PROGRESS_DELTA", "Tiến độ mục tiêu không hợp lệ.");
-    }
-
-    const row = await db.characterQuest.findUnique({
-      where: { characterId_questId: { characterId, questId } },
+  ): Promise<string[]> {
+    const activeQuests = await db.characterQuest.findMany({
+      where: { characterId, state: QuestState.ACTIVE },
       include: { objectives: true },
     });
-    if (!row) {
-      throw new AppError(404, "QUEST_NOT_FOUND", `Không tìm thấy nhiệm vụ "${questId}".`);
+    if (activeQuests.length === 0) {
+      return [];
     }
-    if (row.state !== QuestState.ACTIVE) {
-      throw new AppError(
-        409,
-        "QUEST_NOT_ACTIVE",
-        `Chỉ có thể cập nhật tiến độ cho nhiệm vụ đang ACTIVE (hiện tại: ${row.state}).`,
+
+    const incrementBy = event.type === "TALK_TO_NPC" ? 1 : Math.max(0, Math.floor(event.count));
+    if (incrementBy <= 0) {
+      return [];
+    }
+
+    const targetId =
+      event.type === "KILL_ENEMY"
+        ? event.enemyPreset
+        : event.type === "COLLECT_ITEM"
+          ? event.itemId
+          : event.npcId;
+
+    const completedQuestIds: string[] = [];
+
+    for (const row of activeQuests) {
+      const spec = SERVER_QUEST_BY_ID[row.questId];
+      if (!spec) continue;
+
+      let touched = false;
+      const updatedCompletion = new Map<string, boolean>(
+        row.objectives.map((o) => [o.id, o.completed]),
       );
+
+      for (const objSpec of spec.objectives) {
+        if (objSpec.type !== event.type || objSpec.targetId !== targetId) {
+          continue;
+        }
+        const objRow = row.objectives.find((o) => o.objectiveId === objSpec.id);
+        if (!objRow || objRow.completed) {
+          continue;
+        }
+        const nextCount = Math.min(objRow.requiredCount, objRow.currentCount + incrementBy);
+        const nextCompleted = nextCount >= objRow.requiredCount;
+        await db.characterQuestObjective.update({
+          where: { id: objRow.id },
+          data: {
+            currentCount: nextCount,
+            completed: nextCompleted,
+          },
+        });
+        updatedCompletion.set(objRow.id, nextCompleted);
+        touched = true;
+      }
+
+      if (touched) {
+        const allDone = row.objectives.every((o) => updatedCompletion.get(o.id) === true);
+        if (allDone) {
+          await db.characterQuest.update({
+            where: { id: row.id },
+            data: {
+              state: QuestState.COMPLETED,
+              completedAt: new Date(),
+            },
+          });
+          completedQuestIds.push(row.questId);
+        }
+      }
     }
 
-    const obj = row.objectives.find((o) => o.objectiveId === objectiveId);
-    if (!obj) {
-      throw new AppError(404, "OBJECTIVE_NOT_FOUND", `Mục tiêu "${objectiveId}" không tồn tại.`);
-    }
-
-    const nextCount = Math.min(obj.requiredCount, obj.currentCount + delta);
-    const nextCompleted = nextCount >= obj.requiredCount;
-
-    await db.characterQuestObjective.update({
-      where: { id: obj.id },
-      data: {
-        currentCount: nextCount,
-        completed: nextCompleted,
-      },
-    });
-
-    // Re-evaluate all objectives for completion
-    const allDone = row.objectives.every((o) =>
-      o.id === obj.id ? nextCompleted : o.completed,
-    );
-    if (allDone) {
-      await db.characterQuest.update({
-        where: { id: row.id },
-        data: {
-          state: QuestState.COMPLETED,
-          completedAt: new Date(),
-        },
-      });
+    if (completedQuestIds.length > 0) {
       await this.unlockDependentQuests(characterId, db);
     }
+
+    return completedQuestIds;
   }
 
   /**

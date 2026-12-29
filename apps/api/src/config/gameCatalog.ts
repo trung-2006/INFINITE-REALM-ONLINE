@@ -287,11 +287,19 @@ export const STARTER_INVENTORY_ITEMS: readonly {
   { slotIndex: 7, itemId: "equip_wolf_fang_necklace", quantity: 1 },
 ];
 
+export type ServerQuestObjectiveType =
+  | "TALK_TO_NPC"
+  | "KILL_ENEMY"
+  | "COLLECT_ITEM"
+  | "COMPLETE_QUEST";
+
 export interface ServerQuestSpec {
   readonly id: string;
   readonly prerequisiteQuestIds: readonly string[];
   readonly objectives: readonly {
     readonly id: string;
+    readonly type: ServerQuestObjectiveType;
+    readonly targetId: string;
     readonly requiredCount: number;
   }[];
   readonly rewards: {
@@ -305,29 +313,55 @@ export const SERVER_QUEST_CATALOG: readonly ServerQuestSpec[] = [
   {
     id: "quest_welcome_aethelgard",
     prerequisiteQuestIds: [],
-    objectives: [{ id: "obj_talk_aeliana", requiredCount: 1 }],
+    objectives: [
+      {
+        id: "obj_talk_aeliana",
+        type: "TALK_TO_NPC",
+        targetId: "npc_aethelgard_guide_001",
+        requiredCount: 1,
+      },
+    ],
     rewards: { exp: 50, gold: 20, items: [] },
   },
   {
     id: "quest_first_hunt",
     prerequisiteQuestIds: [],
-    objectives: [{ id: "obj_kill_forest_wolf", requiredCount: 3 }],
+    objectives: [
+      {
+        id: "obj_kill_forest_wolf",
+        type: "KILL_ENEMY",
+        targetId: "forest_wolf",
+        requiredCount: 3,
+      },
+    ],
     rewards: { exp: 100, gold: 40, items: [] },
   },
   {
     id: "quest_wolf_hunter",
     prerequisiteQuestIds: [],
-    objectives: [{ id: "obj_collect_wolf_fang", requiredCount: 3 }],
+    objectives: [
+      {
+        id: "obj_collect_wolf_fang",
+        type: "COLLECT_ITEM",
+        targetId: "item_wolf_fang",
+        requiredCount: 3,
+      },
+    ],
     rewards: { exp: 150, gold: 60, items: [] },
   },
   {
     id: "quest_new_beginning",
     prerequisiteQuestIds: ["quest_welcome_aethelgard", "quest_first_hunt", "quest_wolf_hunter"],
     objectives: [
-      { id: "obj_done_q1", requiredCount: 1 },
-      { id: "obj_done_q2", requiredCount: 1 },
-      { id: "obj_done_q3", requiredCount: 1 },
-      { id: "obj_report_aeliana", requiredCount: 1 },
+      { id: "obj_done_q1", type: "COMPLETE_QUEST", targetId: "quest_welcome_aethelgard", requiredCount: 1 },
+      { id: "obj_done_q2", type: "COMPLETE_QUEST", targetId: "quest_first_hunt", requiredCount: 1 },
+      { id: "obj_done_q3", type: "COMPLETE_QUEST", targetId: "quest_wolf_hunter", requiredCount: 1 },
+      {
+        id: "obj_report_aeliana",
+        type: "TALK_TO_NPC",
+        targetId: "npc_aethelgard_guide_001",
+        requiredCount: 1,
+      },
     ],
     rewards: {
       exp: 200,
@@ -341,9 +375,16 @@ export const SERVER_QUEST_BY_ID: Readonly<Record<string, ServerQuestSpec>> = Obj
   SERVER_QUEST_CATALOG.map((q) => [q.id, q]),
 );
 
+export interface ServerDungeonWaveSpec {
+  readonly waveNumber: number;
+  readonly enemies: Readonly<Record<string, number>>;
+}
+
 export interface ServerDungeonSpec {
   readonly id: string;
   readonly totalWaves: number;
+  readonly waves: readonly ServerDungeonWaveSpec[];
+  readonly bossPreset: string;
   readonly rewards: {
     readonly exp: number;
     readonly gold: number;
@@ -355,6 +396,12 @@ export const SERVER_DUNGEON_CATALOG: Readonly<Record<string, ServerDungeonSpec>>
   dungeon_aethelgard_ancient_ruins: {
     id: "dungeon_aethelgard_ancient_ruins",
     totalWaves: 3,
+    waves: [
+      { waveNumber: 1, enemies: { dungeon_wolf: 3 } },
+      { waveNumber: 2, enemies: { dungeon_wolf: 2, skeleton_guard: 2 } },
+      { waveNumber: 3, enemies: { skeleton_guard: 2, ancient_guardian_elite: 1 } },
+    ],
+    bossPreset: "ancient_ruin_guardian_boss",
     rewards: {
       exp: 350,
       gold: 150,
@@ -373,6 +420,61 @@ export const SERVER_ENEMY_EXP_BY_PRESET: Readonly<Record<string, number>> = {
   skeleton_guard: 35,
   ancient_guardian_elite: 65,
   ancient_ruin_guardian_boss: 150,
+};
+
+export interface ServerLootTableEntry {
+  readonly itemId: string;
+  readonly dropChance: number;
+  readonly minQuantity: number;
+  readonly maxQuantity: number;
+}
+
+export const SERVER_ENEMY_LOOT_TABLE: Readonly<Record<string, readonly ServerLootTableEntry[]>> = {
+  forest_wolf: [
+    { itemId: "item_wolf_fang", dropChance: 0.6, minQuantity: 1, maxQuantity: 2 },
+    { itemId: "item_wolf_pelt", dropChance: 0.25, minQuantity: 1, maxQuantity: 1 },
+  ],
+  dungeon_wolf: [
+    { itemId: "item_wolf_fang", dropChance: 0.5, minQuantity: 1, maxQuantity: 1 },
+    { itemId: "item_ancient_fragment", dropChance: 0.35, minQuantity: 1, maxQuantity: 1 },
+  ],
+  skeleton_guard: [
+    { itemId: "item_ancient_fragment", dropChance: 0.55, minQuantity: 1, maxQuantity: 2 },
+  ],
+  ancient_guardian_elite: [
+    { itemId: "item_ancient_fragment", dropChance: 0.8, minQuantity: 1, maxQuantity: 2 },
+    { itemId: "item_guardian_armor_fragment", dropChance: 0.45, minQuantity: 1, maxQuantity: 1 },
+  ],
+  ancient_ruin_guardian_boss: [
+    { itemId: "item_ancient_guardian_core", dropChance: 1.0, minQuantity: 1, maxQuantity: 1 },
+  ],
+};
+
+export function rollServerLootForEnemy(
+  enemyPreset: string,
+  rng: () => number = Math.random,
+): { readonly itemId: string; readonly quantity: number }[] {
+  const entries = SERVER_ENEMY_LOOT_TABLE[enemyPreset];
+  if (!entries) {
+    return [];
+  }
+  const drops: { itemId: string; quantity: number }[] = [];
+  for (const entry of entries) {
+    if (rng() <= entry.dropChance) {
+      const span = Math.max(0, entry.maxQuantity - entry.minQuantity);
+      const quantity = entry.minQuantity + (span > 0 ? Math.floor(rng() * (span + 1)) : 0);
+      if (quantity > 0) {
+        drops.push({ itemId: entry.itemId, quantity });
+      }
+    }
+  }
+  return drops;
+}
+
+export const SERVER_NPC_CATALOG: Readonly<Record<string, { readonly id: string; readonly zoneId: string }>> = {
+  npc_aethelgard_guide_001: { id: "npc_aethelgard_guide_001", zoneId: "STARTING_CITY" },
+  npc_blacksmith_001: { id: "npc_blacksmith_001", zoneId: "STARTING_CITY" },
+  npc_scholar_001: { id: "npc_scholar_001", zoneId: "STARTING_CITY" },
 };
 
 /**

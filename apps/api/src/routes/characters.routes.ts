@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { LOCKED_SERVER_EVENT_HTTP_PATHS } from "../authority/EndpointClassification.js";
 import { requireAuth } from "../middleware/authMiddleware.js";
 import { PlayerLoadService } from "../services/PlayerLoadService.js";
 import { PlayerSaveService } from "../services/PlayerSaveService.js";
@@ -46,16 +47,6 @@ const allocateAttrSchema = z.object({
   attribute: z.enum(["str", "vit", "agi", "dex"]),
 });
 
-const enemyKillSchema = z.object({
-  enemyPreset: z.string().min(1).max(64),
-});
-
-const addItemSchema = z.object({
-  itemId: z.string().min(1).max(64),
-  quantity: z.number().int().positive().max(99),
-  metadata: z.record(z.unknown()).optional(),
-});
-
 const removeItemSchema = z.object({
   slotIndex: z.number().int().min(0).max(29),
   quantity: z.number().int().positive().max(99),
@@ -74,18 +65,8 @@ const unequipSchema = z.object({
   slot: z.enum(["WEAPON", "HELMET", "CHEST", "GLOVES", "BOOTS", "ACCESSORY"]),
 });
 
-const questProgressSchema = z.object({
-  objectiveId: z.string().min(1).max(64),
-  delta: z.number().int().min(1).max(3).default(1),
-});
-
 const startDungeonSchema = z.object({
   dungeonId: z.string().min(1).max(64),
-});
-
-const dungeonWaveSchema = z.object({
-  instanceId: z.string().min(1).max(96),
-  waveNumber: z.number().int().min(1).max(10),
 });
 
 const dungeonInstanceSchema = z.object({
@@ -101,6 +82,12 @@ function parseCharId(raw: string | string[] | undefined): string {
   return parsed.data;
 }
 
+/**
+ * Character REST Router — strictly exposes ONLY `READ` and `PLAYER_ACTION` endpoints.
+ * All `SERVER_EVENT` gameplay outcomes (inventory add/loot, enemy kill EXP, quest objective delta,
+ * dungeon wave-clear, dungeon completion) are hard-locked with 403 SERVER_AUTHORITY_REQUIRED
+ * and have ZERO code path reachable from client HTTP.
+ */
 export function createCharactersRouter(
   loadService = new PlayerLoadService(),
   saveService = new PlayerSaveService(),
@@ -108,7 +95,23 @@ export function createCharactersRouter(
   const router = Router();
   router.use(requireAuth);
 
-  // POST /api/characters
+  // ============================================================
+  // HARD-LOCKED SERVER_EVENT ROUTES (Task 014-A Security Hardening)
+  // ============================================================
+  for (const lockedPath of LOCKED_SERVER_EVENT_HTTP_PATHS) {
+    router.all(
+      lockedPath,
+      asyncHandler(async (_req, _res) => {
+        throw new AppError(
+          403,
+          "SERVER_AUTHORITY_REQUIRED",
+          "Thao tác này thuộc quyền SERVER_EVENT và bị khóa đối với client HTTP. Chỉ máy chủ authoritative mới có quyền thực thi.",
+        );
+      }),
+    );
+  }
+
+  // [PLAYER_ACTION] POST /api/characters
   router.post(
     "/",
     asyncHandler(async (req, res) => {
@@ -125,7 +128,7 @@ export function createCharactersRouter(
     }),
   );
 
-  // GET /api/characters
+  // [READ] GET /api/characters
   router.get(
     "/",
     asyncHandler(async (req, res) => {
@@ -134,7 +137,7 @@ export function createCharactersRouter(
     }),
   );
 
-  // GET /api/characters/:id
+  // [READ] GET /api/characters/:id
   router.get(
     "/:id",
     asyncHandler(async (req, res) => {
@@ -144,7 +147,7 @@ export function createCharactersRouter(
     }),
   );
 
-  // PATCH /api/characters/:id (safe fields only; strict schema rejects gold/exp/level tampering!)
+  // [PLAYER_ACTION] PATCH /api/characters/:id (strict safe fields only; rejects gold/exp/level/stats & HP self-heal)
   router.patch(
     "/:id",
     asyncHandler(async (req, res) => {
@@ -162,7 +165,7 @@ export function createCharactersRouter(
     }),
   );
 
-  // DELETE /api/characters/:id (safe soft-delete owned character)
+  // [PLAYER_ACTION] DELETE /api/characters/:id (safe soft-delete owned character)
   router.delete(
     "/:id",
     asyncHandler(async (req, res) => {
@@ -172,7 +175,7 @@ export function createCharactersRouter(
     }),
   );
 
-  // POST /api/characters/:id/attributes/allocate
+  // [PLAYER_ACTION] POST /api/characters/:id/attributes/allocate
   router.post(
     "/:id/attributes/allocate",
     asyncHandler(async (req, res) => {
@@ -190,45 +193,7 @@ export function createCharactersRouter(
     }),
   );
 
-  // POST /api/characters/:id/progression/enemy-kill
-  router.post(
-    "/:id/progression/enemy-kill",
-    asyncHandler(async (req, res) => {
-      const characterId = parseCharId(req.params.id);
-      const parsed = enemyKillSchema.safeParse(req.body);
-      if (!parsed.success) {
-        throw new AppError(400, "VALIDATION_ERROR", "Loại quái không hợp lệ.");
-      }
-      const character = await saveService.recordEnemyKill(
-        characterId,
-        req.auth!.userId,
-        parsed.data.enemyPreset,
-      );
-      res.status(200).json({ character });
-    }),
-  );
-
-  // POST /api/characters/:id/inventory/add
-  router.post(
-    "/:id/inventory/add",
-    asyncHandler(async (req, res) => {
-      const characterId = parseCharId(req.params.id);
-      const parsed = addItemSchema.safeParse(req.body);
-      if (!parsed.success) {
-        throw new AppError(400, "VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Vật phẩm không hợp lệ.");
-      }
-      const character = await saveService.addInventoryItem(
-        characterId,
-        req.auth!.userId,
-        parsed.data.itemId,
-        parsed.data.quantity,
-        parsed.data.metadata,
-      );
-      res.status(200).json({ character });
-    }),
-  );
-
-  // POST /api/characters/:id/inventory/remove
+  // [PLAYER_ACTION] POST /api/characters/:id/inventory/remove
   router.post(
     "/:id/inventory/remove",
     asyncHandler(async (req, res) => {
@@ -247,7 +212,7 @@ export function createCharactersRouter(
     }),
   );
 
-  // POST /api/characters/:id/inventory/use
+  // [PLAYER_ACTION] POST /api/characters/:id/inventory/use
   router.post(
     "/:id/inventory/use",
     asyncHandler(async (req, res) => {
@@ -265,7 +230,7 @@ export function createCharactersRouter(
     }),
   );
 
-  // POST /api/characters/:id/equipment/equip
+  // [PLAYER_ACTION] POST /api/characters/:id/equipment/equip
   router.post(
     "/:id/equipment/equip",
     asyncHandler(async (req, res) => {
@@ -284,7 +249,7 @@ export function createCharactersRouter(
     }),
   );
 
-  // POST /api/characters/:id/equipment/unequip
+  // [PLAYER_ACTION] POST /api/characters/:id/equipment/unequip
   router.post(
     "/:id/equipment/unequip",
     asyncHandler(async (req, res) => {
@@ -302,7 +267,7 @@ export function createCharactersRouter(
     }),
   );
 
-  // POST /api/characters/:id/quests/:questId/accept
+  // [PLAYER_ACTION] POST /api/characters/:id/quests/:questId/accept
   router.post(
     "/:id/quests/:questId/accept",
     asyncHandler(async (req, res) => {
@@ -313,28 +278,7 @@ export function createCharactersRouter(
     }),
   );
 
-  // POST /api/characters/:id/quests/:questId/progress
-  router.post(
-    "/:id/quests/:questId/progress",
-    asyncHandler(async (req, res) => {
-      const characterId = parseCharId(req.params.id);
-      const questId = String(req.params.questId ?? "");
-      const parsed = questProgressSchema.safeParse(req.body);
-      if (!parsed.success) {
-        throw new AppError(400, "VALIDATION_ERROR", "Tiến độ nhiệm vụ không hợp lệ.");
-      }
-      const character = await saveService.recordQuestProgress(
-        characterId,
-        req.auth!.userId,
-        questId,
-        parsed.data.objectiveId,
-        parsed.data.delta,
-      );
-      res.status(200).json({ character });
-    }),
-  );
-
-  // POST /api/characters/:id/quests/:questId/claim
+  // [PLAYER_ACTION] POST /api/characters/:id/quests/:questId/claim
   router.post(
     "/:id/quests/:questId/claim",
     asyncHandler(async (req, res) => {
@@ -345,7 +289,7 @@ export function createCharactersRouter(
     }),
   );
 
-  // POST /api/characters/:id/dungeon/start
+  // [PLAYER_ACTION] POST /api/characters/:id/dungeon/start
   router.post(
     "/:id/dungeon/start",
     asyncHandler(async (req, res) => {
@@ -359,44 +303,7 @@ export function createCharactersRouter(
     }),
   );
 
-  // POST /api/characters/:id/dungeon/wave-clear
-  router.post(
-    "/:id/dungeon/wave-clear",
-    asyncHandler(async (req, res) => {
-      const characterId = parseCharId(req.params.id);
-      const parsed = dungeonWaveSchema.safeParse(req.body);
-      if (!parsed.success) {
-        throw new AppError(400, "VALIDATION_ERROR", "Thông tin đợt quái không hợp lệ.");
-      }
-      await saveService.recordDungeonWave(
-        characterId,
-        req.auth!.userId,
-        parsed.data.instanceId,
-        parsed.data.waveNumber,
-      );
-      res.status(200).json({ status: "ok" });
-    }),
-  );
-
-  // POST /api/characters/:id/dungeon/complete
-  router.post(
-    "/:id/dungeon/complete",
-    asyncHandler(async (req, res) => {
-      const characterId = parseCharId(req.params.id);
-      const parsed = dungeonInstanceSchema.safeParse(req.body);
-      if (!parsed.success) {
-        throw new AppError(400, "VALIDATION_ERROR", "Mã phiên Dungeon không hợp lệ.");
-      }
-      const result = await saveService.completeDungeon(
-        characterId,
-        req.auth!.userId,
-        parsed.data.instanceId,
-      );
-      res.status(200).json(result);
-    }),
-  );
-
-  // POST /api/characters/:id/dungeon/claim
+  // [PLAYER_ACTION] POST /api/characters/:id/dungeon/claim
   router.post(
     "/:id/dungeon/claim",
     asyncHandler(async (req, res) => {
