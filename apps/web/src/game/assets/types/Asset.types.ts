@@ -30,6 +30,7 @@ export type AssetStatus =
 export type SkeletonProfileId =
   | "NONE"
   | "HUMANOID_STANDARD"
+  | "HUMANOID_ANIME_PLAYER"
   | "HUMANOID_CESIUM"
   | "HUMANOID_MIXAMO"
   | "QUADRUPED_FOX";
@@ -60,7 +61,10 @@ export type CanonicalAnimationState =
   | "RUN"
   | "JUMP"
   | "FALL"
+  | "LAND"
   | "ATTACK"
+  | "ATTACK_2"
+  | "SKILL"
   | "HURT"
   | "DEAD"
   | "PATROL"
@@ -118,6 +122,7 @@ export interface AssetPipelineDiagnostics {
   readonly registeredAssets: number;
   readonly cachedContainers: number;
   readonly activeInstances: number;
+  readonly fallbackInstances: number;
   readonly inFlightLoads: number;
   readonly cacheHits: number;
   readonly cacheMisses: number;

@@ -33,6 +33,7 @@ export interface AuthoritativePlayerSnapshot {
   readonly gold: number;
   readonly isDead: boolean;
   readonly battleFocusRemaining: number;
+  readonly equippedSlots: string;
   readonly lastProcessedSeq: number;
 }
 
@@ -201,6 +202,7 @@ export class WorldStateAdapter {
           gold: Math.max(0, Number(raw.gold ?? 0)),
           isDead: Boolean(raw.isDead ?? false),
           battleFocusRemaining: Math.max(0, Number(raw.battleFocusRemaining ?? 0)),
+          equippedSlots: String(raw.equippedSlots ?? ""),
           lastProcessedSeq: Number(raw.lastProcessedSeq ?? 0),
         });
       });

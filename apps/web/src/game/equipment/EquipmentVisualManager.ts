@@ -1,38 +1,55 @@
 import {
+  AbstractMesh,
   Color3,
   Mesh,
   MeshBuilder,
+  PBRMetallicRoughnessMaterial,
   Scene,
   ShadowGenerator,
-  StandardMaterial,
   TransformNode,
   Vector3,
 } from "@babylonjs/core";
+import { GltfCharacterModel } from "../assets/adapters/GltfCharacterModel";
+import type { AssetLoader } from "../assets/AssetLoader";
+import { DEFAULT_WEAPON_ASSET_ID } from "../assets/config/AssetManifest";
 import type { PlayerCharacter } from "../character/PlayerCharacter";
 import type { EquipmentDefinition, EquipmentSlotType } from "./types/Equipment.types";
 
 interface AttachedVisualHandle {
   readonly nodes: TransformNode[];
-  readonly meshes: Mesh[];
+  readonly meshes: AbstractMesh[];
+  readonly gltfWeaponSlot?: boolean;
 }
 
 /**
- * Attaches procedural prototype 3D gear meshes onto PlayerCharacter attachment sockets
- * and disposes every mesh/node cleanly on swap or unequip (zero mesh or material leaks).
- * Note: Procedural placeholder gear meshes prepared for future GLB/GLTF swaps via EquipmentVisualRef.
+ * Attaches 3D gear onto PlayerCharacter bone/attachment sockets across all 6 equipment slots
+ * (WEAPON, HELMET, CHEST, GLOVES, BOOTS, ACCESSORY) and disposes cleanly with zero leaks.
+ * - Uses real GLB broadsword (`weapon_aether_broadsword`) on `GltfCharacterModel.weaponSocket`
+ *   with atomic race-safe swap when `AssetLoader` is available.
+ * - Uses calibrated PBR armor/accessory attachments for HELMET, CHEST, GLOVES, BOOTS, ACCESSORY.
+ * - Supports `reattachAllVisuals()` when PlayerCharacter upgrades asynchronously from procedural -> GLB.
  */
 export class EquipmentVisualManager {
   private readonly scene: Scene;
   private readonly character: PlayerCharacter;
+  private readonly assetLoader?: AssetLoader;
   private shadowGenerator?: ShadowGenerator;
   private readonly attached = new Map<EquipmentSlotType, AttachedVisualHandle>();
-  private readonly materialCache = new Map<string, StandardMaterial>();
+  private readonly desiredEquipment = new Map<EquipmentSlotType, EquipmentDefinition>();
+  private readonly materialCache = new Map<string, PBRMetallicRoughnessMaterial>();
+  private weaponAttachSeq = 0;
   private disposed = false;
 
-  constructor(scene: Scene, character: PlayerCharacter, shadowGenerator?: ShadowGenerator) {
+  constructor(
+    scene: Scene,
+    character: PlayerCharacter,
+    shadowGenerator?: ShadowGenerator,
+    assetLoader?: AssetLoader,
+  ) {
     this.scene = scene;
     this.character = character;
     this.shadowGenerator = shadowGenerator;
+    this.assetLoader = assetLoader;
   }
 
   public setShadowGenerator(shadowGenerator?: ShadowGenerator): void {
@@ -42,7 +59,9 @@ export class EquipmentVisualManager {
     }
     for (const handle of this.attached.values()) {
       for (const mesh of handle.meshes) {
-        shadowGenerator.addShadowCaster(mesh);
+        if (!mesh.isDisposed()) {
+          shadowGenerator.addShadowCaster(mesh);
+        }
       }
     }
   }
@@ -50,14 +69,39 @@ export class EquipmentVisualManager {
   public getAttachedMeshCount(): number {
     let count = 0;
     for (const handle of this.attached.values()) {
-      count += handle.meshes.length;
+      count += handle.meshes.filter((m) => !m.isDisposed()).length;
     }
     return count;
   }
 
+  public getAttachedSlots(): EquipmentSlotType[] {
+    const slots: EquipmentSlotType[] = [];
+    for (const [slot, handle] of this.attached.entries()) {
+      if (handle.gltfWeaponSlot || handle.meshes.length > 0) {
+        slots.push(slot);
+      }
+    }
+    return slots;
+  }
+
   public hasVisualForSlot(slot: EquipmentSlotType): boolean {
     const handle = this.attached.get(slot);
-    return !!handle && handle.meshes.length > 0;
+    return !!handle && (handle.gltfWeaponSlot === true || handle.meshes.length > 0);
+  }
+
+  /**
+   * Re-attaches all currently equipped 6-slot items onto the character's active model sockets.
+   * Called right after `PlayerCharacter.attachModel(gltfModel)` completes async GLB swap.
+   */
+  public reattachAllVisuals(): void {
+    if (this.disposed) return;
+    const entries = Array.from(this.desiredEquipment.entries());
+    for (const slot of Array.from(this.attached.keys())) {
+      this.clearSlotVisual(slot, false);
+    }
+    for (const [slot, def] of entries) {
+      this.updateSlotVisual(slot, def);
+    }
   }
 
   public updateSlotVisual(slot: EquipmentSlotType, equipment: EquipmentDefinition | null): void {
@@ -65,38 +109,81 @@ export class EquipmentVisualManager {
       return;
     }
 
-    // Always dispose previous visual for this slot first so zero meshes ever leak
-    this.clearSlotVisual(slot);
-
     if (!equipment) {
+      this.desiredEquipment.delete(slot);
+      this.clearSlotVisual(slot, true);
       return;
     }
 
-    const sockets = this.character.getModel().attachmentPoints;
+    this.desiredEquipment.set(slot, equipment);
+    this.clearSlotVisual(slot, false);
+
+    const model = this.character.getModel();
+    const sockets = model.attachmentPoints;
     if (!sockets) {
       return;
     }
 
-    const primaryRgb = equipment.visual?.primaryColor ?? [0.8, 0.85, 0.95];
-    const accentRgb = equipment.visual?.accentColor ?? [0.95, 0.78, 0.3];
-    const primaryMat = this.getCachedMaterial(
-      `equipMat_p_${equipment.id}`,
+    // Slot 1 — WEAPON: attach real PBR Broadsword GLB directly onto J_Bip_R_Hand socket when on GltfCharacterModel!
+    if (slot === "WEAPON" && model instanceof GltfCharacterModel && this.assetLoader) {
+      const seq = ++this.weaponAttachSeq;
+      this.attached.set("WEAPON", { nodes: [], meshes: [], gltfWeaponSlot: true });
+      void model
+        .attachEquipmentAsset(this.assetLoader, "weaponSocket", DEFAULT_WEAPON_ASSET_ID, {
+          atomicSwap: true,
+          scaleOverride: 0.92,
+        })
+        .then((handle) => {
+          if (this.disposed || seq !== this.weaponAttachSeq) {
+            return;
+          }
+          if (handle) {
+            for (const m of handle.meshes) {
+              this.shadowGenerator?.addShadowCaster(m);
+            }
+            this.attached.set("WEAPON", {
+              nodes: [],
+              meshes: handle.meshes,
+              gltfWeaponSlot: true,
+            });
+          } else {
+            this.attached.delete("WEAPON");
+          }
+        })
+        .catch(() => {
+          if (!this.disposed && seq === this.weaponAttachSeq) {
+            this.attached.delete("WEAPON");
+          }
+        });
+      return;
+    }
+
+    const isAnimeGltf = model instanceof GltfCharacterModel;
+    const primaryRgb = equipment.visual?.primaryColor ?? [0.78, 0.84, 0.95];
+    const accentRgb = equipment.visual?.accentColor ?? [0.3, 0.78, 0.98];
+    const primaryMat = this.getCachedPbrMaterial(
+      `equipPbr_p_${equipment.id}`,
       primaryRgb,
-      [primaryRgb[0] * 0.14, primaryRgb[1] * 0.14, primaryRgb[2] * 0.14],
+      [primaryRgb[0] * 0.08, primaryRgb[1] * 0.08, primaryRgb[2] * 0.12],
+      0.55,
+      0.34,
     );
-    const accentMat = this.getCachedMaterial(
-      `equipMat_a_${equipment.id}`,
+    const accentMat = this.getCachedPbrMaterial(
+      `equipPbr_a_${equipment.id}`,
       accentRgb,
-      [accentRgb[0] * 0.25, accentRgb[1] * 0.25, accentRgb[2] * 0.25],
+      [accentRgb[0] * 0.22, accentRgb[1] * 0.22, accentRgb[2] * 0.28],
+      0.72,
+      0.26,
     );
 
     const nodes: TransformNode[] = [];
-    const meshes: Mesh[] = [];
+    const meshes: AbstractMesh[] = [];
 
-    const registerMesh = (mesh: Mesh, parent: TransformNode, mat: StandardMaterial): Mesh => {
+    const registerMesh = (mesh: Mesh, parent: TransformNode, mat: PBRMetallicRoughnessMaterial): Mesh => {
       mesh.parent = parent;
       mesh.material = mat;
       mesh.isPickable = false;
+      mesh.alwaysSelectAsActiveMesh = false;
       meshes.push(mesh);
       this.shadowGenerator?.addShadowCaster(mesh);
       return mesh;
@@ -111,7 +198,7 @@ export class EquipmentVisualManager {
       const handle = registerMesh(
         MeshBuilder.CreateCylinder(
           `equipSwordGrip_${equipment.id}`,
-          { height: 0.22, diameter: 0.042, tessellation: 8 },
+          { height: 0.22, diameter: 0.04, tessellation: 8 },
           this.scene,
         ),
         root,
@@ -122,7 +209,7 @@ export class EquipmentVisualManager {
       const guard = registerMesh(
         MeshBuilder.CreateBox(
           `equipSwordGuard_${equipment.id}`,
-          { width: 0.24, height: 0.045, depth: 0.065 },
+          { width: 0.24, height: 0.042, depth: 0.06 },
           this.scene,
         ),
         root,
@@ -133,7 +220,7 @@ export class EquipmentVisualManager {
       const blade = registerMesh(
         MeshBuilder.CreateBox(
           `equipSwordBlade_${equipment.id}`,
-          { width: 0.085, height: 0.84, depth: 0.028 },
+          { width: 0.08, height: 0.84, depth: 0.026 },
           this.scene,
         ),
         root,
@@ -144,7 +231,7 @@ export class EquipmentVisualManager {
       const tip = registerMesh(
         MeshBuilder.CreateCylinder(
           `equipSwordTip_${equipment.id}`,
-          { height: 0.16, diameterTop: 0.005, diameterBottom: 0.082, tessellation: 4 },
+          { height: 0.16, diameterTop: 0.005, diameterBottom: 0.078, tessellation: 4 },
           this.scene,
         ),
         root,
@@ -157,66 +244,87 @@ export class EquipmentVisualManager {
       root.parent = sockets.helmetSocket;
       nodes.push(root);
 
-      const dome = registerMesh(
-        MeshBuilder.CreateSphere(
-          `equipHelmDome_${equipment.id}`,
-          { diameterX: 0.41, diameterY: 0.24, diameterZ: 0.41, segments: 12 },
+      // Stylized Anime Knight Circlet / Diadem so the character's Anime face & hair remain clearly visible!
+      const s = isAnimeGltf ? 0.72 : 1.0;
+      const rim = registerMesh(
+        MeshBuilder.CreateTorus(
+          `equipHelmCirclet_${equipment.id}`,
+          { diameter: 0.36 * s, thickness: 0.028 * s, tessellation: 20 },
           this.scene,
         ),
         root,
         primaryMat,
       );
-      dome.position.y = 0.03;
+      rim.position.y = isAnimeGltf ? 0.02 : -0.02;
 
-      const rim = registerMesh(
-        MeshBuilder.CreateTorus(
-          `equipHelmRim_${equipment.id}`,
-          { diameter: 0.39, thickness: 0.04, tessellation: 16 },
+      const crownGem = registerMesh(
+        MeshBuilder.CreatePolyhedron(
+          `equipHelmGem_${equipment.id}`,
+          { type: 1, size: 0.036 * s },
           this.scene,
         ),
         root,
         accentMat,
       );
-      rim.position.y = -0.02;
+      crownGem.position = new Vector3(0, isAnimeGltf ? 0.045 : 0.06, 0.18 * s);
 
-      const crest = registerMesh(
-        MeshBuilder.CreateBox(
-          `equipHelmCrest_${equipment.id}`,
-          { width: 0.05, height: 0.14, depth: 0.34 },
-          this.scene,
-        ),
-        root,
-        accentMat,
-      );
-      crest.position = new Vector3(0, 0.14, -0.02);
+      for (const side of [-1, 1] as const) {
+        const wing = registerMesh(
+          MeshBuilder.CreateBox(
+            `equipHelmWing_${side < 0 ? "L" : "R"}_${equipment.id}`,
+            { width: 0.022 * s, height: 0.09 * s, depth: 0.15 * s },
+            this.scene,
+          ),
+          root,
+          accentMat,
+        );
+        wing.position = new Vector3(side * 0.18 * s, isAnimeGltf ? 0.045 : 0.06, -0.02);
+        wing.rotation.x = 0.25;
+      }
     } else if (slot === "CHEST") {
       const root = new TransformNode(`equipVis_CHEST_${equipment.id}`, this.scene);
       root.parent = sockets.chestSocket;
       nodes.push(root);
 
-      const cuirass = registerMesh(
-        MeshBuilder.CreateCylinder(
-          `equipChestPlate_${equipment.id}`,
-          { height: 0.36, diameterTop: 0.47, diameterBottom: 0.38, tessellation: 14 },
+      const s = isAnimeGltf ? 0.78 : 1.0;
+      // Layered Fantasy Swordsman Shoulder Pauldrons + Chest Guard Plate
+      const chestGuard = registerMesh(
+        MeshBuilder.CreateBox(
+          `equipChestGuard_${equipment.id}`,
+          { width: 0.28 * s, height: 0.24 * s, depth: 0.22 * s },
           this.scene,
         ),
         root,
         primaryMat,
       );
-      cuirass.scaling = new Vector3(1.06, 1, 0.78);
+      chestGuard.position = new Vector3(0, 0.02 * s, 0.015 * s);
 
-      const beltTrim = registerMesh(
-        MeshBuilder.CreateTorus(
-          `equipChestTrim_${equipment.id}`,
-          { diameter: 0.41, thickness: 0.036, tessellation: 16 },
+      const chestCrest = registerMesh(
+        MeshBuilder.CreatePolyhedron(
+          `equipChestCrest_${equipment.id}`,
+          { type: 1, size: 0.055 * s },
           this.scene,
         ),
         root,
         accentMat,
       );
-      beltTrim.position.y = 0.14;
-      beltTrim.scaling = new Vector3(1.06, 1, 0.8);
+      chestCrest.position = new Vector3(0, 0.04 * s, 0.13 * s);
+
+      for (const side of [-1, 1] as const) {
+        const pauldron = registerMesh(
+          MeshBuilder.CreateSphere(
+            `equipChestPauldron_${side < 0 ? "L" : "R"}_${equipment.id}`,
+            { diameterX: 0.18 * s, diameterY: 0.11 * s, diameterZ: 0.17 * s, segments: 10 },
+            this.scene,
+          ),
+          root,
+          primaryMat,
+        );
+        pauldron.position = new Vector3(side * 0.22 * s, 0.12 * s, 0);
+        pauldron.rotation.z = -side * 0.22;
+      }
     } else if (slot === "GLOVES") {
+      const s = isAnimeGltf ? 0.82 : 1.0;
       for (const [suffix, socket] of [
         ["L", sockets.leftGloveSocket],
         ["R", sockets.rightGloveSocket],
@@ -228,7 +336,7 @@ export class EquipmentVisualManager {
         registerMesh(
           MeshBuilder.CreateCylinder(
             `equipGlove_${suffix}_${equipment.id}`,
-            { height: 0.2, diameterTop: 0.118, diameterBottom: 0.106, tessellation: 10 },
+            { height: 0.15 * s, diameterTop: 0.108 * s, diameterBottom: 0.095 * s, tessellation: 12 },
             this.scene,
           ),
           root,
@@ -238,15 +346,16 @@ export class EquipmentVisualManager {
         const cuff = registerMesh(
           MeshBuilder.CreateTorus(
             `equipGloveCuff_${suffix}_${equipment.id}`,
-            { diameter: 0.116, thickness: 0.022, tessellation: 12 },
+            { diameter: 0.106 * s, thickness: 0.02 * s, tessellation: 12 },
             this.scene,
           ),
           root,
           accentMat,
         );
-        cuff.position.y = 0.09;
+        cuff.position.y = 0.065 * s;
       }
     } else if (slot === "BOOTS") {
+      const s = isAnimeGltf ? 0.84 : 1.0;
       for (const [suffix, socket] of [
         ["L", sockets.leftBootSocket],
         ["R", sockets.rightBootSocket],
@@ -258,7 +367,7 @@ export class EquipmentVisualManager {
         registerMesh(
           MeshBuilder.CreateCylinder(
             `equipBootGreave_${suffix}_${equipment.id}`,
-            { height: 0.26, diameterTop: 0.142, diameterBottom: 0.128, tessellation: 10 },
+            { height: 0.22 * s, diameterTop: 0.132 * s, diameterBottom: 0.114 * s, tessellation: 12 },
             this.scene,
           ),
           root,
@@ -268,56 +377,87 @@ export class EquipmentVisualManager {
         const trim = registerMesh(
           MeshBuilder.CreateTorus(
             `equipBootTrim_${suffix}_${equipment.id}`,
-            { diameter: 0.145, thickness: 0.026, tessellation: 12 },
+            { diameter: 0.134 * s, thickness: 0.022 * s, tessellation: 12 },
             this.scene,
           ),
           root,
           accentMat,
         );
-        trim.position.y = 0.12;
+        trim.position.y = 0.095 * s;
       }
     } else if (slot === "ACCESSORY") {
       const root = new TransformNode(`equipVis_ACCESSORY_${equipment.id}`, this.scene);
       root.parent = sockets.accessorySocket;
       nodes.push(root);
 
+      const s = isAnimeGltf ? 0.78 : 1.0;
       const collar = registerMesh(
         MeshBuilder.CreateTorus(
           `equipNecklaceRing_${equipment.id}`,
-          { diameter: 0.22, thickness: 0.02, tessellation: 14 },
+          { diameter: 0.2 * s, thickness: 0.018 * s, tessellation: 16 },
           this.scene,
         ),
         root,
         primaryMat,
       );
-      collar.position = new Vector3(0, 0.03, -0.14);
+      collar.position = new Vector3(0, 0.02 * s, -0.09 * s);
 
       const charm = registerMesh(
         MeshBuilder.CreatePolyhedron(
           `equipNecklaceCharm_${equipment.id}`,
-          { type: 1, size: 0.055 },
+          { type: 1, size: 0.048 * s },
           this.scene,
         ),
         root,
         accentMat,
       );
-      charm.position = new Vector3(0, -0.02, 0.02);
+      charm.position = new Vector3(0, -0.025 * s, 0.02 * s);
     }
 
     this.attached.set(slot, { nodes, meshes });
   }
 
-  public clearSlotVisual(slot: EquipmentSlotType): void {
+  public clearSlotVisual(slot: EquipmentSlotType, forgetDesired = true): void {
+    if (forgetDesired) {
+      this.desiredEquipment.delete(slot);
+    }
     const handle = this.attached.get(slot);
     if (!handle) {
+      if (slot === "WEAPON") {
+        this.weaponAttachSeq += 1;
+        const model = this.character.getModel();
+        if (model instanceof GltfCharacterModel) {
+          model.detachEquipmentAsset("weaponSocket");
+        }
+      }
       return;
     }
+
+    if (handle.gltfWeaponSlot) {
+      this.weaponAttachSeq += 1;
+      for (const mesh of handle.meshes) {
+        if (!mesh.isDisposed()) {
+          this.shadowGenerator?.removeShadowCaster(mesh);
+        }
+      }
+      const model = this.character.getModel();
+      if (model instanceof GltfCharacterModel) {
+        model.detachEquipmentAsset("weaponSocket");
+      }
+      this.attached.delete(slot);
+      return;
+    }
+
     for (const mesh of handle.meshes) {
-      this.shadowGenerator?.removeShadowCaster(mesh);
-      mesh.dispose();
+      if (!mesh.isDisposed()) {
+        this.shadowGenerator?.removeShadowCaster(mesh);
+        mesh.dispose();
+      }
     }
     for (const node of handle.nodes) {
-      node.dispose();
+      if (!node.isDisposed()) {
+        node.dispose();
+      }
     }
     this.attached.delete(slot);
   }
@@ -327,8 +467,9 @@ export class EquipmentVisualManager {
       return;
     }
     this.disposed = true;
+    this.desiredEquipment.clear();
     for (const slot of Array.from(this.attached.keys())) {
-      this.clearSlotVisual(slot);
+      this.clearSlotVisual(slot, true);
     }
     for (const mat of this.materialCache.values()) {
       mat.dispose();
@@ -336,19 +477,22 @@ export class EquipmentVisualManager {
     this.materialCache.clear();
   }
 
-  private getCachedMaterial(
+  private getCachedPbrMaterial(
     key: string,
-    diffuse: readonly [number, number, number],
+    baseColor: readonly [number, number, number],
     emissive: readonly [number, number, number],
-  ): StandardMaterial {
+    metallic: number,
+    roughness: number,
+  ): PBRMetallicRoughnessMaterial {
     const existing = this.materialCache.get(key);
     if (existing) {
       return existing;
     }
-    const mat = new StandardMaterial(key, this.scene);
-    mat.diffuseColor = new Color3(diffuse[0], diffuse[1], diffuse[2]);
+    const mat = new PBRMetallicRoughnessMaterial(key, this.scene);
+    mat.baseColor = new Color3(baseColor[0], baseColor[1], baseColor[2]);
     mat.emissiveColor = new Color3(emissive[0], emissive[1], emissive[2]);
-    mat.specularColor = new Color3(0.45, 0.45, 0.5);
+    mat.metallic = metallic;
+    mat.roughness = roughness;
     this.materialCache.set(key, mat);
     return mat;
   }

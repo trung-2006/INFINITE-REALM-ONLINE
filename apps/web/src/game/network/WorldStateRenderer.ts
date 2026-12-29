@@ -37,6 +37,7 @@ import {
 import type { NearbyLootInfo } from "../inventory/types/Item.types";
 import type { GroundPhysics } from "../physics/GroundPhysics";
 import type { SkillEffectFactory } from "../skills/SkillEffectFactory";
+import type { AssetLoader } from "../assets/AssetLoader";
 import { RemotePlayerManager, type RemotePlayerSnapshot } from "./RemotePlayerManager";
 import type {
   AuthoritativeDungeonSnapshot,
@@ -189,6 +190,7 @@ export class WorldStateRenderer {
     itemDb: ItemDatabase,
     skillEffects: SkillEffectFactory,
     shadowGenerator?: ShadowGenerator,
+    assetLoader?: AssetLoader,
   ) {
     this.scene = scene;
     this.physics = physics;
@@ -197,11 +199,17 @@ export class WorldStateRenderer {
     this.shadowGenerator = shadowGenerator;
     this.enemyPalette = createEnemyMaterialPalette(scene);
     this.lootPalette = createLootMaterialPalette(scene);
-    this.remotePlayers = new RemotePlayerManager(scene);
+    this.remotePlayers = new RemotePlayerManager(scene, assetLoader, shadowGenerator);
   }
 
   public setShadowGenerator(shadowGenerator?: ShadowGenerator): void {
     this.shadowGenerator = shadowGenerator;
+    this.remotePlayers.setShadowGenerator(shadowGenerator);
+  }
+
+  public triggerRemotePlayerAction(sessionId: string, action: "ATTACK" | "SKILL" | "HURT"): void {
+    if (this.disposed) return;
+    this.remotePlayers.triggerRemoteAction(sessionId, action);
   }
 
   /**
@@ -232,6 +240,7 @@ export class WorldStateRenderer {
         hp: p.hp,
         maxHp: p.maxHp,
         isDead: p.isDead,
+        equippedSlots: p.equippedSlots,
       });
     }
     this.remotePlayers.syncPlayers(remoteList, localSessionId, localDungeonInstanceId);

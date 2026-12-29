@@ -506,6 +506,11 @@ export class RealtimeClient {
     this.room.send(CLIENT_MESSAGE_TYPES.GUILD_SYNC_REQUEST, payload);
   }
 
+  public sendEquipmentSyncRequest(): void {
+    if (!this.isOnline() || !this.room) return;
+    this.room.send(CLIENT_MESSAGE_TYPES.EQUIPMENT_SYNC_REQUEST, {});
+  }
+
   public dispose(): void {
     this.disposed = true;
     this.intentionalLeave = true;

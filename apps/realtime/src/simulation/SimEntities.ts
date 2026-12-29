@@ -29,6 +29,7 @@ export interface SimPlayer {
   animState: MovementAnimState;
   baseStats: PersistedBaseStatsDTO;
   equippedItemIds: string[];
+  equippedSlots: string;
   finalStats: ComputedFinalStatsDTO;
   hp: number;
   mp: number;

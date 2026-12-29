@@ -2,7 +2,7 @@
 
 Dự án MMORPG 3D Anime Fantasy chạy trực tiếp trên trình duyệt, xây dựng theo kiến trúc monorepo với frontend 3D (Babylon.js 9), backend API (Express 5), máy chủ realtime (Colyseus 0.18) và định hướng hạ tầng dữ liệu (PostgreSQL + Prisma, Redis).
 
-> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 019-A** (Monorepo 5 workspaces, Third-Person Character Controller, World Environment Floor 1, NPC **Aeliana**, Enemy & Combat, Progression, Active Skills `1–4`, Inventory `[B]`, Equipment `[V]`, Quest `[J]`, Dungeon **AETHELGARD ANCIENT RUINS** + Boss 3 Phase **ANCIENT RUIN GUARDIAN**, **Task 014 / 014-A — Player Persistence & Security Hardening** trên **PostgreSQL 17.12 + Prisma 6**, **Task 015 / 015-A — Server-Authoritative Multiplayer & Full WorldState Cutover**, **Task 016 — Party & Social System**, **Task 017 — World Multiplayer Expansion**, **Task 018 — Persistent MMORPG Guild & Community System** `[G]`, và **Task 019-A — 3D GLTF/GLB Asset Pipeline Foundation** với `@babylonjs/loaders@9.40.0`, `AssetRegistry`/`AssetLoader`/`ModelCache`/`MaterialManager`/`SkeletonMapping`/`EnvironmentAssetPipeline` Zone Streaming & Visual Quality Gate `#asset-showcase` — **11/11** Task 019-A PASS, **20× Zone Load/Unload 0 leak** `avg 1.23ms`, Showcase `84 FPS`, In-Game World `123 FPS`).
+> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 019-B** (Monorepo 5 workspaces, Third-Person Character Controller, World Environment Floor 1, NPC **Aeliana**, Enemy & Combat, Progression, Active Skills `1–4`, Inventory `[B]`, Equipment `[V]`, Quest `[J]`, Dungeon **AETHELGARD ANCIENT RUINS** + Boss 3 Phase **ANCIENT RUIN GUARDIAN**, **Task 014 / 014-A — Player Persistence & Security Hardening** trên **PostgreSQL 17.12 + Prisma 6**, **Task 015 / 015-A — Server-Authoritative Multiplayer & Full WorldState Cutover**, **Task 016 — Party & Social System**, **Task 017 — World Multiplayer Expansion**, **Task 018 — Persistent MMORPG Guild & Community System** `[G]`, **Task 019-A — 3D GLTF/GLB Asset Pipeline Foundation** `#asset-showcase`, và **Task 019-B — Main Player Anime 3D Character** tích hợp nhân vật chính `anime_swordsman_player.glb` CC0-1.0 `24,858` tris · 1K PBR · 11 real skeletal animations + crossfade · 6 slot Equipment · 2-Client Multiplayer shared-cache sync & `#player-showcase` — **14/14** Task 019-B PASS, **3/3** Pre-Flight Fixes PASS, **20× Load/Unload 0 leak**, Showcase `81 FPS`, In-Game `76–78 FPS`).
 
 ---
 
@@ -82,8 +82,11 @@ INFINITE-REALM-ONLINE/
 │   ├── TASK_019A_AUDIT.md
 │   ├── TASK_019A_DESIGN.md
 │   ├── TASK_019A_REPORT.md
+│   ├── TASK_019B_AUDIT.md
+│   ├── TASK_019B_DESIGN.md
+│   ├── TASK_019B_REPORT.md
 │   ├── ASSET_LICENSES.md
-│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 019-A)
+│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 019-B)
 ├── scripts/
 ├── .gitignore
 ├── .env.example
@@ -134,7 +137,8 @@ npm run build
 - `Mouse Drag` / `Scroll`: Xoay camera / thu phóng
 - Nút `Debug: ON/OFF`: Bật/tắt bảng telemetry & điểm spawn nhanh 4 zone
 - Nút `MP Test` (`/#mp-test`): Trang kiểm thử kết nối 2 client Colyseus vào room `world`
-- Route `/#asset-showcase`: Trang Visual Quality Gate kiểm tra 5 model GLB thật, PBR lighting, Skeleton/Socket Attachment & 20× Zone Load/Unload Benchmark
+- Route `/#asset-showcase`: Trang Visual Quality Gate kiểm tra model GLB thật, PBR lighting, Skeleton/Socket Attachment & 20× Zone Load/Unload Benchmark
+- Route `/#player-showcase`: Trang Player Character Showcase kiểm tra nhân vật Anime 3D Swordsman (Front/Back/Side/Face/360°, Daylight & Dungeon PBR, 11 animation clips + crossfade, 6 slot trang bị, 3 Pre-Flight fixes & 20× Load/Unload Benchmark)
 
 ---
 
@@ -270,6 +274,15 @@ Toàn bộ ảnh gốc (84 file PNG) được lưu trong thư mục [`docs/evide
 | Benchmark 20× Zone Load/Unload (`avg 1.23ms`, `Zero Leak: PASS`) | Regression Thế Giới Game Floor 1 (`ONLINE`, `123 FPS`, nguyên vẹn 100%) |
 | ![Showcase 20x Zone Benchmark](docs/evidence/task019a/04-showcase-20x-zone-benchmark.png) | ![Regression Game World Intact](docs/evidence/task019a/05-regression-game-world-intact.png) |
 
+### Task 019-B — Main Player Anime 3D Character (`/#player-showcase`, `anime_swordsman_player.glb` CC0-1.0, 14/14 PASS)
+| Front View — Daylight PBR + Aether Broadsword (`81 FPS`) | Close-Up Anime Face, Aether Eyes & Layered Hair |
+| :---: | :---: |
+| ![Showcase Front Daylight](docs/evidence/task019b/01-showcase-front-daylight.png) | ![Showcase Close-up Face](docs/evidence/task019b/02-showcase-closeup-face.png) |
+| Side View — Đủ 6 Slot Trang Bị + Động Tác Chém `ATTACK` | Dungeon Torchlit PBR + `Pre-Flight 3/3` + `20× 0-Leak PASS` |
+| ![Showcase Side 6 Gear Attack](docs/evidence/task019b/04-showcase-side-6gear-attack.png) | ![Showcase Dungeon PBR Bench](docs/evidence/task019b/05-showcase-dungeon-pbr-bench.png) |
+| In-Game Floor 1 Sanctuary Plaza (`ONLINE`, `Gear 5/6`, `78 FPS`) | 2-Client Multiplayer: Client B thấy Client A Anime GLB + Trang Bị PG |
+| ![In-Game Anime Player Floor 1](docs/evidence/task019b/06-ingame-anime-player-floor1.png) | ![Multiplayer 2 Clients Anime Gear](docs/evidence/task019b/07-multiplayer-2clients-anime-gear.png) |
+
 ---
 
 ## 6. Tài liệu & Báo cáo dự án
@@ -318,3 +331,6 @@ Toàn bộ ảnh gốc (84 file PNG) được lưu trong thư mục [`docs/evide
 - [docs/TASK_019A_DESIGN.md](docs/TASK_019A_DESIGN.md) — Task 019-A: Kiến trúc 3D GLTF/GLB Asset Pipeline, Skeleton Mapping & Zone Streaming
 - [docs/ASSET_LICENSES.md](docs/ASSET_LICENSES.md) — Task 019-A: Danh sách Asset 3D thực tế, Giấy phép CC0/CC-BY-4.0 & Danh mục còn thiếu
 - [docs/TASK_019A_REPORT.md](docs/TASK_019A_REPORT.md) — Task 019-A: 3D Asset Pipeline Foundation (11/11 + 20× Zone 0-Leak + Regression PASS)
+- [docs/TASK_019B_AUDIT.md](docs/TASK_019B_AUDIT.md) — Task 019-B: Kiểm toán 3 lỗi Pre-Flight, Skeleton, Equipment & Tuyển chọn Asset CC0
+- [docs/TASK_019B_DESIGN.md](docs/TASK_019B_DESIGN.md) — Task 019-B: Thiết kế `anime_swordsman_player.glb`, 11 Skeletal Clips, 6 Equipment Slots & Multiplayer Visual Sync
+- [docs/TASK_019B_REPORT.md](docs/TASK_019B_REPORT.md) — Task 019-B: Main Player Anime 3D Character (14/14 + 3/3 Pre-Flight + 20× 0-Leak + 2-Client Multiplayer PASS)

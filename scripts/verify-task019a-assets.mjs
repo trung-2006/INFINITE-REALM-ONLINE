@@ -93,7 +93,7 @@ async function main() {
     }
     glbCheck.push({ id: asset.id, exists, validGlb, kb });
   }
-  const allGlbValid = glbCheck.length === 5 && glbCheck.every((g) => g.exists && g.validGlb);
+  const allGlbValid = glbCheck.length >= 5 && glbCheck.every((g) => g.exists && g.validGlb);
   record(
     "A02",
     "Real binary glTF 2.0 (.glb) files match manifest.json",

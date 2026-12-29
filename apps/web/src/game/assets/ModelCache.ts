@@ -184,12 +184,18 @@ export class ModelCache {
   public getStats(): {
     readonly cachedContainers: number;
     readonly activeInstances: number;
+    readonly fallbackInstances: number;
     readonly cacheHits: number;
     readonly cacheMisses: number;
   } {
+    let fallbackInstances = 0;
+    for (const inst of this.activeInstances) {
+      if (inst.isFallback) fallbackInstances += 1;
+    }
     return {
       cachedContainers: this.records.size,
       activeInstances: this.activeInstances.size,
+      fallbackInstances,
       cacheHits: this.cacheHits,
       cacheMisses: this.cacheMisses,
     };
@@ -228,6 +234,7 @@ export class ModelCache {
     proxy.position.y = 0.7;
     proxy.material = fallbackMat;
     proxy.isPickable = false;
+    proxy.alwaysSelectAsActiveMesh = false;
 
     // Reset scale to 1 for fallback proxy so it stays legible regardless of source asset scale
     rootNode.scaling.setAll(1);
@@ -247,10 +254,15 @@ export class ModelCache {
         if (disposed) return;
         disposed = true;
         this.activeInstances.delete(handle);
+        if (!proxy.isDisposed()) {
+          proxy.parent = null;
+          proxy.material = null;
+        }
         this.disposal.disposeInstantiatedEntries(null, rootNode, [proxy]);
         record.refCount = Math.max(0, record.refCount - 1);
       },
     };
+    // Explicitly register fallback handle so ModelCache.dispose() / AssetLoader.dispose() cleans it up with 0 leaks
     this.activeInstances.add(handle);
     return handle;
   }

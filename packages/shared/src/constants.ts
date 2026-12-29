@@ -57,6 +57,8 @@ export const CLIENT_MESSAGE_TYPES = {
   // Task 018 — Persistent Guild Realtime Messages
   GUILD_SYNC_REQUEST: "guild_sync_request",
   GUILD_CHAT_SEND: "guild_chat_send",
+  // Task 019-B — Server-Authoritative Visual Equipment Sync (reads strictly from PostgreSQL)
+  EQUIPMENT_SYNC_REQUEST: "equipment_sync_request",
 } as const;
 
 export const SERVER_EVENT_TYPES = {

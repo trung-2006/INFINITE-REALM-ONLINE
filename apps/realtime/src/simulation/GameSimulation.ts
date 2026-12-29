@@ -138,6 +138,10 @@ export class GameSimulation {
     },
   ): SimPlayer {
     const equippedItemIds = character.equipment.map((e) => e.itemId);
+    const equippedSlots = character.equipment
+      .map((e) => `${e.slot}:${e.itemId}`)
+      .sort()
+      .join(",");
     const finalStats = computeSimFinalStats(character.baseStats, equippedItemIds);
     const zoneDefaultSpawn =
       this.zoneKey && this.instanceKey !== TRANSITION_CONSTANTS.DEFAULT_SHARED_INSTANCE_KEY
@@ -192,6 +196,7 @@ export class GameSimulation {
       animState: "IDLE",
       baseStats: { ...character.baseStats },
       equippedItemIds,
+      equippedSlots,
       finalStats,
       hp: Math.min(finalStats.maxHp, Math.max(0, transferOverride?.hp ?? character.baseStats.currentHp)),
       mp: Math.min(finalStats.maxMp, Math.max(0, transferOverride?.mp ?? character.baseStats.currentMp)),
@@ -242,6 +247,7 @@ export class GameSimulation {
       animState: "IDLE",
       baseStats,
       equippedItemIds: [],
+      equippedSlots: "",
       finalStats,
       hp: finalStats.maxHp,
       mp: finalStats.maxMp,

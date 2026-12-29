@@ -3,14 +3,34 @@ import {
   DynamicTexture,
   Mesh,
   MeshBuilder,
+  ShadowGenerator,
   StandardMaterial,
   Vector3,
   type Scene,
 } from "@babylonjs/core";
 import type { MovementAnimState } from "@infinite-realm/shared";
-import { CharacterAnimator } from "../character/CharacterAnimator";
+import { GltfCharacterModel } from "../assets/adapters/GltfCharacterModel";
+import type { AssetLoader } from "../assets/AssetLoader";
+import { MAIN_PLAYER_CHARACTER_ASSET_ID } from "../assets/config/AssetManifest";
+import { CharacterAnimator, type CombatAnimOverlay } from "../character/CharacterAnimator";
 import { DEFAULT_CHARACTER_CONFIG } from "../character/CharacterConfig";
 import { PlayerCharacter } from "../character/PlayerCharacter";
+import { EQUIPMENT_CONFIGS } from "../equipment/config/EquipmentConfig";
+import { EquipmentVisualManager } from "../equipment/EquipmentVisualManager";
+import type { EquipmentDefinition, EquipmentSlotType } from "../equipment/types/Equipment.types";
+
+const ALL_SLOTS: readonly EquipmentSlotType[] = [
+  "WEAPON",
+  "HELMET",
+  "CHEST",
+  "GLOVES",
+  "BOOTS",
+  "ACCESSORY",
+];
+
+const EQUIP_BY_ID = new Map<string, EquipmentDefinition>(
+  EQUIPMENT_CONFIGS.map((def) => [def.id, def]),
+);
 
 export interface RemotePlayerSnapshot {
   readonly id: string;
@@ -26,32 +46,66 @@ export interface RemotePlayerSnapshot {
   readonly hp: number;
   readonly maxHp: number;
   readonly isDead: boolean;
+  readonly equippedSlots: string;
+}
+
+export interface RemotePlayerDiagnostic {
+  readonly id: string;
+  readonly name: string;
+  readonly modelType: "procedural" | "gltf";
+  readonly animState: string;
+  readonly activeClip: string;
+  readonly isDead: boolean;
+  readonly equippedSlots: string;
+  readonly attachedVisualSlots: readonly EquipmentSlotType[];
+  readonly position: { readonly x: number; readonly y: number; readonly z: number };
+  readonly rotationY: number;
 }
 
 interface RemotePlayerEntry {
   readonly character: PlayerCharacter;
   readonly animator: CharacterAnimator;
+  readonly equipmentVisuals: EquipmentVisualManager;
   readonly nameplate: Mesh;
   readonly nameplateMat: StandardMaterial;
   readonly nameplateTex: DynamicTexture;
   targetPos: Vector3;
   targetRotY: number;
   animState: MovementAnimState;
+  isDead: boolean;
+  actionOverlay: CombatAnimOverlay | null;
+  actionTimer: number;
+  actionDuration: number;
   lastName: string;
   lastLevel: number;
+  lastEquippedSlots: string;
+  disposed: boolean;
 }
 
 /**
  * Renders and smoothly interpolates other players connected to the authoritative Colyseus WorldRoom.
- * Reuses PlayerCharacter + CharacterAnimator with clean Babylon.js disposal on player leave.
+ * Shares the cached Anime 3D GLB AssetContainer via AssetLoader (zero duplicate downloads/textures),
+ * syncs all 6 server-authoritative equipment slots, and plays movement + combat + death animations.
  */
 export class RemotePlayerManager {
   private readonly scene: Scene;
+  private readonly assetLoader?: AssetLoader;
+  private shadowGenerator?: ShadowGenerator;
   private readonly entries = new Map<string, RemotePlayerEntry>();
   private readonly interpSpeed = 14.0;
 
-  constructor(scene: Scene) {
+  constructor(scene: Scene, assetLoader?: AssetLoader, shadowGenerator?: ShadowGenerator) {
     this.scene = scene;
+    this.assetLoader = assetLoader;
+    this.shadowGenerator = shadowGenerator;
+  }
+
+  public setShadowGenerator(shadowGenerator?: ShadowGenerator): void {
+    this.shadowGenerator = shadowGenerator;
+    for (const entry of this.entries.values()) {
+      entry.character.setShadowGenerator(shadowGenerator);
+      entry.equipmentVisuals.setShadowGenerator(shadowGenerator);
+    }
   }
 
   public syncPlayers(
@@ -74,10 +128,15 @@ export class RemotePlayerManager {
         entry.targetPos.set(snap.x, snap.y, snap.z);
         entry.targetRotY = snap.rotY;
         entry.animState = snap.animState;
+        entry.isDead = snap.isDead;
         if (entry.lastName !== snap.name || entry.lastLevel !== snap.level) {
           entry.lastName = snap.name;
           entry.lastLevel = snap.level;
           this.drawNameplate(entry.nameplateTex, snap.name, snap.level);
+        }
+        if (entry.lastEquippedSlots !== snap.equippedSlots) {
+          entry.lastEquippedSlots = snap.equippedSlots;
+          this.applyEquippedSlots(entry, snap.equippedSlots);
         }
       }
     }
@@ -90,9 +149,24 @@ export class RemotePlayerManager {
     }
   }
 
+  public triggerRemoteAction(sessionId: string, overlay: "ATTACK" | "SKILL" | "HURT"): void {
+    const entry = this.entries.get(sessionId);
+    if (!entry || entry.disposed || entry.isDead) return;
+    entry.actionOverlay = overlay;
+    entry.actionDuration = overlay === "SKILL" ? 0.62 : overlay === "ATTACK" ? 0.44 : 0.34;
+    entry.actionTimer = entry.actionDuration;
+  }
+
   public update(dt: number): void {
     const blend = Math.min(1, this.interpSpeed * dt);
     for (const entry of this.entries.values()) {
+      if (entry.actionTimer > 0) {
+        entry.actionTimer = Math.max(0, entry.actionTimer - dt);
+        if (entry.actionTimer <= 0) {
+          entry.actionOverlay = null;
+        }
+      }
+
       const cur = entry.character.getPosition();
       const nx = cur.x + (entry.targetPos.x - cur.x) * blend;
       const ny = cur.y + (entry.targetPos.y - cur.y) * blend;
@@ -108,14 +182,24 @@ export class RemotePlayerManager {
       const isGrounded = entry.animState !== "JUMP" && entry.animState !== "FALL";
       const isRunning = entry.animState === "RUN";
       const speed = isRunning ? 8.0 : entry.animState === "WALK" ? 4.5 : 0;
+      const combatOverlay: CombatAnimOverlay | null = entry.isDead
+        ? "DEAD"
+        : entry.actionOverlay;
+      const combatProgress =
+        combatOverlay && combatOverlay !== "DEAD" && entry.actionDuration > 0
+          ? 1 - entry.actionTimer / entry.actionDuration
+          : 1;
+
       entry.animator.update(
         entry.character.getModel(),
         {
-          horizontalSpeed: speed,
+          horizontalSpeed: entry.isDead ? 0 : speed,
           verticalVelocity: entry.animState === "JUMP" ? 4 : entry.animState === "FALL" ? -4 : 0,
           isGrounded,
-          isRunning,
+          isRunning: !entry.isDead && isRunning,
           walkSpeed: DEFAULT_CHARACTER_CONFIG.walkSpeed,
+          combatOverlay,
+          combatProgress,
         },
         dt,
       );
@@ -126,6 +210,26 @@ export class RemotePlayerManager {
     return this.entries.size;
   }
 
+  public getDiagnostics(): RemotePlayerDiagnostic[] {
+    const out: RemotePlayerDiagnostic[] = [];
+    for (const [id, e] of this.entries.entries()) {
+      const pos = e.character.getPosition();
+      out.push({
+        id,
+        name: e.lastName,
+        modelType: e.character.getModel().modelType,
+        animState: e.animState,
+        activeClip: e.animator.getActiveClipState(),
+        isDead: e.isDead,
+        equippedSlots: e.lastEquippedSlots,
+        attachedVisualSlots: e.equipmentVisuals.getAttachedSlots(),
+        position: { x: Number(pos.x.toFixed(3)), y: Number(pos.y.toFixed(3)), z: Number(pos.z.toFixed(3)) },
+        rotationY: Number(e.character.getRotationY().toFixed(3)),
+      });
+    }
+    return out;
+  }
+
   public dispose(): void {
     for (const entry of this.entries.values()) {
       this.disposeEntry(entry);
@@ -134,12 +238,22 @@ export class RemotePlayerManager {
   }
 
   private createEntry(snap: RemotePlayerSnapshot): RemotePlayerEntry {
-    const character = new PlayerCharacter(this.scene, {
-      ...DEFAULT_CHARACTER_CONFIG,
-      spawnPosition: { x: snap.x, y: snap.y, z: snap.z },
-    });
+    const character = new PlayerCharacter(
+      this.scene,
+      {
+        ...DEFAULT_CHARACTER_CONFIG,
+        spawnPosition: { x: snap.x, y: snap.y, z: snap.z },
+      },
+      this.shadowGenerator,
+    );
     character.setRotationY(snap.rotY);
     const animator = new CharacterAnimator();
+    const equipmentVisuals = new EquipmentVisualManager(
+      this.scene,
+      character,
+      this.shadowGenerator,
+      this.assetLoader,
+    );
 
     const tex = new DynamicTexture(`remoteTagTex_${snap.id}`, { width: 320, height: 64 }, this.scene, true);
     tex.hasAlpha = true;
@@ -162,18 +276,67 @@ export class RemotePlayerManager {
     plane.material = mat;
     plane.isPickable = false;
 
-    return {
+    const entry: RemotePlayerEntry = {
       character,
       animator,
+      equipmentVisuals,
       nameplate: plane,
       nameplateMat: mat,
       nameplateTex: tex,
       targetPos: new Vector3(snap.x, snap.y, snap.z),
       targetRotY: snap.rotY,
       animState: snap.animState,
+      isDead: snap.isDead,
+      actionOverlay: null,
+      actionTimer: 0,
+      actionDuration: 0,
       lastName: snap.name,
       lastLevel: snap.level,
+      lastEquippedSlots: snap.equippedSlots,
+      disposed: false,
     };
+
+    this.applyEquippedSlots(entry, snap.equippedSlots);
+
+    // Asynchronously upgrade remote player to the shared cached Anime 3D GLB model (0 duplicate loads)
+    if (this.assetLoader) {
+      void GltfCharacterModel.create(this.assetLoader, MAIN_PLAYER_CHARACTER_ASSET_ID)
+        .then((gltfModel) => {
+          if (entry.disposed) {
+            gltfModel.dispose();
+            return;
+          }
+          if (gltfModel.isFallbackModel()) {
+            gltfModel.dispose();
+            return;
+          }
+          entry.character.attachModel(gltfModel);
+          entry.equipmentVisuals.reattachAllVisuals();
+        })
+        .catch(() => {
+          // Keep procedural fallback safely if asset load fails
+        });
+    }
+
+    return entry;
+  }
+
+  private applyEquippedSlots(entry: RemotePlayerEntry, encoded: string): void {
+    const parsed = new Map<EquipmentSlotType, EquipmentDefinition>();
+    if (encoded) {
+      for (const pair of encoded.split(",")) {
+        const [rawSlot, rawItemId] = pair.split(":");
+        if (!rawSlot || !rawItemId) continue;
+        const slot = rawSlot.trim() as EquipmentSlotType;
+        const def = EQUIP_BY_ID.get(rawItemId.trim());
+        if (def && def.slot === slot) {
+          parsed.set(slot, def);
+        }
+      }
+    }
+    for (const slot of ALL_SLOTS) {
+      entry.equipmentVisuals.updateSlotVisual(slot, parsed.get(slot) ?? null);
+    }
   }
 
   private drawNameplate(tex: DynamicTexture, name: string, level: number): void {
@@ -196,6 +359,8 @@ export class RemotePlayerManager {
   }
 
   private disposeEntry(entry: RemotePlayerEntry): void {
+    entry.disposed = true;
+    entry.equipmentVisuals.dispose();
     entry.nameplate.dispose();
     entry.nameplateMat.dispose();
     entry.nameplateTex.dispose();

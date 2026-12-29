@@ -1,7 +1,9 @@
 import type { CharacterAnimationState } from "../../stores/useGameStore";
+import { GltfCharacterModel } from "../assets/adapters/GltfCharacterModel";
+import type { CanonicalAnimationState } from "../assets/types/Asset.types";
 import type { ICharacterModel, ProceduralCharacterRig } from "./PlayerCharacter";
 
-export type CombatAnimOverlay = "ATTACK" | "HURT" | "DEAD";
+export type CombatAnimOverlay = "ATTACK" | "ATTACK_2" | "SKILL" | "HURT" | "DEAD";
 
 export interface AnimatorContext {
   readonly horizontalSpeed: number;
@@ -22,20 +24,85 @@ export class CharacterAnimator {
   private currentState: CharacterAnimationState = "IDLE";
   private cycleTime = 0;
   private activeGroupName: string | null = null;
+  private wasGrounded = true;
+  private landTimer = 0;
 
   public getState(): CharacterAnimationState {
     return this.currentState;
   }
 
+  public getActiveClipState(): string {
+    return this.activeGroupName ?? this.currentState;
+  }
+
   public update(model: ICharacterModel, ctx: AnimatorContext, dt: number): CharacterAnimationState {
+    // Detect touchdown transition (FALL/JUMP -> grounded) for crisp LAND animation
+    if (!this.wasGrounded && ctx.isGrounded) {
+      this.landTimer = 0.28;
+    } else if (!ctx.isGrounded) {
+      this.landTimer = 0;
+    } else if (this.landTimer > 0) {
+      this.landTimer = Math.max(0, this.landTimer - dt);
+    }
+    this.wasGrounded = ctx.isGrounded;
+
     const nextState = this.resolveState(ctx);
     const stateChanged = nextState !== this.currentState;
     this.currentState = nextState;
 
-    // Future GLB/GLTF AnimationGroup support (supports movement states + combat overlays)
+    // Production GLB/GLTF AnimationGroup pipeline (smooth weight crossfade + real speed scaling)
+    if (model instanceof GltfCharacterModel) {
+      const effectiveState: CanonicalAnimationState =
+        ctx.combatOverlay ??
+        (this.landTimer > 0 && nextState === "IDLE" && model.animationManager.hasDedicatedClip("LAND")
+          ? "LAND"
+          : nextState);
+
+      let speedRatio = 1.0;
+      if (effectiveState === "WALK") {
+        speedRatio = Math.max(0.65, Math.min(1.65, ctx.horizontalSpeed / Math.max(0.5, ctx.walkSpeed)));
+      } else if (effectiveState === "RUN") {
+        speedRatio = Math.max(
+          0.85,
+          Math.min(1.75, ctx.horizontalSpeed / Math.max(0.5, ctx.walkSpeed * 1.65)),
+        );
+      }
+
+      const fadeDuration =
+        effectiveState === "ATTACK" ||
+        effectiveState === "ATTACK_2" ||
+        effectiveState === "SKILL" ||
+        effectiveState === "HURT" ||
+        effectiveState === "JUMP"
+          ? 0.08
+          : 0.15;
+
+      model.setDamageReaction(ctx.combatOverlay === "HURT");
+
+      if (effectiveState === "DEAD") {
+        if (this.activeGroupName !== "DEAD") {
+          model.setDeadState(true);
+          this.activeGroupName = "DEAD";
+        }
+      } else {
+        if (this.activeGroupName === "DEAD") {
+          model.setDeadState(false);
+        }
+        model.playAnimationState(effectiveState, speedRatio, fadeDuration);
+        this.activeGroupName = effectiveState;
+      }
+
+      model.updateAnimation(dt);
+      return this.currentState;
+    }
+
     if (model.animationGroups && model.animationGroups.size > 0) {
       const effectiveState = ctx.combatOverlay ?? nextState;
-      this.updateAnimationGroups(model, effectiveState, stateChanged || effectiveState !== this.activeGroupName);
+      this.updateAnimationGroups(
+        model,
+        effectiveState,
+        stateChanged || effectiveState !== this.activeGroupName,
+      );
       return this.currentState;
     }
 
@@ -174,7 +241,6 @@ export class CharacterAnimator {
       torsoPitch = -0.06;
       headPitch = -0.08;
 
-      // Athletic anime upward leap pose
       leftLegX = -0.58;
       leftShinX = 0.78;
       rightLegX = 0.34;
@@ -189,7 +255,6 @@ export class CharacterAnimator {
 
       capePitch = 0.28;
     } else {
-      // FALL
       this.cycleTime += dt * 7;
       pelvisY = rig.basePelvisY;
       torsoPitch = 0.1;
@@ -207,11 +272,9 @@ export class CharacterAnimator {
       leftForearmX = -0.28;
       rightForearmX = -0.28;
 
-      // Cape billows upward from descending wind
       capePitch = 0.95 + Math.sin(this.cycleTime) * 0.12;
     }
 
-    // Combat procedural overlays (Attack slash, Hurt recoil, Dead collapse)
     const overlay = ctx.combatOverlay ?? null;
     const progress = Math.max(0, Math.min(1, ctx.combatProgress ?? 0));
     let pelvisRoll = 0;
@@ -228,9 +291,9 @@ export class CharacterAnimator {
       leftLegX = 0.18;
       rightLegX = -0.15;
       capePitch = 0.15;
-    } else if (overlay === "ATTACK") {
+    } else if (overlay === "ATTACK" || overlay === "ATTACK_2" || overlay === "SKILL") {
       const swing = Math.sin(progress * Math.PI);
-      const sweep = (progress - 0.5) * 2;
+      const sweep = (progress - 0.5) * 2 * (overlay === "ATTACK_2" ? -1 : 1);
       torsoTwist += -0.62 * sweep;
       torsoPitch += 0.16 * swing;
       rightArmX = -1.45 * swing + 0.35 * sweep;

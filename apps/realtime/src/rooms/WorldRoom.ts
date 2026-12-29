@@ -1,4 +1,5 @@
 import { matchMaker, Room, type Client } from "colyseus";
+import { prisma } from "@infinite-realm/database";
 import {
   CLIENT_MESSAGE_TYPES,
   getZoneDefinition,
@@ -1305,6 +1306,31 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         });
     });
 
+    this.onMessage(CLIENT_MESSAGE_TYPES.EQUIPMENT_SYNC_REQUEST, (client) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.GUILD_SYNC_REQUEST)) {
+        return;
+      }
+      const actor = this.simulation.players.get(client.sessionId);
+      if (!actor || !actor.authenticated || !actor.characterId) {
+        return;
+      }
+      // Strictly server-authoritative: re-read equipped gear directly from PostgreSQL (never trust client payload)
+      void prisma.equipment
+        .findMany({ where: { characterId: actor.characterId } })
+        .then((rows) => {
+          const live = this.simulation.players.get(client.sessionId);
+          if (!live || live.characterId !== actor.characterId) return;
+          live.equippedItemIds = rows.map((r) => r.itemId);
+          live.equippedSlots = rows
+            .map((r) => `${r.slot}:${r.itemId}`)
+            .sort()
+            .join(",");
+          this.syncWorldStateToSchema();
+        })
+        .catch(() => {});
+    });
+
     this.onMessage(CLIENT_MESSAGE_TYPES.PING, (client, payload: { clientTime?: number }) => {
       client.send(SERVER_EVENT_TYPES.PONG, {
         clientTime: typeof payload?.clientTime === "number" ? payload.clientTime : Date.now(),
@@ -1690,6 +1716,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (sp.gold !== p.gold) sp.gold = p.gold;
       if (sp.isDead !== p.isDead) sp.isDead = p.isDead;
       if (sp.battleFocusRemaining !== rbuff) sp.battleFocusRemaining = rbuff;
+      if (sp.equippedSlots !== p.equippedSlots) sp.equippedSlots = p.equippedSlots;
       if (sp.lastProcessedSeq !== p.lastProcessedSeq) sp.lastProcessedSeq = p.lastProcessedSeq;
     }
     for (const sid of this.state.players.keys()) {

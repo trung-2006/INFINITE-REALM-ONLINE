@@ -14,6 +14,11 @@ import {
 } from "@infinite-realm/shared";
 import { playerApi } from "../../services/playerApi";
 import type { GameplayTelemetry, OnlinePlayerEntry } from "../../stores/useGameStore";
+import {
+  AssetLoader,
+  GltfCharacterModel,
+  MAIN_PLAYER_CHARACTER_ASSET_ID,
+} from "../assets";
 import { ThirdPersonCamera } from "../camera/ThirdPersonCamera";
 import { CharacterAnimator } from "../character/CharacterAnimator";
 import {
@@ -119,6 +124,7 @@ export interface GameEngineOptions {
 export class GameEngine {
   private readonly engine: Engine;
   private readonly scene: Scene;
+  private readonly assetLoader: AssetLoader;
   private readonly input: InputManager;
   private readonly physics: GroundPhysics;
   private readonly worldManager: WorldManager;
@@ -201,6 +207,7 @@ export class GameEngine {
     });
 
     this.scene = new Scene(this.engine);
+    this.assetLoader = new AssetLoader(this.scene);
     this.physics = new GroundPhysics(0);
     this.worldManager = new WorldManager(this.scene, this.physics, worldConfig);
 
@@ -325,11 +332,16 @@ export class GameEngine {
           this.combatManager.pushSystemEvent(
             `[Server] Gây ${ev.damage} sát thương${ev.isCritical ? " (CHÍ MẠNG!)" : ""} (${ev.remainingHp}/${ev.maxHp} HP)`,
           );
-        } else if (ev.targetType === "PLAYER" && ev.targetId === this.realtimeClient.getSessionId()) {
+        } else if (ev.attackerType === "PLAYER" && ev.attackerId) {
+          this.worldStateRenderer.triggerRemotePlayerAction(ev.attackerId, "ATTACK");
+        }
+        if (ev.targetType === "PLAYER" && ev.targetId === this.realtimeClient.getSessionId()) {
           this.controller.triggerHurtAnim();
           this.combatManager.pushSystemEvent(
             `[Server] Nhận ${ev.damage} sát thương (${ev.remainingHp}/${ev.maxHp} HP)`,
           );
+        } else if (ev.targetType === "PLAYER" && ev.targetId) {
+          this.worldStateRenderer.triggerRemotePlayerAction(ev.targetId, "HURT");
         }
       },
       onEnemyDied: (ev) => {
@@ -346,7 +358,9 @@ export class GameEngine {
         if (this.isDisposed) return;
         this.worldStateRenderer.triggerServerSkillVfx(ev);
         if (ev.casterId === this.realtimeClient.getSessionId()) {
-          this.controller.triggerAttackAnim();
+          this.controller.triggerSkillAnim();
+        } else if (ev.casterId) {
+          this.worldStateRenderer.triggerRemotePlayerAction(ev.casterId, "SKILL");
         }
       },
       onBossTelegraph: (ev) => {
@@ -466,6 +480,7 @@ export class GameEngine {
       this.scene,
       this.character,
       this.worldManager.getShadowGenerator(),
+      this.assetLoader,
     );
     this.equipmentManager = new EquipmentManager(this.inventoryManager, this.progressionManager, {
       onVisualSlotChanged: (slot, equipment) => {
@@ -548,7 +563,7 @@ export class GameEngine {
       this.playerHealth,
       this.physics,
       {
-        onPlayerCastAnim: () => this.controller.triggerAttackAnim(),
+        onPlayerCastAnim: () => this.controller.triggerSkillAnim(),
       },
     );
 
@@ -565,7 +580,11 @@ export class GameEngine {
       this.inventoryManager.itemDb,
       this.skillManager.effects,
       this.worldManager.getShadowGenerator(),
+      this.assetLoader,
     );
+    // Task 019-B: Asynchronously swap local PlayerCharacter to the production Anime 3D Swordsman GLB
+    // while keeping ProceduralAnimeCharacterModel intact as instant zero-latency fallback.
+    void this.upgradeLocalPlayerToAnimeGltf();
     if (this.onlineSessionExpected && this.authToken && this.persistedCharacterId) {
       void this.realtimeClient.connect(this.authToken, this.persistedCharacterId);
     } else {
@@ -1501,11 +1520,56 @@ export class GameEngine {
       renderedServerLootCount: this.worldStateRenderer.getRenderedLootCount(),
       renderedServerLootIds: this.worldStateRenderer.getRenderedLootIds(),
       remotePlayerCount: this.worldStateRenderer.remotePlayers.getRemoteCount(),
+      remotePlayers: this.worldStateRenderer.remotePlayers.getDiagnostics(),
       localSimTicksExecuted: this.localSimTicksExecuted,
       serverSyncTicksExecuted: this.serverSyncTicksExecuted,
       sceneMeshCount: this.scene.meshes.length,
       sceneMaterialCount: this.scene.materials.length,
+      sceneTextureCount: this.scene.textures.length,
+      sceneSkeletonCount: this.scene.skeletons.length,
     };
+  }
+
+  public getPlayerCharacterDiagnostics() {
+    const model = this.character.getModel();
+    const isGltf = model instanceof GltfCharacterModel;
+    return {
+      modelType: model.modelType,
+      assetId: isGltf ? model.assetId : "procedural_fallback",
+      skeletonProfile: isGltf ? model.skeletonMap.profile : "NONE",
+      mappedBones: isGltf ? model.skeletonMap.mappedCount : 0,
+      boneAttachedSockets: isGltf ? model.boneAttachedSocketCount : 0,
+      animationClips: isGltf ? model.animationManager.getAvailableClipNames() : [],
+      mappedAnimationStates: isGltf ? model.animationManager.getMappedStateNames() : [],
+      activeAnimationClip: this.controller.getActiveAnimationClip(),
+      isCrossfading: isGltf ? model.animationManager.isCrossfading() : false,
+      damageReactionActive: isGltf ? model.isDamageReactionActive() : false,
+      attachedEquipmentSlots: this.equipmentVisualManager.getAttachedSlots(),
+      attachedEquipmentMeshCount: this.equipmentVisualManager.getAttachedMeshCount(),
+      assetLoader: this.assetLoader.getDiagnostics(),
+    };
+  }
+
+  private async upgradeLocalPlayerToAnimeGltf(): Promise<void> {
+    try {
+      const gltfModel = await GltfCharacterModel.create(
+        this.assetLoader,
+        MAIN_PLAYER_CHARACTER_ASSET_ID,
+      );
+      if (this.isDisposed) {
+        gltfModel.dispose();
+        return;
+      }
+      if (gltfModel.isFallbackModel()) {
+        gltfModel.dispose();
+        return;
+      }
+      this.character.attachModel(gltfModel);
+      this.equipmentVisualManager.reattachAllVisuals();
+      this.emitSceneInfoSnapshot(false);
+    } catch {
+      // Preserve ProceduralAnimeCharacterModel fallback cleanly if GLB fails
+    }
   }
 
   private syncOnlineDungeonMapTransition(nextDungeonId: string): void {
@@ -1630,6 +1694,11 @@ export class GameEngine {
       if (this.authToken && this.persistedCharacterId && result.itemId) {
         void playerApi
           .equipItem(this.authToken, this.persistedCharacterId, result.itemId, result.slot ?? undefined)
+          .then(() => {
+            if (!this.isDisposed) {
+              this.realtimeClient.sendEquipmentSyncRequest();
+            }
+          })
           .catch(() => {});
       }
     }
@@ -1647,6 +1716,11 @@ export class GameEngine {
       if (this.authToken && this.persistedCharacterId) {
         void playerApi
           .equipItem(this.authToken, this.persistedCharacterId, itemId, result.slot ?? slot)
+          .then(() => {
+            if (!this.isDisposed) {
+              this.realtimeClient.sendEquipmentSyncRequest();
+            }
+          })
           .catch(() => {});
       }
     }
@@ -1662,7 +1736,14 @@ export class GameEngine {
     if (result.ok) {
       this.combatManager.pushSystemEvent(result.message);
       if (this.authToken && this.persistedCharacterId) {
-        void playerApi.unequipSlot(this.authToken, this.persistedCharacterId, slot).catch(() => {});
+        void playerApi
+          .unequipSlot(this.authToken, this.persistedCharacterId, slot)
+          .then(() => {
+            if (!this.isDisposed) {
+              this.realtimeClient.sendEquipmentSyncRequest();
+            }
+          })
+          .catch(() => {});
       }
     }
     this.emitEquipmentAndCombatSnapshots();
@@ -1874,6 +1955,7 @@ export class GameEngine {
     this.input.dispose();
     this.camera.dispose();
     this.character.dispose();
+    this.assetLoader.dispose();
     this.worldManager.dispose();
     this.scene.dispose();
     this.engine.dispose();

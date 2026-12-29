@@ -42,6 +42,14 @@ export class AssetDisposalManager {
         sk.dispose();
       }
       for (const node of entries.rootNodes) {
+        // Explicitly dispose per-instance MorphTargetManagers (which own GPU RawTexture2DArrays)
+        const childMeshes = node.getChildMeshes(false);
+        for (const m of childMeshes) {
+          if (m.morphTargetManager) {
+            m.morphTargetManager.dispose();
+            m.morphTargetManager = null;
+          }
+        }
         // Dispose meshes & transform nodes WITHOUT destroying shared container materials/textures
         node.dispose(false, false);
       }

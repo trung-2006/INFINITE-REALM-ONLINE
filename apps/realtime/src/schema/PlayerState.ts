@@ -27,6 +27,7 @@ export const PlayerState = schema(
     gold: t.number(),
     isDead: t.boolean(),
     battleFocusRemaining: t.number(),
+    equippedSlots: t.string(),
     lastProcessedSeq: t.number(),
     joinedAt: t.number(),
   },

@@ -1,12 +1,52 @@
 import type { AssetManifestEntry } from "../types/Asset.types";
 
-export const ASSET_MANIFEST_VERSION = "1.0.0" as const;
+export const ASSET_MANIFEST_VERSION = "1.1.0" as const;
+
+export const MAIN_PLAYER_CHARACTER_ASSET_ID = "char_anime_swordsman_player" as const;
+export const DEFAULT_WEAPON_ASSET_ID = "weapon_aether_broadsword" as const;
 
 /**
  * Authoritative typed manifest of REAL binary .glb assets present in `apps/web/public/assets/`.
  * Every entry corresponds to an actual verified file on disk (zero fabricated entries).
  */
 export const DEFAULT_ASSET_MANIFEST: readonly AssetManifestEntry[] = [
+  {
+    id: "char_anime_swordsman_player",
+    name: "Aethelgard Anime Swordsman (Main Player)",
+    category: "characters",
+    url: "/assets/characters/anime_swordsman_player.glb",
+    status: "PRODUCTION_CANDIDATE",
+    license: "CC0-1.0",
+    source:
+      "Base mesh/rig: Pixiv VRoid Studio Official Sample HairSample_Male.vrm (CC0-1.0); 1K PBR Dark Navy/Silver/Aether Swordsman textures & 11 skeletal animations authored via scripts/build-anime-player-glb.mjs",
+    scale: 1.0,
+    rotationYOffset: Math.PI,
+    originOffsetY: 0,
+    polygonCount: 24858,
+    textureSummary: "17x <=1024px PNG (1K PBR Albedo + Normal maps)",
+    skeletonProfile: "HUMANOID_ANIME_PLAYER",
+    animations: {
+      IDLE: "IDLE",
+      WALK: "WALK",
+      RUN: "RUN",
+      JUMP: "JUMP",
+      FALL: "FALL",
+      LAND: "LAND",
+      ATTACK: "ATTACK",
+      ATTACK_2: "ATTACK_2",
+      SKILL: "SKILL",
+      HURT: "HURT",
+      DEAD: "DEAD",
+    },
+    zones: [
+      "SHOWCASE",
+      "STARTING_CITY",
+      "OUTSKIRTS",
+      "MYSTIC_FOREST",
+      "DUNGEON_GATE",
+      "ANCIENT_RUINS",
+    ],
+  },
   {
     id: "char_humanoid_showcase",
     name: "Humanoid Rigged Showcase (CesiumMan)",

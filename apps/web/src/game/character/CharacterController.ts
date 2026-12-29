@@ -40,9 +40,13 @@ export class CharacterController {
   private dialogueLocked = false;
   private deadLocked = false;
   private attackAnimTimer = 0;
-  private readonly attackAnimDuration = 0.34;
+  private readonly attackAnimDuration = 0.44;
+  private attackComboStep: 1 | 2 = 1;
+  private lastAttackAtMs = 0;
+  private skillAnimTimer = 0;
+  private readonly skillAnimDuration = 0.62;
   private hurtAnimTimer = 0;
-  private readonly hurtAnimDuration = 0.28;
+  private readonly hurtAnimDuration = 0.34;
 
   constructor(
     character: PlayerCharacter,
@@ -80,6 +84,7 @@ export class CharacterController {
       this.horizontalVelocity.set(0, 0, 0);
       this.isRunning = false;
       this.attackAnimTimer = 0;
+      this.skillAnimTimer = 0;
       this.hurtAnimTimer = 0;
       this.input.consumeJumpPress();
     }
@@ -87,7 +92,16 @@ export class CharacterController {
 
   public triggerAttackAnim(): void {
     if (!this.deadLocked) {
+      const now = performance.now();
+      this.attackComboStep = now - this.lastAttackAtMs <= 1400 && this.attackComboStep === 1 ? 2 : 1;
+      this.lastAttackAtMs = now;
       this.attackAnimTimer = this.attackAnimDuration;
+    }
+  }
+
+  public triggerSkillAnim(): void {
+    if (!this.deadLocked) {
+      this.skillAnimTimer = this.skillAnimDuration;
     }
   }
 
@@ -95,6 +109,10 @@ export class CharacterController {
     if (!this.deadLocked) {
       this.hurtAnimTimer = this.hurtAnimDuration;
     }
+  }
+
+  public getActiveAnimationClip(): string {
+    return this.animator.getActiveClipState();
   }
 
   public isControlLocked(): boolean {
@@ -115,6 +133,9 @@ export class CharacterController {
   public update(dt: number): CharacterControllerSnapshot {
     if (this.attackAnimTimer > 0) {
       this.attackAnimTimer = Math.max(0, this.attackAnimTimer - dt);
+    }
+    if (this.skillAnimTimer > 0) {
+      this.skillAnimTimer = Math.max(0, this.skillAnimTimer - dt);
     }
     if (this.hurtAnimTimer > 0) {
       this.hurtAnimTimer = Math.max(0, this.hurtAnimTimer - dt);
@@ -219,17 +240,23 @@ export class CharacterController {
     const horizontalSpeed = Math.hypot(this.horizontalVelocity.x, this.horizontalVelocity.z);
     const combatOverlay = this.deadLocked
       ? "DEAD"
-      : this.attackAnimTimer > 0
-        ? "ATTACK"
-        : this.hurtAnimTimer > 0
-          ? "HURT"
-          : null;
+      : this.skillAnimTimer > 0
+        ? "SKILL"
+        : this.attackAnimTimer > 0
+          ? this.attackComboStep === 2
+            ? "ATTACK_2"
+            : "ATTACK"
+          : this.hurtAnimTimer > 0
+            ? "HURT"
+            : null;
     const combatProgress =
-      combatOverlay === "ATTACK"
-        ? 1 - this.attackAnimTimer / this.attackAnimDuration
-        : combatOverlay === "HURT"
-          ? 1 - this.hurtAnimTimer / this.hurtAnimDuration
-          : 1;
+      combatOverlay === "SKILL"
+        ? 1 - this.skillAnimTimer / this.skillAnimDuration
+        : combatOverlay === "ATTACK" || combatOverlay === "ATTACK_2"
+          ? 1 - this.attackAnimTimer / this.attackAnimDuration
+          : combatOverlay === "HURT"
+            ? 1 - this.hurtAnimTimer / this.hurtAnimDuration
+            : 1;
 
     const animationState = this.animator.update(
       this.character.getModel(),

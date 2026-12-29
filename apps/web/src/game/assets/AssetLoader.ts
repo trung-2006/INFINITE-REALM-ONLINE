@@ -112,6 +112,7 @@ export class AssetLoader {
       registeredAssets: this.registry.getCount(),
       cachedContainers: cacheStats.cachedContainers,
       activeInstances: cacheStats.activeInstances,
+      fallbackInstances: cacheStats.fallbackInstances,
       inFlightLoads: this.inFlight.size,
       cacheHits: cacheStats.cacheHits,
       cacheMisses: cacheStats.cacheMisses,
