@@ -23,7 +23,8 @@
 | Task 009 | Skill System & Active Abilities | **Completed / Accepted** | Game Director đã nghiệm thu; triển khai `SkillConfig`, `SkillResource` (MP `100/100`, `5 MP/s`), `SkillCooldownManager`, `SkillTargeting` + LOS, `SkillProjectile` `18 m/s`, `SkillEffectFactory`, `SkillManager` + `ISkillExecutionAuthority`, 4 kỹ năng (`1–4`), MP Bar & `SkillHotbar` (`docs/TASK_009_REPORT.md`) |
 | Task 010 | Inventory & Loot System | **Completed / Accepted** | Game Director đã nghiệm thu; triển khai 30-slot `InventoryManager`, ví Gold, `ItemDatabase`, `ItemUseManager` (HP/MP Potion), `LootManager` (seeded RNG), `LootDropEntity` 3D, `LootDropManager`, `InventoryPanel` (`KeyB`) & ưu tiên `E` (`docs/TASK_010_REPORT.md`) |
 | Task 011 | Equipment & Character Gear System | **Completed / Accepted** | Game Director đã nghiệm thu; triển khai `EquipmentConfig`, `EquipmentDatabase` (6 món mẫu), `EquipmentValidator`, `EquipmentStatsCalculator`, `EquipmentManager` (6 slot + atomic swap), `EquipmentVisualManager` (8 socket 3D), `EquipmentPanel` (`KeyV`), mở rộng `InventoryPanel` & Defense mitigation (`docs/TASK_011_REPORT.md`) |
-| Task 012 | Quest & Mission System | **Chờ nghiệm thu** | Triển khai `apps/web/src/game/quest/` (`QuestConfig` 4 quest Floor 1, `QuestDatabase`, `QuestEventBus` khử trùng kill cycle, `QuestValidator`, `QuestObjectiveTracker` 5 loại objective, `QuestRewardManager` atomic reward + pre-flight túi đầy, `QuestManager`), tích hợp Aeliana trong `DialogueBox`, `QuestJournalPanel` (`KeyJ`), `QuestTrackerHUD`, `QuestNotification`; **34/34** test PASS, `typecheck` & `build` 4/4 workspace PASS, `552` meshes, `125.4 FPS` avg (`110–138 FPS`), `0` console error (`docs/TASK_012_REPORT.md`) |
+| Task 012 | Quest & Mission System | **Hoàn thành (đã sửa lỗi tại 012-A)** | Triển khai `apps/web/src/game/quest/` (`QuestConfig` 4 quest Floor 1, `QuestDatabase`, `QuestEventBus` khử trùng kill cycle, `QuestValidator`, `QuestObjectiveTracker` 5 loại objective, `QuestRewardManager` atomic reward + pre-flight túi đầy, `QuestManager`), tích hợp Aeliana trong `DialogueBox`, `QuestJournalPanel` (`KeyJ`), `QuestTrackerHUD`, `QuestNotification`; **34/34** test PASS (`docs/TASK_012_REPORT.md`) |
+| Task 012-A | Quest Reward Event Isolation (Bugfix) | **Chờ nghiệm thu** | Sửa `QuestRewardManager.ts` truyền `emitCollectEvent = false` vào `inventory.addItem(...)` để vật phẩm thưởng nhiệm vụ không phát sự kiện `ITEM_COLLECTED` làm tăng sai tiến độ `COLLECT_ITEM`; **10/10** test isolation PASS + hồi quy Quest/Equipment/Inventory/Loot PASS, `typecheck` & `build` 4/4 workspace PASS (`docs/TASK_012A_BUGFIX_REPORT.md`) |
 
 ---
 
@@ -70,5 +71,5 @@
 
 ## 4. Bước tiếp theo dự kiến (chờ Game Director phê duyệt)
 
-1. Game Director kiểm tra và nghiệm thu Task 012 (`docs/TASK_012_REPORT.md` và ảnh bằng chứng tại `docs/evidence/task012/`).
+1. Game Director kiểm tra và nghiệm thu Task 012 & Task 012-A (`docs/TASK_012_REPORT.md`, `docs/TASK_012A_BUGFIX_REPORT.md` và ảnh bằng chứng tại `docs/evidence/task012/`).
 2. Chờ chỉ đạo chính thức cho Task 013.

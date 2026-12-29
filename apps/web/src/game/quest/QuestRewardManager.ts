@@ -52,10 +52,10 @@ export class QuestRewardManager {
       };
     }
 
-    // Step 2: Insert all reward items (with rollback guard if anything unexpectedly fails)
+    // Step 2: Insert all reward items (emitCollectEvent = false so reward items NEVER trigger COLLECT_ITEM)
     const addedSoFar: { itemId: string; quantity: number }[] = [];
     for (const rewardItem of items) {
-      const addRes = this.inventory.addItem(rewardItem.itemId, rewardItem.quantity, true);
+      const addRes = this.inventory.addItem(rewardItem.itemId, rewardItem.quantity, true, false);
       if (!addRes.fullyAdded) {
         if (addRes.added > 0) {
           this.inventory.removeItem(rewardItem.itemId, addRes.added);
