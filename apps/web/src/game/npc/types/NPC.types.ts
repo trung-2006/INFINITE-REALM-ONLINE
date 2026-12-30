@@ -72,6 +72,10 @@ export interface INPCModel {
   readonly visualRoot: TransformNode;
   readonly animationGroups?: Map<string, AnimationGroup>;
   updateIdle(dt: number, elapsedSeconds: number, state: NPCInteractionState): void;
+  /** Optional LOD animation throttling/pause hook (Task 019-C). */
+  setLodAnimationConfig?(paused: boolean, stepIntervalSec: number): void;
+  /** Optional LOD visibility toggle hook (Task 019-C). */
+  setLodVisible?(visible: boolean): void;
   getShadowCasterMeshes(): AbstractMesh[];
   dispose(): void;
 }

@@ -1,4 +1,5 @@
-import { Scene, ShadowGenerator, TransformNode, Vector3 } from "@babylonjs/core";
+import { AbstractMesh, Scene, ShadowGenerator, TransformNode, Vector3 } from "@babylonjs/core";
+import type { RemoteCharacterLODTier, RemoteLODPolicy } from "../network/RemoteCharacterLOD";
 import { createNPCModel, type NPCMaterialPalette } from "./models/NPCModelFactory";
 import { NPCNameplate } from "./NPCNameplate";
 import type { INPCModel, NPCConfig, NPCInteractionState } from "./types/NPC.types";
@@ -13,7 +14,10 @@ export class NPCEntity {
   private model: INPCModel;
   private readonly nameplate: NPCNameplate;
   private readonly shadowGenerator?: ShadowGenerator;
+  private readonly selfManageShadows: boolean;
   private interactionState: NPCInteractionState = "IDLE";
+  private lodTier: RemoteCharacterLODTier = "NEAR";
+  private loadedAssetId: string | null = null;
   private disposed = false;
 
   constructor(
@@ -21,9 +25,11 @@ export class NPCEntity {
     config: NPCConfig,
     palette: NPCMaterialPalette,
     shadowGenerator?: ShadowGenerator,
+    selfManageShadows = true,
   ) {
     this.config = config;
     this.shadowGenerator = shadowGenerator;
+    this.selfManageShadows = selfManageShadows;
 
     this.rootNode = new TransformNode(`npcRoot_${config.id}`, scene);
     this.rootNode.position = new Vector3(
@@ -34,7 +40,9 @@ export class NPCEntity {
 
     this.model = createNPCModel(scene, config, this.rootNode, palette);
     this.nameplate = new NPCNameplate(scene, config, this.rootNode);
-    this.registerShadowCasters();
+    if (this.selfManageShadows) {
+      this.registerShadowCasters();
+    }
   }
 
   public getId(): string {
@@ -47,6 +55,23 @@ export class NPCEntity {
 
   public getNameplate(): NPCNameplate {
     return this.nameplate;
+  }
+
+  public getModelType(): "procedural" | "gltf" {
+    return this.model.modelType;
+  }
+
+  public getLoadedAssetId(): string | null {
+    return this.loadedAssetId;
+  }
+
+  public getLodTier(): RemoteCharacterLODTier {
+    return this.lodTier;
+  }
+
+  public getShadowCasterMeshes(): AbstractMesh[] {
+    if (this.disposed) return [];
+    return this.model.getShadowCasterMeshes();
   }
 
   public getDistanceXZ(x: number, z: number): number {
@@ -79,18 +104,33 @@ export class NPCEntity {
 
   /**
    * Swap visual 3D model at runtime (e.g. upgrading procedural NPC to GLB/GLTF).
+   * Always removes old shadow casters before disposing the previous model.
    */
-  public attachModel(nextModel: INPCModel): void {
+  public attachModel(nextModel: INPCModel, assetId?: string): void {
     if (this.disposed) {
       nextModel.dispose();
       return;
     }
     const currentYaw = this.model.visualRoot.rotation.y;
+    this.unregisterShadowCasters();
     this.model.dispose();
     this.model = nextModel;
+    this.loadedAssetId = assetId ?? null;
     this.model.visualRoot.parent = this.rootNode;
     this.model.visualRoot.rotation.y = currentYaw;
-    this.registerShadowCasters();
+    if (this.selfManageShadows) {
+      this.registerShadowCasters();
+    }
+  }
+
+  public applyLodPolicy(policy: RemoteLODPolicy): void {
+    if (this.disposed) return;
+    this.lodTier = policy.tier;
+    this.model.setLodVisible?.(policy.visible);
+    this.model.setLodAnimationConfig?.(policy.animPaused, policy.animStepIntervalSec);
+    if (!this.nameplate.isDisposed()) {
+      this.nameplate.getMesh().isVisible = policy.showNameplate;
+    }
   }
 
   public update(dt: number, elapsedSeconds: number): void {
@@ -98,7 +138,9 @@ export class NPCEntity {
       return;
     }
     this.model.updateIdle(dt, elapsedSeconds, this.interactionState);
-    this.nameplate.update(elapsedSeconds, this.interactionState);
+    if (this.nameplate.getMesh().isVisible) {
+      this.nameplate.update(elapsedSeconds, this.interactionState);
+    }
   }
 
   public dispose(): void {
@@ -107,6 +149,7 @@ export class NPCEntity {
     }
     this.disposed = true;
     this.interactionState = "DISPOSED";
+    this.unregisterShadowCasters();
     this.nameplate.dispose();
     this.model.dispose();
     this.rootNode.dispose();
@@ -118,6 +161,15 @@ export class NPCEntity {
     }
     for (const mesh of this.model.getShadowCasterMeshes()) {
       this.shadowGenerator.addShadowCaster(mesh);
+    }
+  }
+
+  private unregisterShadowCasters(): void {
+    if (!this.shadowGenerator) {
+      return;
+    }
+    for (const mesh of this.model.getShadowCasterMeshes()) {
+      this.shadowGenerator.removeShadowCaster(mesh);
     }
   }
 }

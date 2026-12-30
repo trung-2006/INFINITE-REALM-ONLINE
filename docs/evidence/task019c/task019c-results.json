@@ -1,0 +1,310 @@
+{
+  "timestamp": "2026-12-30T04:53:15.221Z",
+  "total": 13,
+  "passed": 13,
+  "failed": 0,
+  "showcaseSummary": [
+    {
+      "id": "npc_aeliana_guide",
+      "tris": 27068,
+      "bones": 119,
+      "mats": 14,
+      "clips": [
+        "npc_aeliana_guide_inst_2_IDLE",
+        "npc_aeliana_guide_inst_2_WALK",
+        "npc_aeliana_guide_inst_2_TALK",
+        "npc_aeliana_guide_inst_2_GESTURE",
+        "npc_aeliana_guide_inst_2_INTERACT"
+      ],
+      "loadTimeMs": 54,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "npc_blacksmith",
+      "tris": 4397,
+      "bones": 41,
+      "mats": 1,
+      "clips": [
+        "npc_blacksmith_inst_3_IDLE",
+        "npc_blacksmith_inst_3_WALK",
+        "npc_blacksmith_inst_3_TALK",
+        "npc_blacksmith_inst_3_GESTURE",
+        "npc_blacksmith_inst_3_INTERACT"
+      ],
+      "loadTimeMs": 54,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "npc_scholar",
+      "tris": 5241,
+      "bones": 41,
+      "mats": 1,
+      "clips": [
+        "npc_scholar_inst_4_IDLE",
+        "npc_scholar_inst_4_WALK",
+        "npc_scholar_inst_4_TALK",
+        "npc_scholar_inst_4_GESTURE",
+        "npc_scholar_inst_4_INTERACT"
+      ],
+      "loadTimeMs": 40,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "monster_forest_wolf",
+      "tris": 1962,
+      "bones": 52,
+      "mats": 4,
+      "clips": [
+        "monster_forest_wolf_inst_5_IDLE",
+        "monster_forest_wolf_inst_5_WALK",
+        "monster_forest_wolf_inst_5_RUN",
+        "monster_forest_wolf_inst_5_ATTACK",
+        "monster_forest_wolf_inst_5_HURT",
+        "monster_forest_wolf_inst_5_DEATH"
+      ],
+      "loadTimeMs": 35,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "monster_skeleton_warrior",
+      "tris": 7017,
+      "bones": 41,
+      "mats": 2,
+      "clips": [
+        "monster_skeleton_warrior_inst_6_IDLE",
+        "monster_skeleton_warrior_inst_6_WALK",
+        "monster_skeleton_warrior_inst_6_RUN",
+        "monster_skeleton_warrior_inst_6_ATTACK",
+        "monster_skeleton_warrior_inst_6_HURT",
+        "monster_skeleton_warrior_inst_6_DEATH"
+      ],
+      "loadTimeMs": 41,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "monster_elite_skeleton",
+      "tris": 6107,
+      "bones": 41,
+      "mats": 2,
+      "clips": [
+        "monster_elite_skeleton_inst_7_IDLE",
+        "monster_elite_skeleton_inst_7_WALK",
+        "monster_elite_skeleton_inst_7_RUN",
+        "monster_elite_skeleton_inst_7_ATTACK",
+        "monster_elite_skeleton_inst_7_HURT",
+        "monster_elite_skeleton_inst_7_DEATH"
+      ],
+      "loadTimeMs": 37,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "boss_ancient_ruin_guardian",
+      "tris": 5544,
+      "bones": 41,
+      "mats": 1,
+      "clips": [
+        "boss_ancient_ruin_guardian_inst_8_IDLE",
+        "boss_ancient_ruin_guardian_inst_8_WALK",
+        "boss_ancient_ruin_guardian_inst_8_RUN",
+        "boss_ancient_ruin_guardian_inst_8_ATTACK",
+        "boss_ancient_ruin_guardian_inst_8_HEAVY_ATTACK",
+        "boss_ancient_ruin_guardian_inst_8_SKILL",
+        "boss_ancient_ruin_guardian_inst_8_HURT",
+        "boss_ancient_ruin_guardian_inst_8_DEATH",
+        "boss_ancient_ruin_guardian_inst_8_PHASE_2",
+        "boss_ancient_ruin_guardian_inst_8_PHASE_3"
+      ],
+      "loadTimeMs": 78,
+      "license": "CC0-1.0"
+    }
+  ],
+  "benchmarks": [
+    {
+      "scenario": "3_NPC",
+      "entityCount": 3,
+      "loadTimeMs": 37,
+      "avgFps": 128.9,
+      "minFps": 76.4,
+      "drawCalls": 61,
+      "sceneMeshCount": 37,
+      "sceneMaterialCount": 27,
+      "sceneTextureCount": 12,
+      "sceneSkeletonCount": 3,
+      "sceneAnimationGroupCount": 15,
+      "jsHeapMB": 228.58,
+      "cleanupDelta": {
+        "meshes": 0,
+        "materials": 0,
+        "textures": 0,
+        "skeletons": 0,
+        "animationGroups": 0
+      }
+    },
+    {
+      "scenario": "10_FOREST_WOLVES",
+      "entityCount": 10,
+      "loadTimeMs": 42,
+      "avgFps": 143.1,
+      "minFps": 120.1,
+      "drawCalls": 58,
+      "sceneMeshCount": 52,
+      "sceneMaterialCount": 27,
+      "sceneTextureCount": 19,
+      "sceneSkeletonCount": 10,
+      "sceneAnimationGroupCount": 60,
+      "jsHeapMB": 249.1,
+      "cleanupDelta": {
+        "meshes": 0,
+        "materials": 0,
+        "textures": 0,
+        "skeletons": 0,
+        "animationGroups": 0
+      }
+    },
+    {
+      "scenario": "10_SKELETON_WARRIORS",
+      "entityCount": 10,
+      "loadTimeMs": 65,
+      "avgFps": 122.7,
+      "minFps": 87.9,
+      "drawCalls": 134,
+      "sceneMeshCount": 132,
+      "sceneMaterialCount": 27,
+      "sceneTextureCount": 19,
+      "sceneSkeletonCount": 10,
+      "sceneAnimationGroupCount": 60,
+      "jsHeapMB": 253.17,
+      "cleanupDelta": {
+        "meshes": 0,
+        "materials": 0,
+        "textures": 0,
+        "skeletons": 0,
+        "animationGroups": 0
+      }
+    },
+    {
+      "scenario": "1_BOSS",
+      "entityCount": 1,
+      "loadTimeMs": 9,
+      "avgFps": 129.1,
+      "minFps": 114.4,
+      "drawCalls": 24,
+      "sceneMeshCount": 15,
+      "sceneMaterialCount": 28,
+      "sceneTextureCount": 10,
+      "sceneSkeletonCount": 1,
+      "sceneAnimationGroupCount": 10,
+      "jsHeapMB": 263.39,
+      "cleanupDelta": {
+        "meshes": 0,
+        "materials": 0,
+        "textures": 0,
+        "skeletons": 0,
+        "animationGroups": 0
+      }
+    },
+    {
+      "scenario": "MIXED_ARENA",
+      "entityCount": 14,
+      "loadTimeMs": 85,
+      "avgFps": 114.9,
+      "minFps": 65.1,
+      "drawCalls": 162,
+      "sceneMeshCount": 146,
+      "sceneMaterialCount": 30,
+      "sceneTextureCount": 23,
+      "sceneSkeletonCount": 14,
+      "sceneAnimationGroupCount": 85,
+      "jsHeapMB": 274.89,
+      "cleanupDelta": {
+        "meshes": 0,
+        "materials": 0,
+        "textures": 0,
+        "skeletons": 0,
+        "animationGroups": 0
+      }
+    }
+  ],
+  "results": [
+    {
+      "id": "TC01",
+      "name": "Showcase GLB npc_aeliana_guide",
+      "pass": true,
+      "detail": "tris=27068, bones=119, clips=5 [npc_aeliana_guide_inst_2_IDLE,npc_aeliana_guide_inst_2_WALK,npc_aeliana_guide_inst_2_TALK,npc_aeliana_guide_inst_2_GESTURE,npc_aeliana_guide_inst_2_INTERACT], load=54ms, lic=CC0-1.0"
+    },
+    {
+      "id": "TC02",
+      "name": "Showcase GLB npc_blacksmith",
+      "pass": true,
+      "detail": "tris=4397, bones=41, clips=5 [npc_blacksmith_inst_3_IDLE,npc_blacksmith_inst_3_WALK,npc_blacksmith_inst_3_TALK,npc_blacksmith_inst_3_GESTURE,npc_blacksmith_inst_3_INTERACT], load=54ms, lic=CC0-1.0"
+    },
+    {
+      "id": "TC03",
+      "name": "Showcase GLB npc_scholar",
+      "pass": true,
+      "detail": "tris=5241, bones=41, clips=5 [npc_scholar_inst_4_IDLE,npc_scholar_inst_4_WALK,npc_scholar_inst_4_TALK,npc_scholar_inst_4_GESTURE,npc_scholar_inst_4_INTERACT], load=40ms, lic=CC0-1.0"
+    },
+    {
+      "id": "TC04",
+      "name": "Showcase GLB monster_forest_wolf",
+      "pass": true,
+      "detail": "tris=1962, bones=52, clips=6 [monster_forest_wolf_inst_5_IDLE,monster_forest_wolf_inst_5_WALK,monster_forest_wolf_inst_5_RUN,monster_forest_wolf_inst_5_ATTACK,monster_forest_wolf_inst_5_HURT,monster_forest_wolf_inst_5_DEATH], load=35ms, lic=CC0-1.0"
+    },
+    {
+      "id": "TC05",
+      "name": "Showcase GLB monster_skeleton_warrior",
+      "pass": true,
+      "detail": "tris=7017, bones=41, clips=6 [monster_skeleton_warrior_inst_6_IDLE,monster_skeleton_warrior_inst_6_WALK,monster_skeleton_warrior_inst_6_RUN,monster_skeleton_warrior_inst_6_ATTACK,monster_skeleton_warrior_inst_6_HURT,monster_skeleton_warrior_inst_6_DEATH], load=41ms, lic=CC0-1.0"
+    },
+    {
+      "id": "TC06",
+      "name": "Showcase GLB monster_elite_skeleton",
+      "pass": true,
+      "detail": "tris=6107, bones=41, clips=6 [monster_elite_skeleton_inst_7_IDLE,monster_elite_skeleton_inst_7_WALK,monster_elite_skeleton_inst_7_RUN,monster_elite_skeleton_inst_7_ATTACK,monster_elite_skeleton_inst_7_HURT,monster_elite_skeleton_inst_7_DEATH], load=37ms, lic=CC0-1.0"
+    },
+    {
+      "id": "TC07",
+      "name": "Showcase GLB boss_ancient_ruin_guardian",
+      "pass": true,
+      "detail": "tris=5544, bones=41, clips=10 [boss_ancient_ruin_guardian_inst_8_IDLE,boss_ancient_ruin_guardian_inst_8_WALK,boss_ancient_ruin_guardian_inst_8_RUN,boss_ancient_ruin_guardian_inst_8_ATTACK,boss_ancient_ruin_guardian_inst_8_HEAVY_ATTACK,boss_ancient_ruin_guardian_inst_8_SKILL,boss_ancient_ruin_guardian_inst_8_HURT,boss_ancient_ruin_guardian_inst_8_DEATH,boss_ancient_ruin_guardian_inst_8_PHASE_2,boss_ancient_ruin_guardian_inst_8_PHASE_3], load=78ms, lic=CC0-1.0"
+    },
+    {
+      "id": "TC08",
+      "name": "GltfEnemyModel.setHitFlash isolates per-mesh renderOverlay without mutating shared PBR material",
+      "pass": true,
+      "detail": "{\"passed\":true,\"wolf1Overlay\":true,\"wolf2Overlay\":false,\"sharedMatUntouched\":true}"
+    },
+    {
+      "id": "TC09",
+      "name": "5 official GPU benchmarks completed with 0 post-cleanup resource leaks",
+      "pass": true,
+      "detail": "scenarios=5, allZeroLeaks=true, mixedAvgFPS=114.9"
+    },
+    {
+      "id": "TC10",
+      "name": "In-game Floor 1 Starting City renders all 3 GLB NPCs (Aeliana, Blacksmith, Scholar) with intact dialogue",
+      "pass": true,
+      "detail": "npcs=[Aeliana:npc_aeliana_guide(NEAR), Blacksmith:npc_blacksmith(CULLED), Scholar:npc_scholar(CULLED)], dialogue=true"
+    },
+    {
+      "id": "TC11",
+      "name": "In-game Emerald Outskirts renders all 3 server-authoritative Forest Wolves as GLB (monster_forest_wolf)",
+      "pass": true,
+      "detail": "wolves=[enemy_forest_wolf_001:monster_forest_wolf(FAR), enemy_forest_wolf_002:monster_forest_wolf(FAR), enemy_forest_wolf_003:monster_forest_wolf(FAR)]"
+    },
+    {
+      "id": "TC12",
+      "name": "In-game Dungeon Aethelgard Ruins renders server-authoritative Skeleton Warrior & Dungeon Wolf GLBs",
+      "pass": true,
+      "detail": "enemies=[Dungeon Wolf:monster_forest_wolf, Dungeon Wolf:monster_forest_wolf, Skeleton Guard:monster_skeleton_warrior]"
+    },
+    {
+      "id": "TC13",
+      "name": "Zero console errors and zero uncaught page errors across Showcase, Benchmarks, Floor 1 & Dungeon",
+      "pass": true,
+      "detail": "consoleErrors=0, pageErrors=0"
+    }
+  ],
+  "consoleErrors": [],
+  "pageErrors": []
+}

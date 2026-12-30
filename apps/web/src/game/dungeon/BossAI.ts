@@ -187,6 +187,9 @@ export class BossAI {
             this.stateTimer = 0;
             this.meleeStrikeFired = false;
             animState = "ATTACK";
+            if (phaseCfg.phase >= 2) {
+              bossEntity.triggerActionAnimation("HEAVY_ATTACK");
+            }
           } else {
             animState = "IDLE";
           }
@@ -233,6 +236,7 @@ export class BossAI {
           this.state = "SKILL_EXECUTE";
           this.stateTimer = 0;
           animState = "ATTACK";
+          bossEntity.triggerActionAnimation("SKILL");
         }
         break;
       }

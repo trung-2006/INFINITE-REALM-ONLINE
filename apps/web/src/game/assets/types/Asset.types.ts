@@ -31,8 +31,10 @@ export type SkeletonProfileId =
   | "NONE"
   | "HUMANOID_STANDARD"
   | "HUMANOID_ANIME_PLAYER"
+  | "HUMANOID_KAYKIT"
   | "HUMANOID_CESIUM"
   | "HUMANOID_MIXAMO"
+  | "QUADRUPED_WOLF"
   | "QUADRUPED_FOX";
 
 export type CanonicalBoneRole =
@@ -64,12 +66,18 @@ export type CanonicalAnimationState =
   | "LAND"
   | "ATTACK"
   | "ATTACK_2"
+  | "HEAVY_ATTACK"
   | "SKILL"
   | "HURT"
   | "DEAD"
   | "PATROL"
   | "CHASE"
-  | "RETURN";
+  | "RETURN"
+  | "TALK"
+  | "GESTURE"
+  | "INTERACT"
+  | "PHASE_2"
+  | "PHASE_3";
 
 export interface AssetManifestEntry {
   readonly id: string;

@@ -9,6 +9,7 @@ const LOOPING_STATES = new Set<CanonicalAnimationState>([
   "PATROL",
   "CHASE",
   "RETURN",
+  "TALK",
 ]);
 
 const DEFAULT_CLIP_ALIASES: Readonly<Record<CanonicalAnimationState, readonly string[]>> = {
@@ -20,12 +21,18 @@ const DEFAULT_CLIP_ALIASES: Readonly<Record<CanonicalAnimationState, readonly st
   LAND: ["land", "touchdown"],
   ATTACK: ["attack_1", "attack", "slash", "strike", "bite"],
   ATTACK_2: ["attack_2", "attack2", "combo", "slash_2"],
-  SKILL: ["skill", "cast", "cleave", "special"],
+  HEAVY_ATTACK: ["heavy_attack", "heavy", "chop", "smash", "attack"],
+  SKILL: ["skill", "cast", "cleave", "spin", "special"],
   HURT: ["hurt", "hit", "damage", "recoil"],
   DEAD: ["dead", "death", "die"],
   PATROL: ["walk", "patrol", "survey"],
-  CHASE: ["run", "chase", "sprint"],
+  CHASE: ["run", "chase", "sprint", "gallop"],
   RETURN: ["walk", "return"],
+  TALK: ["talk", "speak", "spellcasting", "use_item"],
+  GESTURE: ["gesture", "wave", "cheer"],
+  INTERACT: ["interact", "bow"],
+  PHASE_2: ["phase_2", "spellcast_raise", "roar"],
+  PHASE_3: ["phase_3", "cheer", "enrage"],
 };
 
 interface ActiveCrossfade {

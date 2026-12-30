@@ -38,6 +38,19 @@ import type { NearbyLootInfo } from "../inventory/types/Item.types";
 import type { GroundPhysics } from "../physics/GroundPhysics";
 import type { SkillEffectFactory } from "../skills/SkillEffectFactory";
 import type { AssetLoader } from "../assets/AssetLoader";
+import { GltfEnemyModel } from "../assets/adapters/GltfEntityModel";
+import { ENEMY_PRESET_ASSET_IDS } from "../assets/config/AssetManifest";
+import {
+  CharacterShadowBudgetManager,
+  type ShadowBudgetCandidate,
+} from "./CharacterShadowBudgetManager";
+import {
+  DEFAULT_REMOTE_LOD_CONFIG,
+  evaluateRemoteLODTier,
+  getPolicyForRemoteLODTier,
+  isRemoteCharacterInFrustum,
+  type RemoteCharacterLODTier,
+} from "./RemoteCharacterLOD";
 import { RemotePlayerManager, type RemotePlayerSnapshot } from "./RemotePlayerManager";
 import type {
   AuthoritativeDungeonSnapshot,
@@ -52,7 +65,9 @@ interface RenderedServerEnemy {
   readonly name: string;
   readonly isBoss: boolean;
   readonly rootNode: TransformNode;
-  readonly model: IEnemyModel;
+  model: IEnemyModel;
+  loadedAssetId: string | null;
+  lodTier: RemoteCharacterLODTier;
   readonly healthBar: EnemyHealthBar;
   targetPos: Vector3;
   targetRotY: number;
@@ -63,6 +78,17 @@ interface RenderedServerEnemy {
   hitFlashTimer: number;
   deathFadeTimer: number;
   stateTimer: number;
+  disposed: boolean;
+}
+
+export interface ServerEnemyAssetDiagnosticsEntry {
+  readonly id: string;
+  readonly name: string;
+  readonly preset: string;
+  readonly isBoss: boolean;
+  readonly modelType: "procedural" | "gltf";
+  readonly assetId: string | null;
+  readonly lodTier: RemoteCharacterLODTier;
 }
 
 interface RenderedServerLoot {
@@ -164,7 +190,9 @@ export class WorldStateRenderer {
   private readonly physics: GroundPhysics;
   private readonly itemDb: ItemDatabase;
   private readonly skillEffects: SkillEffectFactory;
+  private readonly assetLoader?: AssetLoader;
   private shadowGenerator?: ShadowGenerator;
+  private readonly monsterShadowBudget: CharacterShadowBudgetManager;
 
   private readonly enemyPalette: EnemyMaterialPalette;
   private readonly lootPalette: LootMaterialPalette;
@@ -196,15 +224,32 @@ export class WorldStateRenderer {
     this.physics = physics;
     this.itemDb = itemDb;
     this.skillEffects = skillEffects;
+    this.assetLoader = assetLoader;
     this.shadowGenerator = shadowGenerator;
     this.enemyPalette = createEnemyMaterialPalette(scene);
     this.lootPalette = createLootMaterialPalette(scene);
     this.remotePlayers = new RemotePlayerManager(scene, assetLoader, shadowGenerator);
+    this.monsterShadowBudget = new CharacterShadowBudgetManager(shadowGenerator, {
+      maxRemoteShadowCasters: 4,
+      maxShadowDistanceMeters: 20,
+      hysteresisMeters: 1.5,
+      rebalanceIntervalSec: 0.25,
+    });
   }
 
   public setShadowGenerator(shadowGenerator?: ShadowGenerator): void {
     this.shadowGenerator = shadowGenerator;
     this.remotePlayers.setShadowGenerator(shadowGenerator);
+    this.monsterShadowBudget.setShadowGenerator(shadowGenerator);
+    if (shadowGenerator) {
+      for (const e of this.enemies.values()) {
+        if (e.isBoss && !e.disposed) {
+          for (const m of e.model.getShadowCasterMeshes()) {
+            shadowGenerator.addShadowCaster(m);
+          }
+        }
+      }
+    }
   }
 
   public triggerRemotePlayerAction(sessionId: string, action: "ATTACK" | "SKILL" | "HURT"): void {
@@ -331,6 +376,9 @@ export class WorldStateRenderer {
     this.remotePlayers.update(dt, localPlayerPos, this.scene.activeCamera);
 
     const interp = Math.min(1, 14.0 * dt);
+    const camera = this.scene.activeCamera;
+    const monsterShadowCandidates: ShadowBudgetCandidate[] = [];
+
     for (const e of this.enemies.values()) {
       const cur = e.rootNode.position;
       const dx = e.targetPos.x - cur.x;
@@ -350,6 +398,32 @@ export class WorldStateRenderer {
       while (dRot > Math.PI) dRot -= Math.PI * 2;
       while (dRot < -Math.PI) dRot += Math.PI * 2;
       e.model.visualRoot.rotation.y = curRot + dRot * interp;
+
+      const pDist = Math.hypot(cur.x - localPlayerPos.x, cur.z - localPlayerPos.z);
+
+      // Apply Task 019-C LOD & shadow budget to standard monsters; keep Boss full-quality!
+      if (!e.isBoss) {
+        const inFrustum = isRemoteCharacterInFrustum(
+          camera,
+          cur,
+          DEFAULT_REMOTE_LOD_CONFIG.frustumRadiusMeters,
+        );
+        const nextTier = evaluateRemoteLODTier(e.lodTier, pDist, inFrustum, DEFAULT_REMOTE_LOD_CONFIG);
+        if (nextTier !== e.lodTier) {
+          e.lodTier = nextTier;
+          const policy = getPolicyForRemoteLODTier(nextTier, DEFAULT_REMOTE_LOD_CONFIG);
+          e.model.setLodVisible?.(policy.visible);
+          e.model.setLodAnimationConfig?.(policy.animPaused, policy.animStepIntervalSec);
+          this.monsterShadowBudget.markDirty();
+        }
+        const policy = getPolicyForRemoteLODTier(e.lodTier, DEFAULT_REMOTE_LOD_CONFIG);
+        monsterShadowCandidates.push({
+          id: e.id,
+          distanceMeters: pDist,
+          eligible: policy.shadowEligible && policy.visible && e.aiState !== "DEAD" && e.hp > 0,
+          getMeshes: () => e.model.getShadowCasterMeshes(),
+        });
+      }
 
       if (e.hitFlashTimer > 0) {
         e.hitFlashTimer -= dt;
@@ -377,14 +451,16 @@ export class WorldStateRenderer {
         // Boss uses top-center BossHPBar HUD
         e.healthBar.update(e.hp, e.maxHp, false);
       } else {
-        const pDist = Math.hypot(cur.x - localPlayerPos.x, cur.z - localPlayerPos.z);
         const showBar =
           !isDead &&
           pDist <= 22 &&
+          e.lodTier !== "CULLED" &&
           this.physics.hasLineOfSightXZ(localPlayerPos.x, localPlayerPos.z, cur.x, cur.z);
         e.healthBar.update(e.hp, e.maxHp, showBar);
       }
     }
+
+    this.monsterShadowBudget.update(dt, monsterShadowCandidates);
 
     for (const loot of this.lootDrops.values()) {
       loot.entity.update(dt, elapsedSeconds);
@@ -477,6 +553,12 @@ export class WorldStateRenderer {
       remainingSeconds: Math.max(0.25, ev.telegraphSeconds),
       totalSeconds: Math.max(0.25, ev.telegraphSeconds),
     });
+
+    for (const e of this.enemies.values()) {
+      if (e.isBoss && !e.disposed) {
+        e.model.triggerActionAnimation?.(isEruption ? "SKILL" : "HEAVY_ATTACK");
+      }
+    }
   }
 
   public triggerEnemyHitFlash(enemyId: string): void {
@@ -539,6 +621,23 @@ export class WorldStateRenderer {
 
   public getRenderedLootIds(): string[] {
     return [...this.lootDrops.keys()];
+  }
+
+  public getEnemyAssetDiagnostics(): readonly ServerEnemyAssetDiagnosticsEntry[] {
+    const out: ServerEnemyAssetDiagnosticsEntry[] = [];
+    for (const e of this.enemies.values()) {
+      if (e.disposed) continue;
+      out.push({
+        id: e.id,
+        name: e.name,
+        preset: e.preset,
+        isBoss: e.isBoss,
+        modelType: e.model.modelType,
+        assetId: e.loadedAssetId,
+        lodTier: e.lodTier,
+      });
+    }
+    return out;
   }
 
   public isNearExitPortal(playerPos: Vector3): boolean {
@@ -702,6 +801,7 @@ export class WorldStateRenderer {
    */
   public clearAllDynamicEntities(): void {
     this.remotePlayers.clearPlayers();
+    this.monsterShadowBudget.revokeAll();
     for (const e of this.enemies.values()) {
       this.disposeRenderedEnemy(e);
     }
@@ -740,7 +840,7 @@ export class WorldStateRenderer {
     if (snap.aiState === "DEAD" || snap.hp <= 0) {
       model.setVisible(false);
     }
-    if (this.shadowGenerator) {
+    if (snap.isBoss && this.shadowGenerator) {
       for (const m of model.getShadowCasterMeshes()) {
         this.shadowGenerator.addShadowCaster(m);
       }
@@ -754,13 +854,15 @@ export class WorldStateRenderer {
       rootNode,
     );
 
-    return {
+    const entry: RenderedServerEnemy = {
       id: snap.id,
       preset: snap.preset,
       name: snap.name,
       isBoss: snap.isBoss,
       rootNode,
       model,
+      loadedAssetId: null,
+      lodTier: "NEAR",
       healthBar,
       targetPos: new Vector3(snap.x, snap.y, snap.z),
       targetRotY: snap.rotY,
@@ -771,10 +873,96 @@ export class WorldStateRenderer {
       hitFlashTimer: 0,
       deathFadeTimer: snap.aiState === "DEAD" ? 3.0 : 0,
       stateTimer: 0,
+      disposed: false,
     };
+
+    this.upgradeRenderedEnemyToGltfAsync(entry);
+    this.monsterShadowBudget.markDirty();
+    return entry;
+  }
+
+  private upgradeRenderedEnemyToGltfAsync(entry: RenderedServerEnemy): void {
+    if (!this.assetLoader) return;
+    const assetId = ENEMY_PRESET_ASSET_IDS[entry.preset];
+    if (!assetId || !this.assetLoader.registry.has(assetId)) return;
+
+    const auraKind =
+      entry.isBoss || entry.preset === "ancient_ruin_guardian_boss"
+        ? "boss"
+        : entry.preset === "ancient_guardian_elite"
+          ? "elite"
+          : "none";
+    const variantTint =
+      entry.preset === "dungeon_wolf"
+        ? { r: 0.28, g: 0.14, b: 0.42, alpha: 0.2 }
+        : undefined;
+
+    void GltfEnemyModel.create(this.assetLoader, {
+      assetId,
+      auraKind,
+      variantTint,
+    })
+      .then((gltfModel) => {
+        if (this.disposed || entry.disposed || this.enemies.get(entry.id) !== entry) {
+          gltfModel.dispose();
+          return;
+        }
+        if (gltfModel.handle.isFallback) {
+          gltfModel.dispose();
+          return;
+        }
+
+        const prevYaw = entry.model.visualRoot.rotation.y;
+        const isDead = entry.aiState === "DEAD" || entry.hp <= 0;
+        const hideCorpse = isDead && entry.deathFadeTimer >= (entry.isBoss ? 2.2 : 1.4);
+
+        if (entry.isBoss && this.shadowGenerator) {
+          for (const m of entry.model.getShadowCasterMeshes()) {
+            this.shadowGenerator.removeShadowCaster(m);
+          }
+        }
+        entry.model.dispose();
+
+        entry.model = gltfModel;
+        entry.loadedAssetId = assetId;
+        gltfModel.visualRoot.parent = entry.rootNode;
+        gltfModel.visualRoot.rotation.y = prevYaw;
+
+        if (entry.isBoss) {
+          gltfModel.setPhaseTint(entry.bossPhase);
+          if (this.shadowGenerator) {
+            for (const m of gltfModel.getShadowCasterMeshes()) {
+              this.shadowGenerator.addShadowCaster(m);
+            }
+          }
+        } else {
+          const policy = getPolicyForRemoteLODTier(entry.lodTier, DEFAULT_REMOTE_LOD_CONFIG);
+          gltfModel.setLodVisible(policy.visible);
+          gltfModel.setLodAnimationConfig(policy.animPaused, policy.animStepIntervalSec);
+          this.monsterShadowBudget.refreshPlayerMeshes(entry.id, gltfModel.getShadowCasterMeshes());
+          this.monsterShadowBudget.markDirty();
+        }
+
+        if (entry.hitFlashTimer > 0) {
+          gltfModel.setHitFlash(true);
+        }
+        gltfModel.setVisible(!hideCorpse);
+        gltfModel.updateAnimation(entry.aiState, 0, 0, 0, entry.stateTimer);
+      })
+      .catch((err) => {
+        console.warn(`[worldStateRenderer] GLB upgrade failed for "${entry.id}", keeping fallback:`, err);
+      });
   }
 
   private disposeRenderedEnemy(e: RenderedServerEnemy): void {
+    if (e.disposed) return;
+    e.disposed = true;
+    this.monsterShadowBudget.removePlayer(e.id);
+    if (e.isBoss && this.shadowGenerator) {
+      for (const m of e.model.getShadowCasterMeshes()) {
+        this.shadowGenerator.removeShadowCaster(m);
+      }
+    }
     e.healthBar.dispose();
     e.model.dispose();
     e.rootNode.dispose();

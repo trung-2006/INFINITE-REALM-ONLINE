@@ -81,6 +81,12 @@ export interface IEnemyModel {
   setVisible(visible: boolean): void;
   /** Optional Boss phase glow shift (Phase 1 blue-cyan, Phase 2 amber-orange, Phase 3 crimson-violet). */
   setPhaseTint?(phase: 1 | 2 | 3): void;
+  /** Optional one-shot combat/boss action clip (HEAVY_ATTACK, SKILL, PHASE_2, PHASE_3). */
+  triggerActionAnimation?(action: "HEAVY_ATTACK" | "SKILL" | "PHASE_2" | "PHASE_3"): void;
+  /** Optional LOD animation throttling/pause hook (Task 019-C). */
+  setLodAnimationConfig?(paused: boolean, stepIntervalSec: number): void;
+  /** Optional LOD visibility toggle hook (Task 019-C). */
+  setLodVisible?(visible: boolean): void;
   getShadowCasterMeshes(): AbstractMesh[];
   dispose(): void;
 }

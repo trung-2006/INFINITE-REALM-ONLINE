@@ -220,6 +220,7 @@ export class GameEngine {
       this.scene,
       this.physics,
       this.worldManager.getShadowGenerator(),
+      this.assetLoader,
     );
     this.npcManager.loadNPCsForMap(worldConfig.defaultMapId);
     this.npcInteractionManager = new NPCInteractionManager(this.npcManager, this.physics);
@@ -229,6 +230,8 @@ export class GameEngine {
       this.scene,
       this.physics,
       this.worldManager.getShadowGenerator(),
+      undefined,
+      this.assetLoader,
     );
     // Task 015-A: ONLY spawn local prototype enemies when running in explicit OFFLINE mode.
     // When authenticated ONLINE, WorldStateRenderer renders all enemies strictly from Colyseus WorldState!
@@ -785,8 +788,13 @@ export class GameEngine {
         }
       }
 
-      // 2. Update NPC idle animations, ground loot drops, and proximity detection
-      this.npcManager.update(dt, this.elapsedSeconds);
+      // 2. Update NPC idle animations, LOD, shadow budget, ground loot drops, and proximity detection
+      this.npcManager.update(
+        dt,
+        this.elapsedSeconds,
+        this.character.getPosition(),
+        this.scene.activeCamera,
+      );
       if (!this.onlineSessionExpected) {
         this.lootDropManager.update(dt, this.elapsedSeconds);
       }
@@ -1581,6 +1589,20 @@ export class GameEngine {
     };
   }
 
+  public getEntityAssetDiagnostics() {
+    return {
+      npcs: this.npcManager.getAssetDiagnostics(),
+      localEnemies: this.enemyManager.getAssetDiagnostics(),
+      serverEnemies: this.worldStateRenderer.getEnemyAssetDiagnostics(),
+      assetLoader: this.assetLoader.getDiagnostics(),
+      sceneMeshCount: this.scene.meshes.length,
+      sceneMaterialCount: this.scene.materials.length,
+      sceneTextureCount: this.scene.textures.length,
+      sceneSkeletonCount: this.scene.skeletons.length,
+      sceneAnimationGroupCount: this.scene.animationGroups.length,
+    };
+  }
+
   private async upgradeLocalPlayerToAnimeGltf(): Promise<void> {
     try {
       const gltfModel = await GltfCharacterModel.create(
@@ -1612,6 +1634,8 @@ export class GameEngine {
       const sg = this.worldManager.getShadowGenerator();
       this.character.setShadowGenerator(sg);
       this.worldStateRenderer.setShadowGenerator(sg);
+      this.npcManager.setShadowGenerator(sg);
+      this.enemyManager.setShadowGenerator(sg);
       if (targetMapId === "floor_01_aethelgard") {
         this.npcManager.loadNPCsForMap(targetMapId);
       } else {

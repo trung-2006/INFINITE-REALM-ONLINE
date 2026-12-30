@@ -1,9 +1,41 @@
 import type { AssetManifestEntry } from "../types/Asset.types";
 
-export const ASSET_MANIFEST_VERSION = "1.1.0" as const;
+export const ASSET_MANIFEST_VERSION = "1.2.0" as const;
 
 export const MAIN_PLAYER_CHARACTER_ASSET_ID = "char_anime_swordsman_player" as const;
 export const DEFAULT_WEAPON_ASSET_ID = "weapon_aether_broadsword" as const;
+
+/**
+ * Authoritative mapping from NPC visual presets -> verified production GLB asset IDs (Task 019-C).
+ */
+export const NPC_PRESET_ASSET_IDS: Readonly<Record<string, string>> = {
+  aeliana_guide: "npc_aeliana_guide",
+  blacksmith: "npc_blacksmith",
+  scholar: "npc_scholar",
+};
+
+/**
+ * Authoritative mapping from Enemy & Boss presets -> verified production GLB asset IDs (Task 019-C).
+ */
+export const ENEMY_PRESET_ASSET_IDS: Readonly<Record<string, string>> = {
+  forest_wolf: "monster_forest_wolf",
+  dungeon_wolf: "monster_forest_wolf",
+  skeleton_guard: "monster_skeleton_warrior",
+  skeleton_warrior: "monster_skeleton_warrior",
+  ancient_guardian_elite: "monster_elite_skeleton",
+  elite_skeleton: "monster_elite_skeleton",
+  ancient_ruin_guardian_boss: "boss_ancient_ruin_guardian",
+};
+
+export const TASK019C_ENTITY_ASSET_IDS = [
+  "npc_aeliana_guide",
+  "npc_blacksmith",
+  "npc_scholar",
+  "monster_forest_wolf",
+  "monster_skeleton_warrior",
+  "monster_elite_skeleton",
+  "boss_ancient_ruin_guardian",
+] as const;
 
 /**
  * Authoritative typed manifest of REAL binary .glb assets present in `apps/web/public/assets/`.
@@ -46,6 +78,194 @@ export const DEFAULT_ASSET_MANIFEST: readonly AssetManifestEntry[] = [
       "DUNGEON_GATE",
       "ANCIENT_RUINS",
     ],
+  },
+  {
+    id: "npc_aeliana_guide",
+    name: "Aeliana — Aethelgard Guide (NPC)",
+    category: "npcs",
+    url: "/assets/npcs/npc_aeliana_guide.glb",
+    status: "PRODUCTION_CANDIDATE",
+    license: "CC0-1.0",
+    source:
+      "Base mesh/rig: Pixiv VRoid Studio Official Sample HairSample_Female.vrm (CC0-1.0); 1K PBR Emerald/Ivory/Gold Guide attire & 5 NPC skeletal clips authored via scripts/build-task019c-entity-glbs.mjs",
+    scale: 1.0,
+    rotationYOffset: Math.PI,
+    originOffsetY: 0,
+    polygonCount: 27068,
+    textureSummary: "20x <=1024px PNG (1K PBR Albedo + Normal maps)",
+    skeletonProfile: "HUMANOID_ANIME_PLAYER",
+    animations: {
+      IDLE: "IDLE",
+      WALK: "WALK",
+      TALK: "TALK",
+      GESTURE: "GESTURE",
+      INTERACT: "INTERACT",
+    },
+    zones: ["SHOWCASE", "STARTING_CITY"],
+  },
+  {
+    id: "npc_blacksmith",
+    name: "Blacksmith — Forge Master (NPC)",
+    category: "npcs",
+    url: "/assets/npcs/npc_blacksmith.glb",
+    status: "PRODUCTION_CANDIDATE",
+    license: "CC0-1.0",
+    source:
+      "KayKit Character Pack: Adventurers 1.0 (Barbarian.glb, Kay Lousberg, CC0-1.0); overlapping props cleaned, forge palette & 5 NPC clips packed via scripts/build-task019c-entity-glbs.mjs",
+    scale: 0.84,
+    rotationYOffset: 0,
+    originOffsetY: 0,
+    polygonCount: 4397,
+    textureSummary: "1x 1024x1024 PNG (Forge Leather & Iron PBR Atlas)",
+    skeletonProfile: "HUMANOID_KAYKIT",
+    animations: {
+      IDLE: "IDLE",
+      WALK: "WALK",
+      TALK: "TALK",
+      GESTURE: "GESTURE",
+      INTERACT: "INTERACT",
+    },
+    zones: ["SHOWCASE", "STARTING_CITY"],
+  },
+  {
+    id: "npc_scholar",
+    name: "Scholar — Arcane Researcher (NPC)",
+    category: "npcs",
+    url: "/assets/npcs/npc_scholar.glb",
+    status: "PRODUCTION_CANDIDATE",
+    license: "CC0-1.0",
+    source:
+      "KayKit Character Pack: Adventurers 1.0 (Mage.glb, Kay Lousberg, CC0-1.0); Spellbook_open + 2H_Staff + Mage_Hat & 5 NPC clips packed via scripts/build-task019c-entity-glbs.mjs",
+    scale: 0.84,
+    rotationYOffset: 0,
+    originOffsetY: 0,
+    polygonCount: 5241,
+    textureSummary: "1x 1024x1024 PNG (Arcane Robe PBR Atlas)",
+    skeletonProfile: "HUMANOID_KAYKIT",
+    animations: {
+      IDLE: "IDLE",
+      WALK: "WALK",
+      TALK: "TALK",
+      GESTURE: "GESTURE",
+      INTERACT: "INTERACT",
+    },
+    zones: ["SHOWCASE", "STARTING_CITY"],
+  },
+  {
+    id: "monster_forest_wolf",
+    name: "Forest Wolf (Quadruped Monster)",
+    category: "monsters",
+    url: "/assets/monsters/monster_forest_wolf.glb",
+    status: "PRODUCTION_CANDIDATE",
+    license: "CC0-1.0",
+    source:
+      "Quaternius Ultimate Animated Animals (Wolf.glb, CC0-1.0); 51-bone quadruped canine rig & 6 combat clips packed via scripts/build-task019c-entity-glbs.mjs",
+    scale: 0.36,
+    rotationYOffset: 0,
+    originOffsetY: 0,
+    polygonCount: 1962,
+    textureSummary: "4x Stylized PBR Materials (Fur Main, Fur Light, Amber Eyes, Nose)",
+    skeletonProfile: "QUADRUPED_WOLF",
+    animations: {
+      IDLE: "IDLE",
+      PATROL: "WALK",
+      WALK: "WALK",
+      CHASE: "RUN",
+      RUN: "RUN",
+      RETURN: "WALK",
+      ATTACK: "ATTACK",
+      HURT: "HURT",
+      DEAD: "DEATH",
+    },
+    zones: ["SHOWCASE", "OUTSKIRTS", "MYSTIC_FOREST", "ANCIENT_RUINS"],
+  },
+  {
+    id: "monster_skeleton_warrior",
+    name: "Skeleton Warrior (Undead Monster)",
+    category: "monsters",
+    url: "/assets/monsters/monster_skeleton_warrior.glb",
+    status: "PRODUCTION_CANDIDATE",
+    license: "CC0-1.0",
+    source:
+      "KayKit Character Pack: Skeletons 1.0 (Skeleton_Warrior.glb + Skeleton_Blade.gltf + Skeleton_Shield_Large_A.gltf, Kay Lousberg, CC0-1.0); 6 combat clips packed via scripts/build-task019c-entity-glbs.mjs",
+    scale: 0.86,
+    rotationYOffset: 0,
+    originOffsetY: 0,
+    polygonCount: 7017,
+    textureSummary: "1x 1024x1024 PNG (Undead Bone & Armor PBR Atlas) + Emissive Eyes",
+    skeletonProfile: "HUMANOID_KAYKIT",
+    animations: {
+      IDLE: "IDLE",
+      PATROL: "WALK",
+      WALK: "WALK",
+      CHASE: "RUN",
+      RUN: "RUN",
+      RETURN: "WALK",
+      ATTACK: "ATTACK",
+      HURT: "HURT",
+      DEAD: "DEATH",
+    },
+    zones: ["SHOWCASE", "ANCIENT_RUINS"],
+  },
+  {
+    id: "monster_elite_skeleton",
+    name: "Elite Skeleton — Abyssal Sovereign (Elite Monster)",
+    category: "monsters",
+    url: "/assets/monsters/monster_elite_skeleton.glb",
+    status: "PRODUCTION_CANDIDATE",
+    license: "CC0-1.0",
+    source:
+      "KayKit Character Pack: Skeletons 1.0 (Skeleton_Mage.glb + Skeleton_Staff.gltf, Kay Lousberg, CC0-1.0); Abyssal Royal Violet/Gold re-tint & 6 combat clips packed via scripts/build-task019c-entity-glbs.mjs",
+    scale: 0.98,
+    rotationYOffset: 0,
+    originOffsetY: 0,
+    polygonCount: 6107,
+    textureSummary: "1x 1024x1024 PNG (Abyssal Royal Elite PBR Atlas) + Crimson Emissive Eyes",
+    skeletonProfile: "HUMANOID_KAYKIT",
+    animations: {
+      IDLE: "IDLE",
+      PATROL: "WALK",
+      WALK: "WALK",
+      CHASE: "RUN",
+      RUN: "RUN",
+      RETURN: "WALK",
+      ATTACK: "ATTACK",
+      HURT: "HURT",
+      DEAD: "DEATH",
+    },
+    zones: ["SHOWCASE", "ANCIENT_RUINS"],
+  },
+  {
+    id: "boss_ancient_ruin_guardian",
+    name: "Ancient Ruin Guardian (Floor 1 Dungeon Boss)",
+    category: "bosses",
+    url: "/assets/bosses/boss_ancient_ruin_guardian.glb",
+    status: "PRODUCTION_CANDIDATE",
+    license: "CC0-1.0",
+    source:
+      "KayKit Character Pack: Adventurers 1.0 (Knight.glb with 2H_Sword + Spike_Shield + Knight_Helmet, Kay Lousberg, CC0-1.0); Ancient Ruin Stone/Bronze/Aether-Rune PBR styling & 10 Boss clips packed via scripts/build-task019c-entity-glbs.mjs",
+    scale: 1.55,
+    rotationYOffset: 0,
+    originOffsetY: 0,
+    polygonCount: 5544,
+    textureSummary: "1x 1024x1024 PNG (Ancient Stone/Bronze/Aether Rune PBR Atlas)",
+    skeletonProfile: "HUMANOID_KAYKIT",
+    animations: {
+      IDLE: "IDLE",
+      PATROL: "WALK",
+      WALK: "WALK",
+      CHASE: "RUN",
+      RUN: "RUN",
+      RETURN: "WALK",
+      ATTACK: "ATTACK",
+      HEAVY_ATTACK: "HEAVY_ATTACK",
+      SKILL: "SKILL",
+      HURT: "HURT",
+      DEAD: "DEATH",
+      PHASE_2: "PHASE_2",
+      PHASE_3: "PHASE_3",
+    },
+    zones: ["SHOWCASE", "ANCIENT_RUINS"],
   },
   {
     id: "char_humanoid_showcase",

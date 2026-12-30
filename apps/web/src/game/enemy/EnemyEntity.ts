@@ -1,4 +1,5 @@
-import { Scene, ShadowGenerator, TransformNode, Vector3 } from "@babylonjs/core";
+import { AbstractMesh, Scene, ShadowGenerator, TransformNode, Vector3 } from "@babylonjs/core";
+import type { RemoteCharacterLODTier, RemoteLODPolicy } from "../network/RemoteCharacterLOD";
 import type { GroundPhysics } from "../physics/GroundPhysics";
 import { EnemyAIController } from "./EnemyAIController";
 import { EnemyHealth, EnemyHealthBar } from "./EnemyHealth";
@@ -17,12 +18,16 @@ export class EnemyEntity {
   private model: IEnemyModel;
   private readonly healthBar: EnemyHealthBar;
   private readonly shadowGenerator?: ShadowGenerator;
+  private readonly selfManageShadows: boolean;
   private hitFlashTimer = 0;
   private deathFadeTimer = 0;
   private rewardGranted = false;
   private lootClaimed = false;
   private deathCycleCount = 0;
   private externalAIState: EnemyAIState = "IDLE";
+  private currentPhase: 1 | 2 | 3 = 1;
+  private loadedAssetId: string | null = null;
+  private lodTier: RemoteCharacterLODTier = "NEAR";
   private disposed = false;
 
   constructor(
@@ -30,9 +35,11 @@ export class EnemyEntity {
     config: EnemyConfig,
     palette: EnemyMaterialPalette,
     shadowGenerator?: ShadowGenerator,
+    selfManageShadows = true,
   ) {
     this.config = config;
     this.shadowGenerator = shadowGenerator;
+    this.selfManageShadows = selfManageShadows;
 
     this.rootNode = new TransformNode(`enemyRoot_${config.id}`, scene);
     this.rootNode.position = new Vector3(
@@ -51,7 +58,77 @@ export class EnemyEntity {
       config.visual.healthBarHeight,
       this.rootNode,
     );
-    this.registerShadowCasters();
+    if (this.selfManageShadows) {
+      this.registerShadowCasters();
+    }
+  }
+
+  public getModelType(): "procedural" | "gltf" {
+    return this.model.modelType;
+  }
+
+  public getLoadedAssetId(): string | null {
+    return this.loadedAssetId;
+  }
+
+  public getLodTier(): RemoteCharacterLODTier {
+    return this.lodTier;
+  }
+
+  public getShadowCasterMeshes(): AbstractMesh[] {
+    if (this.disposed) return [];
+    return this.model.getShadowCasterMeshes();
+  }
+
+  /**
+   * Swaps the 3D visual model at runtime (procedural fallback -> production GLB).
+   * Always removes stale shadow casters before disposing the previous model.
+   */
+  public attachModel(nextModel: IEnemyModel, assetId?: string): void {
+    if (this.disposed) {
+      nextModel.dispose();
+      return;
+    }
+    const currentYaw = this.model.visualRoot.rotation.y;
+    const hideCorpse = this.isDead() && this.deathFadeTimer >= (this.config.isBoss ? 2.2 : 1.4);
+    this.unregisterShadowCasters();
+    this.model.dispose();
+    this.model = nextModel;
+    this.loadedAssetId = assetId ?? null;
+    this.model.visualRoot.parent = this.rootNode;
+    this.model.visualRoot.rotation.y = currentYaw;
+    if (this.config.isBoss) {
+      this.model.setPhaseTint?.(this.currentPhase);
+    }
+    if (this.hitFlashTimer > 0) {
+      this.model.setHitFlash(true);
+    }
+    if (hideCorpse) {
+      this.model.setVisible(false);
+    }
+    if (this.selfManageShadows) {
+      this.registerShadowCasters();
+    }
+  }
+
+  public applyLodPolicy(policy: RemoteLODPolicy): void {
+    if (this.disposed) return;
+    // Boss encounters ALWAYS stay full-quality for telegraph readability
+    if (this.config.isBoss) {
+      this.lodTier = "NEAR";
+      this.model.setLodVisible?.(true);
+      this.model.setLodAnimationConfig?.(false, 0);
+      return;
+    }
+    this.lodTier = policy.tier;
+    this.model.setLodVisible?.(policy.visible);
+    this.model.setLodAnimationConfig?.(policy.animPaused, policy.animStepIntervalSec);
+  }
+
+  public triggerActionAnimation(action: "HEAVY_ATTACK" | "SKILL" | "PHASE_2" | "PHASE_3"): void {
+    if (!this.disposed) {
+      this.model.triggerActionAnimation?.(action);
+    }
   }
 
   public getId(): string {
@@ -101,6 +178,7 @@ export class EnemyEntity {
   }
 
   public setPhaseTint(phase: 1 | 2 | 3): void {
+    this.currentPhase = phase;
     if (!this.disposed) {
       this.model.setPhaseTint?.(phase);
     }
@@ -292,6 +370,7 @@ export class EnemyEntity {
       return;
     }
     this.disposed = true;
+    this.unregisterShadowCasters();
     this.healthBar.dispose();
     this.model.dispose();
     this.rootNode.dispose();
@@ -303,6 +382,15 @@ export class EnemyEntity {
     }
     for (const mesh of this.model.getShadowCasterMeshes()) {
       this.shadowGenerator.addShadowCaster(mesh);
+    }
+  }
+
+  private unregisterShadowCasters(): void {
+    if (!this.shadowGenerator) {
+      return;
+    }
+    for (const mesh of this.model.getShadowCasterMeshes()) {
+      this.shadowGenerator.removeShadowCaster(mesh);
     }
   }
 }
