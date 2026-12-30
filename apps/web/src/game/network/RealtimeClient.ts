@@ -144,6 +144,7 @@ export class RealtimeClient {
   private reconnectAttempt = 0;
   private readonly maxReconnectAttempts = 3;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private equipSyncTimer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private lastToken: string | null = null;
   private lastCharacterId: string | null = null;
@@ -508,13 +509,26 @@ export class RealtimeClient {
 
   public sendEquipmentSyncRequest(): void {
     if (!this.isOnline() || !this.room) return;
-    this.room.send(CLIENT_MESSAGE_TYPES.EQUIPMENT_SYNC_REQUEST, {});
+    if (this.equipSyncTimer) {
+      clearTimeout(this.equipSyncTimer);
+    }
+    // Coalesce rapid multi-slot equip bursts (e.g. Equip All) into one authoritative PostgreSQL sync
+    this.equipSyncTimer = setTimeout(() => {
+      this.equipSyncTimer = null;
+      if (this.isOnline() && this.room) {
+        this.room.send(CLIENT_MESSAGE_TYPES.EQUIPMENT_SYNC_REQUEST, {});
+      }
+    }, 50);
   }
 
   public dispose(): void {
     this.disposed = true;
     this.intentionalLeave = true;
     this.clearReconnectTimer();
+    if (this.equipSyncTimer) {
+      clearTimeout(this.equipSyncTimer);
+      this.equipSyncTimer = null;
+    }
     this.cleanupRoomHandle();
     this.adapter.reset();
     this.latestSnapshot = null;

@@ -1,6 +1,6 @@
 # DEVELOPMENT STATUS — INFINITE REALM ONLINE
 
-- **Cập nhật lần cuối:** 2026-12-29
+- **Cập nhật lần cuối:** 2026-12-30
 - **Đường dẫn chính thức:** `C:\Projects\INFINITE-REALM-ONLINE` (Game Director phê duyệt Phương án 2; máy không có ổ `D:`)
 - **Ghi chú chuyển đường dẫn:** Toàn bộ project nằm tại đường dẫn chính thức `C:\Projects\INFINITE-REALM-ONLINE`. Thư mục cũ `C:\Users\Admin\.gemini\antigravity\scratch\INFINITE-REALM-ONLINE` chỉ còn bản gốc `docs/PROJECT_AUDIT.md` và được giữ nguyên chưa xóa.
 
@@ -34,7 +34,8 @@
 | Task 017 | World Multiplayer Expansion (Map Instance & Zone Transition) | **Completed / Accepted** | Game Director đã nghiệm thu; World Registry cấu hình tập trung, `RealtimeNodeCoordinator`, `MapInstanceManager` overflow sharding, `MapTransitionManager` Safe Room Transfer 8 bước & Party Travel (`docs/TASK_017_REPORT.md`) |
 | Task 018 | Guild System (Persistent MMORPG Guild & Community) | **Completed / Accepted** | Game Director đã nghiệm thu; PostgreSQL 17 Guild persistence (4 bảng), 4-tier RBAC, `TrustedServerContext` Guild EXP, Cross-Room Guild Chat & Presence (0 DB/tick), Dark Anime `GuildPanel` (`KeyG`, 9 màn hình) (`docs/TASK_018_REPORT.md`) |
 | Task 019-A | 3D Asset Pipeline Foundation | **Completed / Accepted** | Game Director đã nghiệm thu; `@babylonjs/loaders@9.40.0`, 12 thư mục `assets/`, `AssetRegistry`/`AssetLoader`/`ModelCache`/`MaterialManager`/`AnimationAssetManager`/`AssetDisposalManager`/`SkeletonMapping`/`EnvironmentAssetPipeline`, `#asset-showcase` (`docs/TASK_019A_REPORT.md`) |
-| Task 019-B | Main Player Anime 3D Character | **Chờ nghiệm thu** | Vá triệt để 3 lỗi Pre-Flight (`ModelCache.buildFallbackHandle`, `GltfCharacterModel.setDamageReaction` per-mesh overlay, `attachEquipmentAsset` atomic race-safe + dispose `MorphTargetManager`); tạo `anime_swordsman_player.glb` (**CC0-1.0**, `6.32 MB`, `24,858` tris, 1K PBR, 18 bones `HUMANOID_ANIME_PLAYER`, 8/8 sockets, 11 real skeletal clips + crossfade); tích hợp vào gameplay chính thức + 6 slot Equipment + 2-Client Multiplayer sync (`equippedSlots` từ PG) + `#player-showcase`; **14/14** Task 019-B PASS, **20× Load/Unload 0 leak**, Showcase `81 FPS`, In-Game `76–78 FPS` (`docs/TASK_019B_AUDIT.md`, `docs/TASK_019B_DESIGN.md`, `docs/TASK_019B_REPORT.md`, `docs/ASSET_LICENSES.md`) |
+| Task 019-B | Main Player Anime 3D Character | **Completed (Hardened in 019-B-HF)** | Vá triệt để 3 lỗi Pre-Flight (`ModelCache.buildFallbackHandle`, `GltfCharacterModel.setDamageReaction` per-mesh overlay, `attachEquipmentAsset` atomic race-safe + dispose `MorphTargetManager`); tạo `anime_swordsman_player.glb` (**CC0-1.0**, `6.32 MB`, `24,858` tris, 1K PBR, 18 bones `HUMANOID_ANIME_PLAYER`, 8/8 sockets, 11 real skeletal clips + crossfade); tích hợp vào gameplay chính thức + 6 slot Equipment + 2-Client Multiplayer sync (`equippedSlots` từ PG) + `#player-showcase`; **14/14** Task 019-B PASS, **20× Load/Unload 0 leak**, Showcase `81 FPS`, In-Game `76–78 FPS` (`docs/TASK_019B_AUDIT.md`, `docs/TASK_019B_DESIGN.md`, `docs/TASK_019B_REPORT.md`, `docs/ASSET_LICENSES.md`) |
+| Task 019-B-HF | Multiplayer Equipment & Regression Hotfix | **Chờ nghiệm thu** | Tách bucket rate limit độc lập `equipment_sync_request` (`10 / 5s`, không ảnh hưởng `guild_sync_request`), log lỗi DB an toàn không nuốt lỗi, coalesce burst client `50ms`; xác minh đủ **6/6 slot Equipment Multiplayer** (gồm `ACCESSORY` Lv.2, tháo/mặc lại `WEAPON` & `ACCESSORY`, disconnect/reconnect từ PG — `HF01–HF12` **12/12 PASS**); chạy cô lập `verify-task015a-worldstate.mjs` đạt **9/9 PASS** + **20/20 reconnect 0 leak**; benchmark 1 / 2 / 5 Remote Players (`101 FPS` / `40–48 FPS` / `22–34 FPS` → cleanup `102–114 FPS`, **0 leak**) (`docs/TASK_019B_HF_AUDIT.md`, `docs/TASK_019B_HF_REPORT.md`) |
 
 ---
 
@@ -84,5 +85,5 @@
 
 ## 4. Bước tiếp theo dự kiến (chờ Game Director phê duyệt)
 
-1. Game Director kiểm tra và nghiệm thu **Task 019-B** (`docs/TASK_019B_AUDIT.md`, `docs/TASK_019B_DESIGN.md`, `docs/TASK_019B_REPORT.md`, `docs/ASSET_LICENSES.md`, `docs/evidence/task019b/`, `scripts/verify-task019b-character.mjs`).
+1. Game Director kiểm tra và nghiệm thu **Task 019-B** & **Task 019-B-HF** (`docs/TASK_019B_REPORT.md`, `docs/TASK_019B_HF_AUDIT.md`, `docs/TASK_019B_HF_REPORT.md`, `docs/evidence/task019b/`, `docs/evidence/task019b-hf/`).
 2. Chờ chỉ đạo chính thức cho **Task 019-C**.

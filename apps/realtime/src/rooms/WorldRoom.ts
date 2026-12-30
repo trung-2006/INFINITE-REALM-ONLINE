@@ -1308,14 +1308,20 @@ export class WorldRoom extends Room<{ state: WorldState }> {
 
     this.onMessage(CLIENT_MESSAGE_TYPES.EQUIPMENT_SYNC_REQUEST, (client) => {
       this.messagesReceived += 1;
-      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.GUILD_SYNC_REQUEST)) {
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.EQUIPMENT_SYNC_REQUEST)) {
+        this.rejectClient(
+          client,
+          "RATE_LIMITED",
+          "Yêu cầu đồng bộ trang bị quá nhanh. Vui lòng thử lại sau giây lát.",
+        );
         return;
       }
       const actor = this.simulation.players.get(client.sessionId);
       if (!actor || !actor.authenticated || !actor.characterId) {
+        this.rejectClient(client, "EQUIPMENT_AUTH_REQUIRED", "Cần đăng nhập nhân vật hợp lệ.");
         return;
       }
-      // Strictly server-authoritative: re-read equipped gear directly from PostgreSQL (never trust client payload)
+      // Strictly server-authoritative: ignore any client payload and re-read equipped gear from PostgreSQL
       void prisma.equipment
         .findMany({ where: { characterId: actor.characterId } })
         .then((rows) => {
@@ -1328,7 +1334,20 @@ export class WorldRoom extends Room<{ state: WorldState }> {
             .join(",");
           this.syncWorldStateToSchema();
         })
-        .catch(() => {});
+        .catch((err) => {
+          const code =
+            err && typeof err === "object" && "code" in err
+              ? String((err as { code?: unknown }).code)
+              : "DB_READ_ERROR";
+          console.warn(
+            `[realtime] Equipment sync DB read failed (room=${this.roomId}, char=${actor.characterId.slice(0, 8)}, code=${code})`,
+          );
+          this.rejectClient(
+            client,
+            "EQUIPMENT_SYNC_ERROR",
+            "Không thể đồng bộ trang bị từ máy chủ lúc này.",
+          );
+        });
     });
 
     this.onMessage(CLIENT_MESSAGE_TYPES.PING, (client, payload: { clientTime?: number }) => {

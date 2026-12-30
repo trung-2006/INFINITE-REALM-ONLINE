@@ -32,6 +32,8 @@ export const DEFAULT_MESSAGE_RATE_LIMITS: Readonly<Record<string, RateLimitRule>
   // Task 018 — Guild Realtime rate limits
   guild_chat_send: { maxRequests: 5, windowMs: 4000 },
   guild_sync_request: { maxRequests: 6, windowMs: 5000 },
+  // Task 019-B-HF — Dedicated Equipment Sync rate limit (isolated from Guild bucket)
+  equipment_sync_request: { maxRequests: 10, windowMs: 5000 },
   default: { maxRequests: 25, windowMs: 1000 },
 };
 
