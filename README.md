@@ -2,7 +2,7 @@
 
 Dự án MMORPG 3D Anime Fantasy chạy trực tiếp trên trình duyệt, xây dựng theo kiến trúc monorepo với frontend 3D (Babylon.js 9), backend API (Express 5), máy chủ realtime (Colyseus 0.18) và định hướng hạ tầng dữ liệu (PostgreSQL + Prisma, Redis).
 
-> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 019-B** (Monorepo 5 workspaces, Third-Person Character Controller, World Environment Floor 1, NPC **Aeliana**, Enemy & Combat, Progression, Active Skills `1–4`, Inventory `[B]`, Equipment `[V]`, Quest `[J]`, Dungeon **AETHELGARD ANCIENT RUINS** + Boss 3 Phase **ANCIENT RUIN GUARDIAN**, **Task 014 / 014-A — Player Persistence & Security Hardening** trên **PostgreSQL 17.12 + Prisma 6**, **Task 015 / 015-A — Server-Authoritative Multiplayer & Full WorldState Cutover**, **Task 016 — Party & Social System**, **Task 017 — World Multiplayer Expansion**, **Task 018 — Persistent MMORPG Guild & Community System** `[G]`, **Task 019-A — 3D GLTF/GLB Asset Pipeline Foundation** `#asset-showcase`, và **Task 019-B — Main Player Anime 3D Character** tích hợp nhân vật chính `anime_swordsman_player.glb` CC0-1.0 `24,858` tris · 1K PBR · 11 real skeletal animations + crossfade · 6 slot Equipment · 2-Client Multiplayer shared-cache sync & `#player-showcase` — **14/14** Task 019-B PASS, **3/3** Pre-Flight Fixes PASS, **20× Load/Unload 0 leak**, Showcase `81 FPS`, In-Game `76–78 FPS`).
+> **Trạng thái hiện tại:** Đã hoàn thành **Task 001 → Task 019-C-HF** (Monorepo 5 workspaces, Third-Person Character Controller, World Environment Floor 1, NPC **Aeliana**, Enemy & Combat, Progression, Active Skills `1–4`, Inventory `[B]`, Equipment `[V]`, Quest `[J]`, Dungeon **AETHELGARD ANCIENT RUINS** + Boss 3 Phase **ANCIENT RUIN GUARDIAN**, **Task 014 / 014-A — Player Persistence & Security Hardening** trên **PostgreSQL 17.12 + Prisma 6**, **Task 015 / 015-A — Server-Authoritative Multiplayer & Full WorldState Cutover**, **Task 016 — Party & Social System**, **Task 017 — World Multiplayer Expansion**, **Task 018 — Persistent MMORPG Guild & Community System** `[G]`, **Task 019-A — 3D GLTF/GLB Asset Pipeline Foundation** `#asset-showcase`, và **Task 019-B — Main Player Anime 3D Character** tích hợp nhân vật chính `anime_swordsman_player.glb` CC0-1.0 `24,858` tris · 1K PBR · 11 real skeletal animations + crossfade · 6 slot Equipment · 2-Client Multiplayer shared-cache sync & `#player-showcase` — **14/14** Task 019-B PASS, **3/3** Pre-Flight Fixes PASS, **20× Load/Unload 0 leak**, Showcase `81 FPS`, In-Game `76–78 FPS`), **Task 019-B-HF / 019-B-HF-A — Multiplayer Equipment, Regression Hotfix & Isolated Evidence** (**13/13** PASS + **9/9** 015-A + **20/20** reconnect + **5/5** build/typecheck), **Task 019-B-P — Character Rendering Performance Optimization** (Remote Character LOD, Animation Stepping, Shadow Budget), **Task 019-C — NPC, Monster & Boss 3D Asset Integration** (**7 GLB CC0 1.0** cho 3 NPC, 3 nhóm quái, 1 Boss — **13/13** PASS), **Task 019-C-HF — NPC / Monster / Boss Final Regression & Gameplay Hotfix** (cache invariant, frustum culling, shadow cleanup — **9/9** PASS, **0 leak**), và **Task 019-D-PRE — 100-Floor World Design Foundation** (tài liệu thiết kế 100 Floor — **chờ nghiệm thu**, chỉ tài liệu, không sửa code/map/asset).
 
 ---
 
@@ -85,8 +85,21 @@ INFINITE-REALM-ONLINE/
 │   ├── TASK_019B_AUDIT.md
 │   ├── TASK_019B_DESIGN.md
 │   ├── TASK_019B_REPORT.md
+│   ├── TASK_019B_HF_AUDIT.md
+│   ├── TASK_019B_HF_REPORT.md
+│   ├── TASK_019BP_AUDIT.md
+│   ├── TASK_019BP_DESIGN.md
+│   ├── TASK_019BP_REPORT.md
+│   ├── TASK_019C_AUDIT.md
+│   ├── TASK_019C_DESIGN.md
+│   ├── TASK_019C_REPORT.md
+│   ├── TASK_019C_HF_AUDIT.md
+│   ├── TASK_019C_HF_DESIGN.md
+│   ├── TASK_019C_HF_REPORT.md
+│   ├── TASK_019D_PRE_REPORT.md
+│   ├── world/                # Task 019-D-PRE: 100-Floor World Design Foundation (7 tài liệu thiết kế)
 │   ├── ASSET_LICENSES.md
-│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 019-B)
+│   └── evidence/             # Toàn bộ ảnh chụp từng lượt chạy & kiểm thử (Task 002 -> 019-C-HF)
 ├── scripts/
 ├── .gitignore
 ├── .env.example
@@ -139,6 +152,7 @@ npm run build
 - Nút `MP Test` (`/#mp-test`): Trang kiểm thử kết nối 2 client Colyseus vào room `world`
 - Route `/#asset-showcase`: Trang Visual Quality Gate kiểm tra model GLB thật, PBR lighting, Skeleton/Socket Attachment & 20× Zone Load/Unload Benchmark
 - Route `/#player-showcase`: Trang Player Character Showcase kiểm tra nhân vật Anime 3D Swordsman (Front/Back/Side/Face/360°, Daylight & Dungeon PBR, 11 animation clips + crossfade, 6 slot trang bị, 3 Pre-Flight fixes & 20× Load/Unload Benchmark)
+- Route `/#entity-showcase`: Trang Entity Showcase kiểm tra 7 GLB production cho NPC (`Aeliana`, `Blacksmith`, `Scholar`), quái (`Forest Wolf`, `Skeleton Warrior`, `Elite Skeleton`) và Boss (`Ancient Ruin Guardian`) cùng LOD & Shadow Budget (Task 019-C / 019-C-HF)
 
 ---
 
@@ -283,6 +297,30 @@ Toàn bộ ảnh gốc (84 file PNG) được lưu trong thư mục [`docs/evide
 | In-Game Floor 1 Sanctuary Plaza (`ONLINE`, `Gear 5/6`, `78 FPS`) | 2-Client Multiplayer: Client B thấy Client A Anime GLB + Trang Bị PG |
 | ![In-Game Anime Player Floor 1](docs/evidence/task019b/06-ingame-anime-player-floor1.png) | ![Multiplayer 2 Clients Anime Gear](docs/evidence/task019b/07-multiplayer-2clients-anime-gear.png) |
 
+### Task 019-B-HF / 019-B-HF-A — Multiplayer Equipment, Regression Hotfix & Isolated Evidence (13/13 PASS)
+| Multiplayer 6/6 Gear Synced | Reconnect 6/6 Gear Synced |
+| :---: | :---: |
+| ![Multiplayer 6of6 Gear Synced](docs/evidence/task019b-hf/01-multiplayer-6of6-gear-synced.png) | ![Multiplayer After Reconnect 6of6](docs/evidence/task019b-hf/03-multiplayer-after-reconnect-6of6.png) |
+
+### Task 019-B-P — Character Rendering Performance Optimization
+| After — 1 Player | After — 11 Players (Remote LOD + Shadow Budget) |
+| :---: | :---: |
+| ![After 1 Player](docs/evidence/task019bp/after-01-1player.png) | ![After 11 Players](docs/evidence/task019bp/after-04-11players.png) |
+
+### Task 019-C — NPC, Monster & Boss 3D Asset Integration (7 GLB CC0 1.0 — 13/13 PASS)
+| Entity Showcase — Aeliana GLB | Boss — Ancient Ruin Guardian GLB |
+| :---: | :---: |
+| ![Showcase Aeliana](docs/evidence/task019c/01_showcase_aeliana.png) | ![Showcase Boss Guardian](docs/evidence/task019c/07_showcase_boss_guardian.png) |
+| In-Game — Starting City NPCs | In-Game — Outskirts Forest Wolves |
+| ![In-Game Starting City NPCs](docs/evidence/task019c/09_ingame_starting_city_npcs.png) | ![In-Game Outskirts Wolves](docs/evidence/task019c/11_ingame_outskirts_wolves.png) |
+
+### Task 019-C-HF — NPC / Monster / Boss Final Regression & Gameplay Hotfix (9/9 PASS, 0 Leak)
+| NPC Aeliana — Talk & Quest | Boss Phase 2 — Ruin Shockwave (Multiplayer) |
+| :---: | :---: |
+| ![NPC Aeliana Talk Quest](docs/evidence/task019c-hf/01_npc_aeliana_talk_quest.png) | ![Boss Phase 2 Shockwave](docs/evidence/task019c-hf/08_boss_phase2_shockwave.png) |
+| Boss Phase 3 — Ancient Energy Eruption | Boss Death & Reward |
+| ![Boss Phase 3 Eruption](docs/evidence/task019c-hf/09_boss_phase3_eruption.png) | ![Boss Death Reward](docs/evidence/task019c-hf/10_boss_death_reward.png) |
+
 ---
 
 ## 6. Tài liệu & Báo cáo dự án
@@ -334,3 +372,22 @@ Toàn bộ ảnh gốc (84 file PNG) được lưu trong thư mục [`docs/evide
 - [docs/TASK_019B_AUDIT.md](docs/TASK_019B_AUDIT.md) — Task 019-B: Kiểm toán 3 lỗi Pre-Flight, Skeleton, Equipment & Tuyển chọn Asset CC0
 - [docs/TASK_019B_DESIGN.md](docs/TASK_019B_DESIGN.md) — Task 019-B: Thiết kế `anime_swordsman_player.glb`, 11 Skeletal Clips, 6 Equipment Slots & Multiplayer Visual Sync
 - [docs/TASK_019B_REPORT.md](docs/TASK_019B_REPORT.md) — Task 019-B: Main Player Anime 3D Character (14/14 + 3/3 Pre-Flight + 20× 0-Leak + 2-Client Multiplayer PASS)
+- [docs/TASK_019B_HF_AUDIT.md](docs/TASK_019B_HF_AUDIT.md) — Task 019-B-HF: Audit Multiplayer Equipment Sync & Test Isolation
+- [docs/TASK_019B_HF_REPORT.md](docs/TASK_019B_HF_REPORT.md) — Task 019-B-HF / 019-B-HF-A: Multiplayer Equipment & Isolated Evidence (13/13 PASS)
+- [docs/TASK_019BP_AUDIT.md](docs/TASK_019BP_AUDIT.md) — Task 019-B-P: Performance Audit nhân vật Anime 3D
+- [docs/TASK_019BP_DESIGN.md](docs/TASK_019BP_DESIGN.md) — Task 019-B-P: Thiết kế Remote Player LOD, Animation Stepping & Shadow Budget
+- [docs/TASK_019BP_REPORT.md](docs/TASK_019BP_REPORT.md) — Task 019-B-P: Character Rendering Performance Optimization
+- [docs/TASK_019C_AUDIT.md](docs/TASK_019C_AUDIT.md) — Task 019-C: Audit NPC/Monster/Boss procedural & asset hiện có
+- [docs/TASK_019C_DESIGN.md](docs/TASK_019C_DESIGN.md) — Task 019-C: Thiết kế tích hợp 7 GLB Anime Fantasy cho NPC, Quái & Boss
+- [docs/TASK_019C_REPORT.md](docs/TASK_019C_REPORT.md) — Task 019-C: NPC, Monster & Boss 3D Asset Integration (13/13 PASS)
+- [docs/TASK_019C_HF_AUDIT.md](docs/TASK_019C_HF_AUDIT.md) — Task 019-C-HF: Audit legacy cache assertions & gameplay regression
+- [docs/TASK_019C_HF_DESIGN.md](docs/TASK_019C_HF_DESIGN.md) — Task 019-C-HF: Thiết kế cache invariant, frustum culling & shadow cleanup
+- [docs/TASK_019C_HF_REPORT.md](docs/TASK_019C_HF_REPORT.md) — Task 019-C-HF: NPC / Monster / Boss Final Regression & Gameplay Hotfix (9/9 PASS)
+- [docs/TASK_019D_PRE_REPORT.md](docs/TASK_019D_PRE_REPORT.md) — Task 019-D-PRE: 100-Floor World Design Foundation (chờ nghiệm thu)
+- [docs/world/WORLD_BIBLE.md](docs/world/WORLD_BIBLE.md) — World Bible 100 Floor (10 Region, 10 Sigil, First Architects, The Unmaking)
+- [docs/world/FLOOR_REGISTRY.md](docs/world/FLOOR_REGISTRY.md) — Danh mục 100 Floor × 28 trường bản sắc
+- [docs/world/CITY_DESIGN_STANDARD.md](docs/world/CITY_DESIGN_STANDARD.md) — Tiêu chuẩn thành phố MASSIVE (12 hệ thống)
+- [docs/world/INSTANCE_WORLD_ARCHITECTURE.md](docs/world/INSTANCE_WORLD_ARCHITECTURE.md) — Kiến trúc thế giới INSTANCE & tích hợp Task 017
+- [docs/world/FLOOR_001_AETHELGARD_DESIGN.md](docs/world/FLOOR_001_AETHELGARD_DESIGN.md) — Bản thiết kế chi tiết Floor 1 (vertical slice)
+- [docs/world/REGION_PROGRESSION.md](docs/world/REGION_PROGRESSION.md) — 10 Region arc, 10 cột mốc & mạch truyện tới Floor 100
+- [docs/world/WORLD_ART_DIRECTION.md](docs/world/WORLD_ART_DIRECTION.md) — Art direction Anime Fantasy + Dark Fantasy + SAO-inspired & giới hạn hiệu năng
