@@ -46,8 +46,21 @@ export class AnimationAssetManager {
   private readonly allGroups: AnimationGroup[];
   private activeState: CanonicalAnimationState | null = null;
   private activeGroup: AnimationGroup | null = null;
+  private activeSpeedRatio = 1.0;
   private crossfade: ActiveCrossfade | null = null;
   private lastCrossfadeDurationSec = 0;
+
+  // Task 019-B-P: Remote Character LOD animation pause & throttled stepping (never enabled on Local Player)
+  private lodPaused = false;
+  private stepIntervalSec = 0;
+  private stepAccumulatorSec = 0;
+  private forceStepNext = false;
+  private steppedFrame = 0;
+  private pendingStateWhilePaused: {
+    readonly state: CanonicalAnimationState;
+    readonly speedRatio: number;
+    readonly fadeDurationSec: number;
+  } | null = null;
 
   constructor(
     animationGroups: readonly AnimationGroup[],
@@ -117,12 +130,138 @@ export class AnimationAssetManager {
     return this.lastCrossfadeDurationSec;
   }
 
+  public isLodPaused(): boolean {
+    return this.lodPaused;
+  }
+
+  public getStepIntervalSec(): number {
+    return this.stepIntervalSec;
+  }
+
   /**
-   * Advances active crossfade blend weights smoothly each frame.
+   * Pauses or resumes AnimationGroup evaluation for CULLED remote characters without
+   * resetting or losing state. While paused, incoming playState() requests are latched
+   * and applied immediately upon resume.
    */
-  public update(dt: number): void {
+  public setLodPaused(paused: boolean): void {
+    if (this.lodPaused === paused) return;
+    this.lodPaused = paused;
+
+    if (paused) {
+      if (this.crossfade) {
+        this.crossfade.from.setWeightForAllAnimatables(0);
+        this.crossfade.from.stop();
+        this.crossfade.to.setWeightForAllAnimatables(1);
+        this.crossfade = null;
+      }
+      if (this.activeGroup && this.activeGroup.isPlaying) {
+        this.activeGroup.pause();
+      }
+      return;
+    }
+
+    // Resuming from CULLED -> restore latest authoritative state immediately
+    const pending = this.pendingStateWhilePaused;
+    this.pendingStateWhilePaused = null;
+    if (pending) {
+      this.playState(pending.state, pending.speedRatio, 0);
+      this.forceStepNext = true;
+      return;
+    }
+    if (this.activeGroup) {
+      if (this.stepIntervalSec > 0) {
+        this.forceStepNext = true;
+      } else {
+        this.activeGroup.play(this.activeState ? LOOPING_STATES.has(this.activeState) : true);
+      }
+    }
+  }
+
+  /**
+   * Configures stepped animation update interval for MID/FAR remote LOD tiers.
+   * - `intervalSec <= 0` (Local Player & NEAR): native continuous Babylon AnimationGroup playback.
+   * - `intervalSec > 0` (MID ~1/24s, FAR ~1/10s): pauses per-frame Animatable ticking and advances
+   *   active clip frames cleanly at `intervalSec` cadence without losing real-time playback speed.
+   */
+  public setStepInterval(intervalSec: number): void {
+    const next = Math.max(0, intervalSec);
+    if (Math.abs(next - this.stepIntervalSec) < 1e-5) return;
+
+    const wasStepped = this.stepIntervalSec > 0;
+    this.stepIntervalSec = next;
+    this.stepAccumulatorSec = 0;
+
+    if (this.lodPaused) return;
+
+    if (next > 0 && !wasStepped) {
+      // Transition continuous -> stepped: snap any active crossfade and pause continuous animatables
+      if (this.crossfade) {
+        this.crossfade.from.setWeightForAllAnimatables(0);
+        this.crossfade.from.stop();
+        this.crossfade.to.setWeightForAllAnimatables(1);
+        this.crossfade = null;
+      }
+      if (this.activeGroup) {
+        this.steppedFrame = this.getCurrentGroupFrame(this.activeGroup);
+        if (this.activeGroup.isPlaying) {
+          this.activeGroup.pause();
+        }
+        this.forceStepNext = true;
+      }
+    } else if (next <= 0 && wasStepped) {
+      // Transition stepped -> continuous (e.g. MID -> NEAR): resume smooth playback seamlessly
+      if (this.activeGroup) {
+        const shouldLoop = this.activeState ? LOOPING_STATES.has(this.activeState) : true;
+        this.activeGroup.play(shouldLoop);
+        this.activeGroup.speedRatio = this.activeSpeedRatio;
+        this.activeGroup.goToFrame(this.steppedFrame);
+        this.activeGroup.setWeightForAllAnimatables(1);
+      }
+    }
+  }
+
+  /**
+   * Advances active crossfade blend weights (continuous mode) or discrete animation frames
+   * (MID/FAR stepped LOD mode). Returns `true` when animation poses updated this frame.
+   */
+  public update(dt: number): boolean {
+    if (this.lodPaused) {
+      return false;
+    }
+
+    // Stepped LOD mode (MID / FAR remote players): skip per-frame evaluation between ticks
+    if (this.stepIntervalSec > 0) {
+      this.stepAccumulatorSec += Math.max(0, dt);
+      if (!this.forceStepNext && this.stepAccumulatorSec < this.stepIntervalSec) {
+        return false;
+      }
+      const stepDt = this.stepAccumulatorSec;
+      this.stepAccumulatorSec = 0;
+      this.forceStepNext = false;
+
+      if (this.activeGroup) {
+        const fps = this.getGroupFps(this.activeGroup);
+        const from = this.activeGroup.from;
+        const to = this.activeGroup.to;
+        const span = Math.max(1e-4, to - from);
+        const shouldLoop = this.activeState ? LOOPING_STATES.has(this.activeState) : true;
+
+        let nextFrame = this.steppedFrame + stepDt * fps * this.activeSpeedRatio;
+        if (shouldLoop) {
+          nextFrame = from + ((((nextFrame - from) % span) + span) % span);
+        } else {
+          nextFrame = Math.min(to, Math.max(from, nextFrame));
+        }
+        this.steppedFrame = nextFrame;
+        this.activeGroup.goToFrame(nextFrame);
+        this.activeGroup.setWeightForAllAnimatables(1);
+      }
+      return true;
+    }
+
+    // Native continuous mode (Local Player & NEAR remote players)
     const cf = this.crossfade;
-    if (!cf) return;
+    if (!cf) return this.activeGroup !== null;
 
     cf.elapsed += Math.max(0, dt);
     const t = cf.duration > 0 ? Math.min(1, cf.elapsed / cf.duration) : 1;
@@ -137,6 +276,7 @@ export class AnimationAssetManager {
       cf.to.setWeightForAllAnimatables(1);
       this.crossfade = null;
     }
+    return true;
   }
 
   public playState(
@@ -148,6 +288,42 @@ export class AnimationAssetManager {
     if (!target) return false;
 
     const clampedSpeed = Math.max(0.2, Math.min(2.5, speedRatio));
+    this.activeSpeedRatio = clampedSpeed;
+
+    // If CULLED/paused: record state cleanly without waking Babylon animatables
+    if (this.lodPaused) {
+      this.pendingStateWhilePaused = { state, speedRatio: clampedSpeed, fadeDurationSec };
+      this.activeState = state;
+      this.activeGroup = target;
+      return true;
+    }
+
+    // Stepped LOD mode (MID/FAR): never reset when server repeats identical state!
+    if (this.stepIntervalSec > 0) {
+      if (this.activeGroup === target && this.activeState === state) {
+        target.speedRatio = clampedSpeed;
+        return true;
+      }
+      const shouldLoop = LOOPING_STATES.has(state);
+      this.crossfade = null;
+      for (const ag of this.allGroups) {
+        if (ag !== target && ag.isPlaying) {
+          ag.setWeightForAllAnimatables(0);
+          ag.stop();
+        }
+      }
+      target.stop();
+      target.reset();
+      target.start(shouldLoop, clampedSpeed, target.from, target.to, false);
+      target.setWeightForAllAnimatables(1);
+      target.pause();
+      this.steppedFrame = target.from;
+      this.forceStepNext = true;
+      this.activeState = state;
+      this.activeGroup = target;
+      return true;
+    }
+
     if (this.activeGroup === target && this.activeState === state && target.isPlaying) {
       target.speedRatio = clampedSpeed;
       return true;
@@ -244,6 +420,11 @@ export class AnimationAssetManager {
 
   public stopAll(): void {
     this.crossfade = null;
+    this.pendingStateWhilePaused = null;
+    this.lodPaused = false;
+    this.stepIntervalSec = 0;
+    this.stepAccumulatorSec = 0;
+    this.forceStepNext = false;
     for (const ag of this.allGroups) {
       ag.setWeightForAllAnimatables(0);
       if (ag.isPlaying) {
@@ -252,6 +433,19 @@ export class AnimationAssetManager {
     }
     this.activeGroup = null;
     this.activeState = null;
+  }
+
+  private getGroupFps(group: AnimationGroup): number {
+    const firstAnim = group.targetedAnimations[0]?.animation;
+    return firstAnim && firstAnim.framePerSecond > 0 ? firstAnim.framePerSecond : 60;
+  }
+
+  private getCurrentGroupFrame(group: AnimationGroup): number {
+    const animatable = group.animatables[0];
+    if (animatable && Number.isFinite(animatable.masterFrame)) {
+      return animatable.masterFrame;
+    }
+    return group.from;
   }
 
   private findGroupByHint(hint: string): AnimationGroup | null {

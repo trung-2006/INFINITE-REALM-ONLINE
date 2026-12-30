@@ -41,11 +41,14 @@ export class GltfCharacterModel implements ICharacterModel {
   public readonly boneAttachedSocketCount: number;
 
   private readonly handle: InstantiatedAssetHandle;
+  private readonly scene: Scene;
   private readonly socketNodes: TransformNode[];
+  private readonly shadowCasterMeshes: AbstractMesh[];
   private readonly attachedSlotHandles = new Map<string, InstantiatedAssetHandle>();
   private readonly slotRequestSeq = new Map<string, number>();
   private readonly savedOverlayStates = new Map<AbstractMesh, SavedMeshOverlayState>();
   private damageReactionActive = false;
+  private skeletonPreparedOnce = false;
   private disposed = false;
 
   private constructor(
@@ -57,10 +60,19 @@ export class GltfCharacterModel implements ICharacterModel {
     animationManager: AnimationAssetManager,
   ) {
     this.assetId = assetId;
+    this.scene = scene;
     this.handle = handle;
     this.skeletonMap = skeletonMap;
     this.animationManager = animationManager;
     this.animationGroups = animationManager.getStateMap();
+
+    // Filter out tiny facial overlay decals (eyes/brows/mouth/lashes) from shadow casting
+    // so shadow quality stays 100% crisp at ~6 silhouette draw calls instead of 14+.
+    const silhouette = handle.meshes.filter((m) => {
+      const n = `${m.name} ${m.material?.name ?? ""}`;
+      return !/eye(iris|highlight|white|extra)|face(brow|mouth|eyelash|eyeline)/i.test(n);
+    });
+    this.shadowCasterMeshes = silhouette.length > 0 ? silhouette : handle.meshes;
 
     this.visualRoot = new TransformNode(`gltfPlayerVisualRoot_${assetId}`, scene);
     if (parent) {
@@ -105,9 +117,37 @@ export class GltfCharacterModel implements ICharacterModel {
     return this.animationManager.playState(state, speedRatio, fadeDurationSec);
   }
 
-  public updateAnimation(dt: number): void {
+  /**
+   * Configures remote LOD animation throttling/pausing. Never called for Local Player.
+   */
+  public setLodAnimationConfig(paused: boolean, stepIntervalSec: number): void {
     if (this.disposed) return;
-    this.animationManager.update(dt);
+    this.animationManager.setLodPaused(paused);
+    this.animationManager.setStepInterval(stepIntervalSec);
+  }
+
+  public updateAnimation(dt: number): boolean {
+    if (this.disposed) return false;
+    const didStep = this.animationManager.update(dt);
+
+    // For throttled MID/FAR remote players on non-step frames, skip redundant GPU bone matrix
+    // recomputation once the skeleton has prepared its initial GPU texture at least once.
+    if (!didStep && this.animationManager.getStepIntervalSec() > 0 && this.skeletonPreparedOnce) {
+      const nextRenderId = this.scene.getRenderId() + 1;
+      for (const sk of this.handle.skeletons) {
+        const internal = sk as unknown as {
+          _currentRenderId?: number;
+          _transformMatrices?: Float32Array | null;
+        };
+        if (internal._transformMatrices) {
+          internal._currentRenderId = nextRenderId;
+        }
+      }
+    } else if (didStep) {
+      this.skeletonPreparedOnce = true;
+    }
+
+    return didStep;
   }
 
   /**
@@ -241,7 +281,7 @@ export class GltfCharacterModel implements ICharacterModel {
   }
 
   public getShadowCasterMeshes(): AbstractMesh[] {
-    return this.handle.meshes;
+    return this.shadowCasterMeshes;
   }
 
   public isFallbackModel(): boolean {

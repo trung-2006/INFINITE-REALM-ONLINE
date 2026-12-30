@@ -1,4 +1,6 @@
 import {
+  AbstractMesh,
+  Camera,
   Color3,
   DynamicTexture,
   Mesh,
@@ -18,6 +20,20 @@ import { PlayerCharacter } from "../character/PlayerCharacter";
 import { EQUIPMENT_CONFIGS } from "../equipment/config/EquipmentConfig";
 import { EquipmentVisualManager } from "../equipment/EquipmentVisualManager";
 import type { EquipmentDefinition, EquipmentSlotType } from "../equipment/types/Equipment.types";
+import {
+  CharacterShadowBudgetManager,
+  type ShadowBudgetCandidate,
+  type ShadowBudgetConfig,
+  type ShadowBudgetDiagnostics,
+} from "./CharacterShadowBudgetManager";
+import {
+  DEFAULT_REMOTE_LOD_CONFIG,
+  evaluateRemoteLODTier,
+  getPolicyForRemoteLODTier,
+  isRemoteCharacterInFrustum,
+  type RemoteCharacterLODConfig,
+  type RemoteCharacterLODTier,
+} from "./RemoteCharacterLOD";
 
 const ALL_SLOTS: readonly EquipmentSlotType[] = [
   "WEAPON",
@@ -60,9 +76,22 @@ export interface RemotePlayerDiagnostic {
   readonly attachedVisualSlots: readonly EquipmentSlotType[];
   readonly position: { readonly x: number; readonly y: number; readonly z: number };
   readonly rotationY: number;
+  readonly lodTier: RemoteCharacterLODTier;
+  readonly distanceMeters: number;
+  readonly castsShadow: boolean;
+  readonly nameplateVisible: boolean;
+}
+
+export interface RemotePlayerPerformanceDiagnostics {
+  readonly totalRemotePlayers: number;
+  readonly lodCounts: Readonly<Record<RemoteCharacterLODTier, number>>;
+  readonly lodConfig: RemoteCharacterLODConfig;
+  readonly shadowBudget: ShadowBudgetDiagnostics;
+  readonly lastFrameAnimationSteps: number;
 }
 
 interface RemotePlayerEntry {
+  readonly id: string;
   readonly character: PlayerCharacter;
   readonly animator: CharacterAnimator;
   readonly equipmentVisuals: EquipmentVisualManager;
@@ -79,33 +108,55 @@ interface RemotePlayerEntry {
   lastName: string;
   lastLevel: number;
   lastEquippedSlots: string;
+  lodTier: RemoteCharacterLODTier;
+  distanceMeters: number;
+  nameplateVisible: boolean;
   disposed: boolean;
 }
 
 /**
  * Renders and smoothly interpolates other players connected to the authoritative Colyseus WorldRoom.
- * Shares the cached Anime 3D GLB AssetContainer via AssetLoader (zero duplicate downloads/textures),
- * syncs all 6 server-authoritative equipment slots, and plays movement + combat + death animations.
+ * Task 019-B-P optimizations (strictly client-side rendering — never alters server authority or local player):
+ *  - Shared cached & container-optimized Anime 3D GLB model (14 merged meshes, 1 skeleton, 0 duplicate downloads/textures)
+ *  - Configurable 4-tier Remote Character LOD (NEAR 0-15m / MID 15-35m / FAR 35-70m / CULLED >70m or frustum)
+ *  - Distance-throttled skeletal animation & paused CULLED AnimationGroups (zero state resets or leaks)
+ *  - Prioritized Shadow Budget Manager capping remote shadow casters while preserving Local Player shadow quality
+ *  - Full 6/6 server-authoritative equipment sync with reference-counted shared PBR materials
  */
 export class RemotePlayerManager {
   private readonly scene: Scene;
   private readonly assetLoader?: AssetLoader;
-  private shadowGenerator?: ShadowGenerator;
   private readonly entries = new Map<string, RemotePlayerEntry>();
+  private readonly shadowBudget: CharacterShadowBudgetManager;
+  private lodConfig: RemoteCharacterLODConfig;
   private readonly interpSpeed = 14.0;
+  private lastFrameAnimationSteps = 0;
 
-  constructor(scene: Scene, assetLoader?: AssetLoader, shadowGenerator?: ShadowGenerator) {
+  constructor(
+    scene: Scene,
+    assetLoader?: AssetLoader,
+    shadowGenerator?: ShadowGenerator,
+    lodConfig: Partial<RemoteCharacterLODConfig> = {},
+    shadowBudgetConfig: Partial<ShadowBudgetConfig> = {},
+  ) {
     this.scene = scene;
     this.assetLoader = assetLoader;
-    this.shadowGenerator = shadowGenerator;
+    this.lodConfig = { ...DEFAULT_REMOTE_LOD_CONFIG, ...lodConfig };
+    this.shadowBudget = new CharacterShadowBudgetManager(shadowGenerator, shadowBudgetConfig);
   }
 
   public setShadowGenerator(shadowGenerator?: ShadowGenerator): void {
-    this.shadowGenerator = shadowGenerator;
-    for (const entry of this.entries.values()) {
-      entry.character.setShadowGenerator(shadowGenerator);
-      entry.equipmentVisuals.setShadowGenerator(shadowGenerator);
-    }
+    // Remote players receive shadows strictly through the Shadow Budget Manager
+    this.shadowBudget.setShadowGenerator(shadowGenerator);
+  }
+
+  public setLodConfig(partial: Partial<RemoteCharacterLODConfig>): void {
+    this.lodConfig = { ...this.lodConfig, ...partial };
+    this.shadowBudget.markDirty();
+  }
+
+  public getLodConfig(): RemoteCharacterLODConfig {
+    return this.lodConfig;
   }
 
   public syncPlayers(
@@ -124,6 +175,7 @@ export class RemotePlayerManager {
       if (!entry) {
         entry = this.createEntry(snap);
         this.entries.set(snap.id, entry);
+        this.shadowBudget.markDirty();
       } else {
         entry.targetPos.set(snap.x, snap.y, snap.z);
         entry.targetRotY = snap.rotY;
@@ -137,12 +189,14 @@ export class RemotePlayerManager {
         if (entry.lastEquippedSlots !== snap.equippedSlots) {
           entry.lastEquippedSlots = snap.equippedSlots;
           this.applyEquippedSlots(entry, snap.equippedSlots);
+          this.shadowBudget.markDirty();
         }
       }
     }
 
     for (const [id, entry] of this.entries.entries()) {
       if (!activeIds.has(id)) {
+        this.shadowBudget.removePlayer(id);
         this.disposeEntry(entry);
         this.entries.delete(id);
       }
@@ -157,14 +211,55 @@ export class RemotePlayerManager {
     entry.actionTimer = entry.actionDuration;
   }
 
-  public update(dt: number): void {
+  public update(dt: number, localPlayerPos?: Vector3, activeCamera?: Camera | null): void {
     const blend = Math.min(1, this.interpSpeed * dt);
+    const cam = activeCamera ?? this.scene.activeCamera;
+    const shadowCandidates: ShadowBudgetCandidate[] = [];
+    let animStepsThisFrame = 0;
+
     for (const entry of this.entries.values()) {
       if (entry.actionTimer > 0) {
         entry.actionTimer = Math.max(0, entry.actionTimer - dt);
         if (entry.actionTimer <= 0) {
           entry.actionOverlay = null;
         }
+      }
+
+      // Compute distance against local player using authoritative target position
+      const dist = localPlayerPos
+        ? Math.hypot(
+            entry.targetPos.x - localPlayerPos.x,
+            entry.targetPos.y - localPlayerPos.y,
+            entry.targetPos.z - localPlayerPos.z,
+          )
+        : 0;
+      entry.distanceMeters = dist;
+
+      const inFrustum = isRemoteCharacterInFrustum(
+        cam,
+        entry.targetPos,
+        this.lodConfig.frustumRadiusMeters,
+      );
+      const nextTier = evaluateRemoteLODTier(entry.lodTier, dist, inFrustum, this.lodConfig);
+      const prevTier = entry.lodTier;
+      if (nextTier !== prevTier) {
+        this.applyLODTierTransition(entry, prevTier, nextTier);
+      }
+
+      const policy = getPolicyForRemoteLODTier(entry.lodTier, this.lodConfig);
+
+      // CULLED: keep cached model & state intact, skip transform/animation/shadow work
+      if (!policy.visible) {
+        entry.character.setPosition(entry.targetPos.x, entry.targetPos.y, entry.targetPos.z);
+        entry.character.setRotationY(entry.targetRotY);
+        const model = entry.character.getModel();
+        if (model instanceof GltfCharacterModel) {
+          // Keep pending state latched cleanly while paused so returning from CULLED is instant
+          const combatOverlay: CombatAnimOverlay | null = entry.isDead ? "DEAD" : entry.actionOverlay;
+          const latchedState = combatOverlay ?? entry.animState;
+          model.playAnimationState(latchedState, 1.0, 0);
+        }
+        continue;
       }
 
       const cur = entry.character.getPosition();
@@ -182,16 +277,19 @@ export class RemotePlayerManager {
       const isGrounded = entry.animState !== "JUMP" && entry.animState !== "FALL";
       const isRunning = entry.animState === "RUN";
       const speed = isRunning ? 8.0 : entry.animState === "WALK" ? 4.5 : 0;
-      const combatOverlay: CombatAnimOverlay | null = entry.isDead
+      const rawOverlay: CombatAnimOverlay | null = entry.isDead
         ? "DEAD"
         : entry.actionOverlay;
+      const combatOverlay: CombatAnimOverlay | null =
+        !policy.allowDamageOverlay && rawOverlay === "HURT" ? null : rawOverlay;
       const combatProgress =
         combatOverlay && combatOverlay !== "DEAD" && entry.actionDuration > 0
           ? 1 - entry.actionTimer / entry.actionDuration
           : 1;
 
+      const model = entry.character.getModel();
       entry.animator.update(
-        entry.character.getModel(),
+        model,
         {
           horizontalSpeed: entry.isDead ? 0 : speed,
           verticalVelocity: entry.animState === "JUMP" ? 4 : entry.animState === "FALL" ? -4 : 0,
@@ -203,7 +301,29 @@ export class RemotePlayerManager {
         },
         dt,
       );
+
+      if (model instanceof GltfCharacterModel) {
+        if (!model.animationManager.isLodPaused()) {
+          if (model.animationManager.getStepIntervalSec() <= 0) {
+            animStepsThisFrame += 1;
+          }
+        }
+      } else {
+        animStepsThisFrame += 1;
+      }
+
+      if (policy.shadowEligible) {
+        shadowCandidates.push({
+          id: entry.id,
+          distanceMeters: dist,
+          eligible: true,
+          getMeshes: () => this.collectRemoteShadowMeshes(entry),
+        });
+      }
     }
+
+    this.lastFrameAnimationSteps = animStepsThisFrame;
+    this.shadowBudget.update(dt, shadowCandidates);
   }
 
   public getRemoteCount(): number {
@@ -211,6 +331,8 @@ export class RemotePlayerManager {
   }
 
   public getDiagnostics(): RemotePlayerDiagnostic[] {
+    const shadowDiag = this.shadowBudget.getDiagnostics();
+    const shadowSet = new Set(shadowDiag.activeRemoteShadowPlayerIds);
     const out: RemotePlayerDiagnostic[] = [];
     for (const [id, e] of this.entries.entries()) {
       const pos = e.character.getPosition();
@@ -225,33 +347,112 @@ export class RemotePlayerManager {
         attachedVisualSlots: e.equipmentVisuals.getAttachedSlots(),
         position: { x: Number(pos.x.toFixed(3)), y: Number(pos.y.toFixed(3)), z: Number(pos.z.toFixed(3)) },
         rotationY: Number(e.character.getRotationY().toFixed(3)),
+        lodTier: e.lodTier,
+        distanceMeters: Number(e.distanceMeters.toFixed(2)),
+        castsShadow: shadowSet.has(id),
+        nameplateVisible: e.nameplateVisible,
       });
     }
     return out;
   }
 
-  public dispose(): void {
+  public getPerformanceDiagnostics(): RemotePlayerPerformanceDiagnostics {
+    const lodCounts: Record<RemoteCharacterLODTier, number> = {
+      NEAR: 0,
+      MID: 0,
+      FAR: 0,
+      CULLED: 0,
+    };
+    for (const e of this.entries.values()) {
+      lodCounts[e.lodTier] += 1;
+    }
+    return {
+      totalRemotePlayers: this.entries.size,
+      lodCounts,
+      lodConfig: this.lodConfig,
+      shadowBudget: this.shadowBudget.getDiagnostics(),
+      lastFrameAnimationSteps: this.lastFrameAnimationSteps,
+    };
+  }
+
+  /**
+   * Removes all active remote player instances and revokes their shadow slots
+   * WITHOUT detaching the active ShadowGenerator (safe across reconnect cycles).
+   */
+  public clearPlayers(): void {
+    this.shadowBudget.revokeAll();
     for (const entry of this.entries.values()) {
       this.disposeEntry(entry);
     }
     this.entries.clear();
   }
 
+  public dispose(): void {
+    this.clearPlayers();
+    this.shadowBudget.dispose();
+  }
+
+  private applyLODTierTransition(
+    entry: RemotePlayerEntry,
+    prevTier: RemoteCharacterLODTier,
+    nextTier: RemoteCharacterLODTier,
+  ): void {
+    entry.lodTier = nextTier;
+    const policy = getPolicyForRemoteLODTier(nextTier, this.lodConfig);
+
+    // Restore transform cleanly when emerging from CULLED so character never rubber-bands across screen
+    if (prevTier === "CULLED" && policy.visible) {
+      entry.character.setPosition(entry.targetPos.x, entry.targetPos.y, entry.targetPos.z);
+      entry.character.setRotationY(entry.targetRotY);
+    }
+
+    entry.character.rootNode.setEnabled(policy.visible);
+    entry.nameplateVisible = policy.showNameplate;
+    entry.nameplate.setEnabled(policy.visible && policy.showNameplate);
+
+    const model = entry.character.getModel();
+    if (model instanceof GltfCharacterModel) {
+      model.setLodAnimationConfig(policy.animPaused, policy.animStepIntervalSec);
+      if (!policy.allowDamageOverlay && model.isDamageReactionActive()) {
+        model.setDamageReaction(false);
+      }
+    }
+
+    if (!policy.shadowEligible) {
+      this.shadowBudget.removePlayer(entry.id);
+    } else if (prevTier !== "NEAR") {
+      this.shadowBudget.markDirty();
+    }
+  }
+
+  private collectRemoteShadowMeshes(entry: RemotePlayerEntry): AbstractMesh[] {
+    const meshes: AbstractMesh[] = [];
+    for (const m of entry.character.getModel().getShadowCasterMeshes()) {
+      if (!m.isDisposed()) meshes.push(m);
+    }
+    // Include remote weapon silhouette for crisp combat readability without casting shadows for tiny trinkets
+    for (const m of entry.equipmentVisuals.getShadowCasterMeshes(true)) {
+      if (!m.isDisposed()) meshes.push(m);
+    }
+    return meshes;
+  }
+
   private createEntry(snap: RemotePlayerSnapshot): RemotePlayerEntry {
+    // Pass undefined shadowGenerator: remote shadows are strictly managed by CharacterShadowBudgetManager
     const character = new PlayerCharacter(
       this.scene,
       {
         ...DEFAULT_CHARACTER_CONFIG,
         spawnPosition: { x: snap.x, y: snap.y, z: snap.z },
       },
-      this.shadowGenerator,
+      undefined,
     );
     character.setRotationY(snap.rotY);
     const animator = new CharacterAnimator();
     const equipmentVisuals = new EquipmentVisualManager(
       this.scene,
       character,
-      this.shadowGenerator,
+      undefined,
       this.assetLoader,
     );
 
@@ -277,6 +478,7 @@ export class RemotePlayerManager {
     plane.isPickable = false;
 
     const entry: RemotePlayerEntry = {
+      id: snap.id,
       character,
       animator,
       equipmentVisuals,
@@ -293,6 +495,9 @@ export class RemotePlayerManager {
       lastName: snap.name,
       lastLevel: snap.level,
       lastEquippedSlots: snap.equippedSlots,
+      lodTier: "NEAR",
+      distanceMeters: 0,
+      nameplateVisible: true,
       disposed: false,
     };
 
@@ -312,6 +517,12 @@ export class RemotePlayerManager {
           }
           entry.character.attachModel(gltfModel);
           entry.equipmentVisuals.reattachAllVisuals();
+          // Apply current LOD tier policy onto the newly swapped GLB model immediately
+          const policy = getPolicyForRemoteLODTier(entry.lodTier, this.lodConfig);
+          gltfModel.setLodAnimationConfig(policy.animPaused, policy.animStepIntervalSec);
+          entry.character.rootNode.setEnabled(policy.visible);
+          this.shadowBudget.refreshPlayerMeshes(entry.id, this.collectRemoteShadowMeshes(entry));
+          this.shadowBudget.markDirty();
         })
         .catch(() => {
           // Keep procedural fallback safely if asset load fails

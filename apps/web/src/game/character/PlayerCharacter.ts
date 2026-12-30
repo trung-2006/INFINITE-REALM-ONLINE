@@ -542,6 +542,7 @@ export class PlayerCharacter {
    */
   public attachModel(nextModel: ICharacterModel): void {
     const currentYaw = this.getRotationY();
+    this.unregisterShadowCasters();
     this.model.dispose();
     this.model = nextModel;
     this.model.visualRoot.parent = this.rootNode;
@@ -550,13 +551,24 @@ export class PlayerCharacter {
   }
 
   public setShadowGenerator(shadowGenerator?: ShadowGenerator): void {
+    this.unregisterShadowCasters();
     this.shadowGenerator = shadowGenerator;
     this.registerShadowCasters();
   }
 
   public dispose(): void {
+    this.unregisterShadowCasters();
     this.model.dispose();
     this.rootNode.dispose();
+  }
+
+  private unregisterShadowCasters(): void {
+    if (!this.shadowGenerator) {
+      return;
+    }
+    for (const mesh of this.model.getShadowCasterMeshes()) {
+      this.shadowGenerator.removeShadowCaster(mesh);
+    }
   }
 
   private registerShadowCasters(): void {

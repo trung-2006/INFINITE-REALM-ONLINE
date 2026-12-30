@@ -18,7 +18,29 @@ import type { EquipmentDefinition, EquipmentSlotType } from "./types/Equipment.t
 interface AttachedVisualHandle {
   readonly nodes: TransformNode[];
   readonly meshes: AbstractMesh[];
+  readonly materialKeys: string[];
   readonly gltfWeaponSlot?: boolean;
+}
+
+interface SharedPbrPoolEntry {
+  readonly mat: PBRMetallicRoughnessMaterial;
+  refCount: number;
+}
+
+/**
+ * Reference-counted per-Scene shared PBR material pool for Equipment visuals (Task 019-B-P).
+ * Multiple players wearing the same gear share 1 GPU material (0 duplicate shaders), and
+ * the material is deterministically disposed as soon as the last wearer unequips/disconnects (0 leaks).
+ */
+const SCENE_EQUIP_MATERIAL_POOLS = new WeakMap<Scene, Map<string, SharedPbrPoolEntry>>();
+
+function getSceneEquipmentMaterialPool(scene: Scene): Map<string, SharedPbrPoolEntry> {
+  let pool = SCENE_EQUIP_MATERIAL_POOLS.get(scene);
+  if (!pool) {
+    pool = new Map<string, SharedPbrPoolEntry>();
+    SCENE_EQUIP_MATERIAL_POOLS.set(scene, pool);
+  }
+  return pool;
 }
 
 /**
@@ -36,7 +58,7 @@ export class EquipmentVisualManager {
   private shadowGenerator?: ShadowGenerator;
   private readonly attached = new Map<EquipmentSlotType, AttachedVisualHandle>();
   private readonly desiredEquipment = new Map<EquipmentSlotType, EquipmentDefinition>();
-  private readonly materialCache = new Map<string, PBRMetallicRoughnessMaterial>();
+  private readonly heldMaterialKeys = new Map<string, number>();
   private weaponAttachSeq = 0;
   private disposed = false;
 
@@ -72,6 +94,19 @@ export class EquipmentVisualManager {
       count += handle.meshes.filter((m) => !m.isDisposed()).length;
     }
     return count;
+  }
+
+  public getShadowCasterMeshes(weaponOnly = false): AbstractMesh[] {
+    const out: AbstractMesh[] = [];
+    for (const [slot, handle] of this.attached.entries()) {
+      if (weaponOnly && slot !== "WEAPON") continue;
+      for (const m of handle.meshes) {
+        if (!m.isDisposed()) {
+          out.push(m);
+        }
+      }
+    }
+    return out;
   }
 
   public getAttachedSlots(): EquipmentSlotType[] {
@@ -127,7 +162,7 @@ export class EquipmentVisualManager {
     // Slot 1 — WEAPON: attach real PBR Broadsword GLB directly onto J_Bip_R_Hand socket when on GltfCharacterModel!
     if (slot === "WEAPON" && model instanceof GltfCharacterModel && this.assetLoader) {
       const seq = ++this.weaponAttachSeq;
-      this.attached.set("WEAPON", { nodes: [], meshes: [], gltfWeaponSlot: true });
+      this.attached.set("WEAPON", { nodes: [], meshes: [], materialKeys: [], gltfWeaponSlot: true });
       void model
         .attachEquipmentAsset(this.assetLoader, "weaponSocket", DEFAULT_WEAPON_ASSET_ID, {
           atomicSwap: true,
@@ -144,6 +179,7 @@ export class EquipmentVisualManager {
             this.attached.set("WEAPON", {
               nodes: [],
               meshes: handle.meshes,
+              materialKeys: [],
               gltfWeaponSlot: true,
             });
           } else {
@@ -161,20 +197,23 @@ export class EquipmentVisualManager {
     const isAnimeGltf = model instanceof GltfCharacterModel;
     const primaryRgb = equipment.visual?.primaryColor ?? [0.78, 0.84, 0.95];
     const accentRgb = equipment.visual?.accentColor ?? [0.3, 0.78, 0.98];
-    const primaryMat = this.getCachedPbrMaterial(
-      `equipPbr_p_${equipment.id}`,
+    const primaryKey = `equipPbr_p_${equipment.id}`;
+    const accentKey = `equipPbr_a_${equipment.id}`;
+    const primaryMat = this.acquireSharedPbrMaterial(
+      primaryKey,
       primaryRgb,
       [primaryRgb[0] * 0.08, primaryRgb[1] * 0.08, primaryRgb[2] * 0.12],
       0.55,
       0.34,
     );
-    const accentMat = this.getCachedPbrMaterial(
-      `equipPbr_a_${equipment.id}`,
+    const accentMat = this.acquireSharedPbrMaterial(
+      accentKey,
       accentRgb,
       [accentRgb[0] * 0.22, accentRgb[1] * 0.22, accentRgb[2] * 0.28],
       0.72,
       0.26,
     );
+    const materialKeys = [primaryKey, accentKey];
 
     const nodes: TransformNode[] = [];
     const meshes: AbstractMesh[] = [];
@@ -414,7 +453,7 @@ export class EquipmentVisualManager {
       charm.position = new Vector3(0, -0.025 * s, 0.02 * s);
     }
 
-    this.attached.set(slot, { nodes, meshes });
+    this.attached.set(slot, { nodes, meshes, materialKeys });
   }
 
   public clearSlotVisual(slot: EquipmentSlotType, forgetDesired = true): void {
@@ -451,13 +490,17 @@ export class EquipmentVisualManager {
     for (const mesh of handle.meshes) {
       if (!mesh.isDisposed()) {
         this.shadowGenerator?.removeShadowCaster(mesh);
-        mesh.dispose();
+        mesh.material = null;
+        mesh.dispose(false, false);
       }
     }
     for (const node of handle.nodes) {
       if (!node.isDisposed()) {
-        node.dispose();
+        node.dispose(false, false);
       }
+    }
+    for (const key of handle.materialKeys) {
+      this.releaseSharedPbrMaterial(key);
     }
     this.attached.delete(slot);
   }
@@ -471,29 +514,54 @@ export class EquipmentVisualManager {
     for (const slot of Array.from(this.attached.keys())) {
       this.clearSlotVisual(slot, true);
     }
-    for (const mat of this.materialCache.values()) {
-      mat.dispose();
+    // Defensive release of any remaining material refs held by this instance
+    for (const [key, count] of Array.from(this.heldMaterialKeys.entries())) {
+      for (let i = 0; i < count; i++) {
+        this.releaseSharedPbrMaterial(key);
+      }
     }
-    this.materialCache.clear();
+    this.heldMaterialKeys.clear();
   }
 
-  private getCachedPbrMaterial(
+  private acquireSharedPbrMaterial(
     key: string,
     baseColor: readonly [number, number, number],
     emissive: readonly [number, number, number],
     metallic: number,
     roughness: number,
   ): PBRMetallicRoughnessMaterial {
-    const existing = this.materialCache.get(key);
-    if (existing) {
-      return existing;
+    const pool = getSceneEquipmentMaterialPool(this.scene);
+    let entry = pool.get(key);
+    if (!entry) {
+      const mat = new PBRMetallicRoughnessMaterial(key, this.scene);
+      mat.baseColor = new Color3(baseColor[0], baseColor[1], baseColor[2]);
+      mat.emissiveColor = new Color3(emissive[0], emissive[1], emissive[2]);
+      mat.metallic = metallic;
+      mat.roughness = roughness;
+      entry = { mat, refCount: 0 };
+      pool.set(key, entry);
     }
-    const mat = new PBRMetallicRoughnessMaterial(key, this.scene);
-    mat.baseColor = new Color3(baseColor[0], baseColor[1], baseColor[2]);
-    mat.emissiveColor = new Color3(emissive[0], emissive[1], emissive[2]);
-    mat.metallic = metallic;
-    mat.roughness = roughness;
-    this.materialCache.set(key, mat);
-    return mat;
+    entry.refCount += 1;
+    this.heldMaterialKeys.set(key, (this.heldMaterialKeys.get(key) ?? 0) + 1);
+    return entry.mat;
+  }
+
+  private releaseSharedPbrMaterial(key: string): void {
+    const held = this.heldMaterialKeys.get(key) ?? 0;
+    if (held <= 0) return;
+    if (held === 1) {
+      this.heldMaterialKeys.delete(key);
+    } else {
+      this.heldMaterialKeys.set(key, held - 1);
+    }
+
+    const pool = getSceneEquipmentMaterialPool(this.scene);
+    const entry = pool.get(key);
+    if (!entry) return;
+    entry.refCount = Math.max(0, entry.refCount - 1);
+    if (entry.refCount === 0) {
+      pool.delete(key);
+      entry.mat.dispose(false, false);
+    }
   }
 }

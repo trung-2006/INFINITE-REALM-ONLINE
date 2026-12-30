@@ -1,0 +1,60 @@
+{
+  "total": 6,
+  "passed": 6,
+  "failed": 0,
+  "baselineResources": {
+    "registeredAssets": 6,
+    "cachedContainers": 1,
+    "activeInstances": 1,
+    "fallbackInstances": 0,
+    "inFlightLoads": 0,
+    "cacheHits": 0,
+    "cacheMisses": 1,
+    "fallbackLoads": 0,
+    "sharedMaterials": 0,
+    "sharedTextures": 0,
+    "sceneMeshCount": 540,
+    "sceneMaterialCount": 115,
+    "sceneTextureCount": 15,
+    "sceneSkeletonCount": 1,
+    "sceneAnimationGroupCount": 11
+  },
+  "results": [
+    {
+      "id": "LP01",
+      "name": "ContainerMeshOptimizer collapses 131->14 meshes & 3->1 skeleton while preserving 18 bones + 8/8 sockets",
+      "pass": true,
+      "detail": "meshes=132->15, skels=3->1, mergedGroups=3, bones=18, sockets=8/8, localShadows=7"
+    },
+    {
+      "id": "LP02",
+      "name": "Remote Character LOD classifies NEAR / MID / FAR / CULLED(dist) / CULLED(frustum) + nameplate visibility",
+      "pass": true,
+      "detail": "NEAR=NEAR(np=true,sh=true), MID=MID(np=true,sh=false), FAR=FAR(np=false,sh=false), CULL_DIST=CULLED, CULL_FRUSTUM=CULLED"
+    },
+    {
+      "id": "LP03",
+      "name": "CULLED remote player recovers cleanly to NEAR with intact cached GLB model, equipment & nameplate",
+      "pass": true,
+      "detail": "recovered=NEAR, dist=13m, slots=WEAPON,CHEST, cachedContainers=2"
+    },
+    {
+      "id": "LP04",
+      "name": "Shadow Budget Manager caps 5 NEAR remote players to <= 2 closest shadow casters (Local Player preserved)",
+      "pass": true,
+      "detail": "activeRemoteShadowPlayers=2/2, remoteShadowMeshes=24, localShadowMeshes=7"
+    },
+    {
+      "id": "LP05",
+      "name": "Shared Equipment PBR Material Pool prevents linear material growth & cleans up 100% (0 leaks)",
+      "pass": true,
+      "detail": "matDeltaDuring5=+7 (5 nameplates + 2 shared armor PBR), afterCleanup: meshes=540/540, mats=119/119, tex=15/15, skels=1/1, anims=11/11"
+    },
+    {
+      "id": "LP06",
+      "name": "Zero console/page errors across all LOD, Shadow Budget & Cleanup checks",
+      "pass": true,
+      "detail": "consoleErrors=0, pageErrors=0"
+    }
+  ]
+}

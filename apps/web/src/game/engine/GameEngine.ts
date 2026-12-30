@@ -165,6 +165,8 @@ export class GameEngine {
   private currentServerDungeonClaimId = "";
   private lastOnlinePlayersSignature = "";
   private lastNetworkMode: NetworkAuthorityMode = "OFFLINE";
+  private lastSyncedWorldSnapshot: unknown = null;
+  private lastSyncedDungeonId = "";
   private localSimTicksExecuted = 0;
   private serverSyncTicksExecuted = 0;
   private backendRefreshTimer: ReturnType<typeof setTimeout> | null = null;
@@ -174,6 +176,7 @@ export class GameEngine {
   private guildOpen = false;
   private elapsedSeconds = 0;
   private telemetryAccumulator = 0;
+  private slowHudAccumulator = 0;
   private lastTelemetry: GameplayTelemetry | null = null;
   private lastNearbyNpcId: string | null = null;
   private lastNearbyLootKey: string | null = null;
@@ -201,12 +204,14 @@ export class GameEngine {
     const camConfig = options.cameraConfig ?? DEFAULT_CAMERA_CONFIG;
 
     this.engine = new Engine(canvas, true, {
-      preserveDrawingBuffer: true,
+      preserveDrawingBuffer: false,
       stencil: true,
       antialias: true,
     });
 
     this.scene = new Scene(this.engine);
+    // Gameplay uses InputManager + GroundPhysics, never pointer-move mesh raypicking
+    this.scene.skipPointerMovePicking = true;
     this.assetLoader = new AssetLoader(this.scene);
     this.physics = new GroundPhysics(0);
     this.worldManager = new WorldManager(this.scene, this.physics, worldConfig);
@@ -286,6 +291,8 @@ export class GameEngine {
         } else if (status.mode === "RECONNECTING" || status.mode === "DISCONNECTED") {
           this.worldStateRenderer.clearAllDynamicEntities();
           this.predictionReconciler.reset();
+          this.lastSyncedWorldSnapshot = null;
+          this.lastSyncedDungeonId = "";
         }
       },
       onWorldStateChange: (worldSnap) => {
@@ -293,6 +300,8 @@ export class GameEngine {
         const sid = this.realtimeClient.getSessionId();
         const local = sid ? worldSnap.players.get(sid) ?? null : null;
         const nextDungeonId = local?.dungeonInstanceId ?? "";
+        this.lastSyncedWorldSnapshot = worldSnap;
+        this.lastSyncedDungeonId = nextDungeonId;
         this.syncOnlineDungeonMapTransition(nextDungeonId);
         this.worldStateRenderer.syncFromWorldState(worldSnap, sid, nextDungeonId);
         if (local) {
@@ -974,8 +983,15 @@ export class GameEngine {
           const srvLocal = worldSnap && sid ? worldSnap.players.get(sid) ?? null : null;
           if (worldSnap) {
             const nextDungeonId = srvLocal?.dungeonInstanceId ?? "";
-            this.syncOnlineDungeonMapTransition(nextDungeonId);
-            this.worldStateRenderer.syncFromWorldState(worldSnap, sid, nextDungeonId);
+            if (
+              worldSnap !== this.lastSyncedWorldSnapshot ||
+              nextDungeonId !== this.lastSyncedDungeonId
+            ) {
+              this.lastSyncedWorldSnapshot = worldSnap;
+              this.lastSyncedDungeonId = nextDungeonId;
+              this.syncOnlineDungeonMapTransition(nextDungeonId);
+              this.worldStateRenderer.syncFromWorldState(worldSnap, sid, nextDungeonId);
+            }
           }
           if (srvLocal) {
             this.syncLocalPlayerFromServer(srvLocal);
@@ -1065,6 +1081,7 @@ export class GameEngine {
       }
 
       this.telemetryAccumulator += dt;
+      this.slowHudAccumulator += dt;
       if (
         !this.onlineSessionExpected &&
         this.authToken &&
@@ -1077,7 +1094,7 @@ export class GameEngine {
           this.syncPositionToServer();
         }
       }
-      if (this.telemetryAccumulator >= 0.05) {
+      if (this.telemetryAccumulator >= 0.1) {
         this.telemetryAccumulator = 0;
         const activeZone = worldSnapshot.zone ?? worldSnapshot.map.zones[0];
         const telemetry: GameplayTelemetry = {
@@ -1111,18 +1128,21 @@ export class GameEngine {
         this.callbacks.onTelemetry?.(telemetry);
         this.callbacks.onCombatChange?.(combatHudSnapshot);
         this.callbacks.onSkillsChange?.(this.skillManager.getHUDState());
-        this.callbacks.onInventoryChange?.(this.inventoryManager.getInventorySnapshot());
-        this.callbacks.onEquipmentChange?.(this.equipmentManager.getEquipmentSnapshot());
-        this.callbacks.onQuestChange?.(this.questManager.getHUDState());
-        this.callbacks.onDungeonChange?.(
-          this.onlineSessionExpected
-            ? this.worldStateRenderer.buildAuthoritativeDungeonHUDState(charPos, {
-                entryPanelOpen: this.onlineDungeonEntryOpen,
-                exitConfirmOpen: this.onlineDungeonExitConfirmOpen,
-                resultModalOpen: this.onlineDungeonResultOpen,
-              })
-            : this.dungeonManager.getHUDState(),
-        );
+        if (this.slowHudAccumulator >= 0.5) {
+          this.slowHudAccumulator = 0;
+          this.callbacks.onInventoryChange?.(this.inventoryManager.getInventorySnapshot());
+          this.callbacks.onEquipmentChange?.(this.equipmentManager.getEquipmentSnapshot());
+          this.callbacks.onQuestChange?.(this.questManager.getHUDState());
+          this.callbacks.onDungeonChange?.(
+            this.onlineSessionExpected
+              ? this.worldStateRenderer.buildAuthoritativeDungeonHUDState(charPos, {
+                  entryPanelOpen: this.onlineDungeonEntryOpen,
+                  exitConfirmOpen: this.onlineDungeonExitConfirmOpen,
+                  resultModalOpen: this.onlineDungeonResultOpen,
+                })
+              : this.dungeonManager.getHUDState(),
+          );
+        }
       }
     });
 
@@ -1547,6 +1567,17 @@ export class GameEngine {
       attachedEquipmentSlots: this.equipmentVisualManager.getAttachedSlots(),
       attachedEquipmentMeshCount: this.equipmentVisualManager.getAttachedMeshCount(),
       assetLoader: this.assetLoader.getDiagnostics(),
+    };
+  }
+
+  public getCharacterPerformanceDiagnostics() {
+    const localModel = this.character.getModel();
+    const sg = this.worldManager.getShadowGenerator();
+    return {
+      localPlayerShadowCasters: localModel.getShadowCasterMeshes().length,
+      totalSceneShadowCasters: sg?.getShadowMap()?.renderList?.length ?? 0,
+      containerOptimizations: this.assetLoader.cache.getOptimizationStats(),
+      remote: this.worldStateRenderer.remotePlayers.getPerformanceDiagnostics(),
     };
   }
 

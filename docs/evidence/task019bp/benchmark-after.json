@@ -1,0 +1,426 @@
+{
+  "phase": "after",
+  "runTimestamp": "2026-12-30T04:01:48.361Z",
+  "commitHash": "ca0bfee129761ae5437bb6dc23f11cd31dd8c538",
+  "warmupSeconds": 30,
+  "measureSeconds": 30,
+  "consoleErrors": 0,
+  "pageErrors": 0,
+  "scenarios": {
+    "onePlayer": {
+      "label": "1_local_player",
+      "warmupSeconds": 30,
+      "measureSeconds": 30,
+      "frames": 3335,
+      "avgFrameMs": 9,
+      "p95FrameMs": 15.7,
+      "p99FrameMs": 20,
+      "averageFps": 111.1,
+      "onePercentLowFps": 50,
+      "minFps": 26.1,
+      "maxFps": 200,
+      "avgDrawCalls": 424.9,
+      "avgSkelPreparesPerFrame": 1,
+      "avgPlayingAnimGroups": 1,
+      "avgActiveMeshes": 361.9,
+      "remotePlayerCount": 0,
+      "cachedContainers": 2,
+      "activeInstances": 2,
+      "meshes": 549,
+      "activeMeshes": 362,
+      "materials": 121,
+      "textures": 15,
+      "skeletons": 1,
+      "animationGroups": 11,
+      "playingAnimGroups": 1,
+      "shadowCasters": 197,
+      "jsHeapMb": 202.75,
+      "perfDiag": {
+        "localPlayerShadowCasters": 7,
+        "totalSceneShadowCasters": 197,
+        "containerOptimizations": [
+          {
+            "assetId": "char_anime_swordsman_player",
+            "meshesBefore": 132,
+            "meshesAfter": 15,
+            "skeletonsBefore": 3,
+            "skeletonsAfter": 1,
+            "mergedGroups": 3,
+            "skippedMorphMeshes": 0
+          },
+          {
+            "assetId": "weapon_aether_broadsword",
+            "meshesBefore": 5,
+            "meshesAfter": 5,
+            "skeletonsBefore": 0,
+            "skeletonsAfter": 0,
+            "mergedGroups": 0,
+            "skippedMorphMeshes": 0
+          }
+        ],
+        "remote": {
+          "totalRemotePlayers": 0,
+          "lodCounts": {
+            "NEAR": 0,
+            "MID": 0,
+            "FAR": 0,
+            "CULLED": 0
+          },
+          "lodConfig": {
+            "nearMaxDistance": 15,
+            "midMaxDistance": 35,
+            "farMaxDistance": 70,
+            "hysteresisMeters": 1.5,
+            "midAnimIntervalSec": 0.041666666666666664,
+            "farAnimIntervalSec": 0.1,
+            "showNameplateInFar": false,
+            "useFrustumCulling": true,
+            "frustumRadiusMeters": 2.2
+          },
+          "shadowBudget": {
+            "maxRemoteShadowCasters": 2,
+            "activeRemoteShadowPlayerCount": 0,
+            "activeRemoteShadowPlayerIds": [],
+            "activeRemoteShadowMeshCount": 0
+          },
+          "lastFrameAnimationSteps": 0
+        }
+      }
+    },
+    "twoPlayers": {
+      "label": "2_players_1local_1remote",
+      "warmupSeconds": 30,
+      "measureSeconds": 30,
+      "frames": 2379,
+      "avgFrameMs": 12.61,
+      "p95FrameMs": 19.9,
+      "p99FrameMs": 22.2,
+      "averageFps": 79.3,
+      "onePercentLowFps": 45,
+      "minFps": 25.1,
+      "maxFps": 169.5,
+      "avgDrawCalls": 492.9,
+      "avgSkelPreparesPerFrame": 2,
+      "avgPlayingAnimGroups": 2,
+      "avgActiveMeshes": 400.9,
+      "remotePlayerCount": 1,
+      "cachedContainers": 2,
+      "activeInstances": 4,
+      "meshes": 588,
+      "activeMeshes": 401,
+      "materials": 130,
+      "textures": 17,
+      "skeletons": 2,
+      "animationGroups": 22,
+      "playingAnimGroups": 2,
+      "shadowCasters": 235,
+      "jsHeapMb": 160.1,
+      "perfDiag": {
+        "localPlayerShadowCasters": 7,
+        "totalSceneShadowCasters": 235,
+        "containerOptimizations": [
+          {
+            "assetId": "char_anime_swordsman_player",
+            "meshesBefore": 132,
+            "meshesAfter": 15,
+            "skeletonsBefore": 3,
+            "skeletonsAfter": 1,
+            "mergedGroups": 3,
+            "skippedMorphMeshes": 0
+          },
+          {
+            "assetId": "weapon_aether_broadsword",
+            "meshesBefore": 5,
+            "meshesAfter": 5,
+            "skeletonsBefore": 0,
+            "skeletonsAfter": 0,
+            "mergedGroups": 0,
+            "skippedMorphMeshes": 0
+          }
+        ],
+        "remote": {
+          "totalRemotePlayers": 1,
+          "lodCounts": {
+            "NEAR": 1,
+            "MID": 0,
+            "FAR": 0,
+            "CULLED": 0
+          },
+          "lodConfig": {
+            "nearMaxDistance": 15,
+            "midMaxDistance": 35,
+            "farMaxDistance": 70,
+            "hysteresisMeters": 1.5,
+            "midAnimIntervalSec": 0.041666666666666664,
+            "farAnimIntervalSec": 0.1,
+            "showNameplateInFar": false,
+            "useFrustumCulling": true,
+            "frustumRadiusMeters": 2.2
+          },
+          "shadowBudget": {
+            "maxRemoteShadowCasters": 2,
+            "activeRemoteShadowPlayerCount": 1,
+            "activeRemoteShadowPlayerIds": [
+              "ywffhNtYW"
+            ],
+            "activeRemoteShadowMeshCount": 12
+          },
+          "lastFrameAnimationSteps": 1
+        }
+      }
+    },
+    "sixPlayers": {
+      "label": "6_players_1local_5remote_near",
+      "warmupSeconds": 30,
+      "measureSeconds": 30.01,
+      "frames": 2302,
+      "avgFrameMs": 13.04,
+      "p95FrameMs": 20.6,
+      "p99FrameMs": 26.5,
+      "averageFps": 76.7,
+      "onePercentLowFps": 37.7,
+      "minFps": 23.5,
+      "maxFps": 125,
+      "avgDrawCalls": 602,
+      "avgSkelPreparesPerFrame": 6,
+      "avgPlayingAnimGroups": 6,
+      "avgActiveMeshes": 501,
+      "remotePlayerCount": 5,
+      "cachedContainers": 2,
+      "activeInstances": 12,
+      "meshes": 688,
+      "activeMeshes": 501,
+      "materials": 134,
+      "textures": 25,
+      "skeletons": 6,
+      "animationGroups": 66,
+      "playingAnimGroups": 6,
+      "shadowCasters": 259,
+      "jsHeapMb": 170.87,
+      "perfDiag": {
+        "localPlayerShadowCasters": 7,
+        "totalSceneShadowCasters": 259,
+        "containerOptimizations": [
+          {
+            "assetId": "char_anime_swordsman_player",
+            "meshesBefore": 132,
+            "meshesAfter": 15,
+            "skeletonsBefore": 3,
+            "skeletonsAfter": 1,
+            "mergedGroups": 3,
+            "skippedMorphMeshes": 0
+          },
+          {
+            "assetId": "weapon_aether_broadsword",
+            "meshesBefore": 5,
+            "meshesAfter": 5,
+            "skeletonsBefore": 0,
+            "skeletonsAfter": 0,
+            "mergedGroups": 0,
+            "skippedMorphMeshes": 0
+          }
+        ],
+        "remote": {
+          "totalRemotePlayers": 5,
+          "lodCounts": {
+            "NEAR": 5,
+            "MID": 0,
+            "FAR": 0,
+            "CULLED": 0
+          },
+          "lodConfig": {
+            "nearMaxDistance": 15,
+            "midMaxDistance": 35,
+            "farMaxDistance": 70,
+            "hysteresisMeters": 1.5,
+            "midAnimIntervalSec": 0.041666666666666664,
+            "farAnimIntervalSec": 0.1,
+            "showNameplateInFar": false,
+            "useFrustumCulling": true,
+            "frustumRadiusMeters": 2.2
+          },
+          "shadowBudget": {
+            "maxRemoteShadowCasters": 2,
+            "activeRemoteShadowPlayerCount": 2,
+            "activeRemoteShadowPlayerIds": [
+              "ywffhNtYW",
+              "6eM0Xxttc"
+            ],
+            "activeRemoteShadowMeshCount": 24
+          },
+          "lastFrameAnimationSteps": 5
+        }
+      }
+    },
+    "elevenPlayers": {
+      "label": "11_players_1local_10remote_mixed",
+      "warmupSeconds": 30,
+      "measureSeconds": 30.02,
+      "frames": 2333,
+      "avgFrameMs": 12.87,
+      "p95FrameMs": 18.2,
+      "p99FrameMs": 20.3,
+      "averageFps": 77.7,
+      "onePercentLowFps": 49.3,
+      "minFps": 23,
+      "maxFps": 104.2,
+      "avgDrawCalls": 715,
+      "avgSkelPreparesPerFrame": 11,
+      "avgPlayingAnimGroups": 6,
+      "avgActiveMeshes": 624,
+      "remotePlayerCount": 10,
+      "cachedContainers": 2,
+      "activeInstances": 22,
+      "meshes": 813,
+      "activeMeshes": 624,
+      "materials": 139,
+      "textures": 35,
+      "skeletons": 11,
+      "animationGroups": 121,
+      "playingAnimGroups": 6,
+      "shadowCasters": 259,
+      "jsHeapMb": 184.6,
+      "perfDiag": {
+        "localPlayerShadowCasters": 7,
+        "totalSceneShadowCasters": 259,
+        "containerOptimizations": [
+          {
+            "assetId": "char_anime_swordsman_player",
+            "meshesBefore": 132,
+            "meshesAfter": 15,
+            "skeletonsBefore": 3,
+            "skeletonsAfter": 1,
+            "mergedGroups": 3,
+            "skippedMorphMeshes": 0
+          },
+          {
+            "assetId": "weapon_aether_broadsword",
+            "meshesBefore": 5,
+            "meshesAfter": 5,
+            "skeletonsBefore": 0,
+            "skeletonsAfter": 0,
+            "mergedGroups": 0,
+            "skippedMorphMeshes": 0
+          }
+        ],
+        "remote": {
+          "totalRemotePlayers": 10,
+          "lodCounts": {
+            "NEAR": 5,
+            "MID": 3,
+            "FAR": 2,
+            "CULLED": 0
+          },
+          "lodConfig": {
+            "nearMaxDistance": 15,
+            "midMaxDistance": 35,
+            "farMaxDistance": 70,
+            "hysteresisMeters": 1.5,
+            "midAnimIntervalSec": 0.041666666666666664,
+            "farAnimIntervalSec": 0.1,
+            "showNameplateInFar": false,
+            "useFrustumCulling": true,
+            "frustumRadiusMeters": 2.2
+          },
+          "shadowBudget": {
+            "maxRemoteShadowCasters": 2,
+            "activeRemoteShadowPlayerCount": 2,
+            "activeRemoteShadowPlayerIds": [
+              "ywffhNtYW",
+              "6eM0Xxttc"
+            ],
+            "activeRemoteShadowMeshCount": 24
+          },
+          "lastFrameAnimationSteps": 5
+        }
+      }
+    }
+  },
+  "afterDisconnectAllRemotes": {
+    "snapshot": {
+      "remotePlayerCount": 0,
+      "cachedContainers": 2,
+      "activeInstances": 2,
+      "meshes": 549,
+      "activeMeshes": 362,
+      "materials": 121,
+      "textures": 15,
+      "skeletons": 1,
+      "animationGroups": 11,
+      "playingAnimGroups": 1,
+      "shadowCasters": 197,
+      "jsHeapMb": 197.15,
+      "perfDiag": {
+        "localPlayerShadowCasters": 7,
+        "totalSceneShadowCasters": 197,
+        "containerOptimizations": [
+          {
+            "assetId": "char_anime_swordsman_player",
+            "meshesBefore": 132,
+            "meshesAfter": 15,
+            "skeletonsBefore": 3,
+            "skeletonsAfter": 1,
+            "mergedGroups": 3,
+            "skippedMorphMeshes": 0
+          },
+          {
+            "assetId": "weapon_aether_broadsword",
+            "meshesBefore": 5,
+            "meshesAfter": 5,
+            "skeletonsBefore": 0,
+            "skeletonsAfter": 0,
+            "mergedGroups": 0,
+            "skippedMorphMeshes": 0
+          }
+        ],
+        "remote": {
+          "totalRemotePlayers": 0,
+          "lodCounts": {
+            "NEAR": 0,
+            "MID": 0,
+            "FAR": 0,
+            "CULLED": 0
+          },
+          "lodConfig": {
+            "nearMaxDistance": 15,
+            "midMaxDistance": 35,
+            "farMaxDistance": 70,
+            "hysteresisMeters": 1.5,
+            "midAnimIntervalSec": 0.041666666666666664,
+            "farAnimIntervalSec": 0.1,
+            "showNameplateInFar": false,
+            "useFrustumCulling": true,
+            "frustumRadiusMeters": 2.2
+          },
+          "shadowBudget": {
+            "maxRemoteShadowCasters": 2,
+            "activeRemoteShadowPlayerCount": 0,
+            "activeRemoteShadowPlayerIds": [],
+            "activeRemoteShadowMeshCount": 0
+          },
+          "lastFrameAnimationSteps": 0
+        }
+      }
+    },
+    "deltaVsOnePlayer": {
+      "meshesDelta": 0,
+      "materialsDelta": 0,
+      "texturesDelta": 0,
+      "skeletonsDelta": 0,
+      "animationGroupsDelta": 0,
+      "shadowCastersDelta": 0,
+      "jsHeapBeforeMb": 202.75,
+      "jsHeapAfterMb": 197.15
+    }
+  },
+  "reconnect20": {
+    "cycles": 20,
+    "succeeded": 20,
+    "meshesDelta": 0,
+    "materialsDelta": 0,
+    "texturesDelta": 0,
+    "skeletonsDelta": 0,
+    "animationGroupsDelta": 0,
+    "zeroLeak": true
+  }
+}

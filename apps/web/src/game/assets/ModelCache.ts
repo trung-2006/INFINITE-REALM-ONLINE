@@ -7,6 +7,10 @@ import {
   Vector3,
 } from "@babylonjs/core";
 import { AssetDisposalManager } from "./AssetDisposalManager";
+import {
+  optimizeLoadedAssetContainer,
+  type ContainerOptimizationStats,
+} from "./ContainerMeshOptimizer";
 import { MaterialManager } from "./MaterialManager";
 import type {
   AssetManifestEntry,
@@ -23,6 +27,7 @@ export class ModelCache {
   private readonly disposal: AssetDisposalManager;
   private readonly materialManager: MaterialManager;
   private readonly records = new Map<string, CachedAssetRecord>();
+  private readonly optimizationStats = new Map<string, ContainerOptimizationStats>();
   private readonly activeInstances = new Set<InstantiatedAssetHandle>();
   private instanceSeq = 0;
   private cacheHits = 0;
@@ -66,6 +71,13 @@ export class ModelCache {
     if (existing) {
       this.disposal.disposeContainer(container);
       return existing;
+    }
+
+    // Optimize loaded GLB container ONCE before caching: deduplicates identical skeletons
+    // and merges same-(parent, skeleton, material) non-morph primitives without modifying .glb files.
+    if (container && !isFallback) {
+      const optStats = optimizeLoadedAssetContainer(entry.id, container);
+      this.optimizationStats.set(entry.id, optStats);
     }
 
     // Ensure container stays out of scene until instantiated
@@ -139,6 +151,13 @@ export class ModelCache {
       }
     }
 
+    // Disable expensive per-frame CPU bounding-box recalculation on skinned mesh instances
+    for (const m of meshes) {
+      if (m.skeleton) {
+        m.doNotSyncBoundingInfo = true;
+      }
+    }
+
     // Stop auto-started animations until AnimationAssetManager explicitly drives them
     for (const ag of instantiated.animationGroups) {
       ag.stop();
@@ -181,6 +200,10 @@ export class ModelCache {
     return true;
   }
 
+  public getOptimizationStats(): readonly ContainerOptimizationStats[] {
+    return Array.from(this.optimizationStats.values());
+  }
+
   public getStats(): {
     readonly cachedContainers: number;
     readonly activeInstances: number;
@@ -211,6 +234,7 @@ export class ModelCache {
       this.disposal.disposeContainer(rec.container);
     }
     this.records.clear();
+    this.optimizationStats.clear();
   }
 
   private buildFallbackHandle(

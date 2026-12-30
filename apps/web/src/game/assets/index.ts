@@ -4,6 +4,7 @@ export * from "./config/SkeletonMapping";
 export * from "./AssetRegistry";
 export * from "./MaterialManager";
 export * from "./AssetDisposalManager";
+export * from "./ContainerMeshOptimizer";
 export * from "./ModelCache";
 export * from "./AssetLoader";
 export * from "./AnimationAssetManager";

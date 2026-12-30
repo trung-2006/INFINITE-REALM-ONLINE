@@ -328,7 +328,7 @@ export class WorldStateRenderer {
   public update(dt: number, elapsedSeconds: number, localPlayerPos: Vector3): void {
     if (this.disposed) return;
 
-    this.remotePlayers.update(dt);
+    this.remotePlayers.update(dt, localPlayerPos, this.scene.activeCamera);
 
     const interp = Math.min(1, 14.0 * dt);
     for (const e of this.enemies.values()) {
@@ -701,7 +701,7 @@ export class WorldStateRenderer {
    * palettes so repeated disconnect/reconnect cycles leak 0 meshes and 0 materials.
    */
   public clearAllDynamicEntities(): void {
-    this.remotePlayers.dispose();
+    this.remotePlayers.clearPlayers();
     for (const e of this.enemies.values()) {
       this.disposeRenderedEnemy(e);
     }
