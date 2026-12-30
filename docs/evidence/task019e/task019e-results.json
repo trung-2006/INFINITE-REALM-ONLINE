@@ -1,0 +1,169 @@
+{
+  "task": "TASK_019-E",
+  "timestamp": "2026-12-30T16:52:01.796Z",
+  "gpuInfo": {
+    "renderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "vendor": "Google Inc. (Intel)"
+  },
+  "resolution": "1366x768",
+  "browser": "Chrome headless ANGLE D3D11 WebGL2",
+  "passed": 7,
+  "failed": 0,
+  "total": 7,
+  "benchmarks": [
+    {
+      "scenario": "sanctuary_capital",
+      "frames": 184,
+      "avgFps": 114.94252873571243,
+      "p99FrameMs": 12.800000000745058,
+      "minFps": 64.93506493349415,
+      "avgFrameMs": 8.699999999993926,
+      "sceneStats": {
+        "meshes": 573,
+        "activeMeshes": 328,
+        "materials": 159,
+        "textures": 34,
+        "fps": 115.60693641618485
+      }
+    },
+    {
+      "scenario": "emerald_outskirts",
+      "frames": 179,
+      "avgFps": 111.875,
+      "p99FrameMs": 10.099999999627471,
+      "minFps": 84.74576271989075,
+      "avgFrameMs": 8.938547486033519,
+      "sceneStats": {
+        "meshes": 573,
+        "activeMeshes": 193,
+        "materials": 159,
+        "textures": 34,
+        "fps": 111.15227862155808
+      }
+    },
+    {
+      "scenario": "lumina_forest",
+      "frames": 192,
+      "avgFps": 119.41783803964016,
+      "p99FrameMs": 12.5,
+      "minFps": 62.5,
+      "avgFrameMs": 8.373958333327513,
+      "sceneStats": {
+        "meshes": 573,
+        "activeMeshes": 88,
+        "materials": 159,
+        "textures": 34,
+        "fps": 118.29652996862758
+      }
+    },
+    {
+      "scenario": "ancient_ruins",
+      "frames": 220,
+      "avgFps": 137.4398700569141,
+      "p99FrameMs": 9.099999999627471,
+      "minFps": 74.07407407407408,
+      "avgFrameMs": 7.275909090905705,
+      "sceneStats": {
+        "meshes": 573,
+        "activeMeshes": 52,
+        "materials": 159,
+        "textures": 34,
+        "fps": 137.29977116704742
+      }
+    },
+    {
+      "scenario": "20_load_unload_cycles",
+      "durationMs": 3071.5999999996275,
+      "avgMsPerCycle": 153.57999999998137
+    }
+  ],
+  "lifecycle": {
+    "before": {
+      "meshes": 573,
+      "activeMeshes": 52,
+      "materials": 159,
+      "textures": 34,
+      "fps": 132.62599469539646
+    },
+    "after": {
+      "meshes": 573,
+      "activeMeshes": 52,
+      "materials": 159,
+      "textures": 34,
+      "fps": 141.77693761839618
+    },
+    "beforePhysics": {
+      "platformCount": 5,
+      "boxColliderCount": 17,
+      "cylinderColliderCount": 105
+    },
+    "afterPhysics": {
+      "platformCount": 5,
+      "boxColliderCount": 17,
+      "cylinderColliderCount": 102
+    },
+    "ms": 3071.5999999996275,
+    "terrainAfter": {
+      "chunkCount": 42,
+      "activeLodCounts": {
+        "lod0": 16,
+        "lod1": 20,
+        "lod2": 6
+      },
+      "meshCount": 126,
+      "vertexCount": 8154,
+      "triangleCount": 14464,
+      "colliderCount": 14,
+      "materialCount": 25,
+      "textureCount": 8,
+      "waterBodyCount": 3,
+      "waterMeshCount": 3
+    }
+  },
+  "results": [
+    {
+      "id": "BR01",
+      "name": "Floor 1 terrain runtime active with 42 chunks, LOD, water, colliders, textures",
+      "pass": true,
+      "detail": "{\"chunkCount\":42,\"activeLodCounts\":{\"lod0\":14,\"lod1\":20,\"lod2\":8},\"meshCount\":126,\"vertexCount\":7530,\"triangleCount\":13312,\"colliderCount\":14,\"materialCount\":25,\"textureCount\":8,\"waterBodyCount\":3,\"waterMeshCount\":3}"
+    },
+    {
+      "id": "BR02",
+      "name": "TerrainHeightProvider returns flat corridor, real hills, water basins",
+      "pass": true,
+      "detail": "{\"spawn\":0,\"hill\":7.941384837552144,\"lake\":-1.4299674967441653,\"river\":-1.7514657773539741,\"slopeSteep\":0.1122029629050355,\"waterDepthLake\":0.9799674967441654}"
+    },
+    {
+      "id": "BR03",
+      "name": "Player walks with real keyboard input and stays grounded on terrain",
+      "pass": true,
+      "detail": "moved=3.95m y=0.000 terrain=0.000"
+    },
+    {
+      "id": "BR04",
+      "name": "Jump/fall physics preserved and lands back on terrain surface",
+      "pass": true,
+      "detail": "jumpY=1.19 landY=0.000 terrain=0.000"
+    },
+    {
+      "id": "BR05",
+      "name": "Player stands at real terrain elevation on hills and slope limit API active",
+      "pass": true,
+      "detail": "hill(56,58) y=8.06 slope=0.04"
+    },
+    {
+      "id": "BR07",
+      "name": "20 terrain map load/unload cycles produce zero resource leaks",
+      "pass": true,
+      "detail": "delta meshes=0 materials=0 textures=0; 153.6ms/cycle; terrain chunks=42"
+    },
+    {
+      "id": "BR08",
+      "name": "Zero console errors and zero uncaught page errors",
+      "pass": true,
+      "detail": "consoleErrors=0 pageErrors=0"
+    }
+  ],
+  "consoleErrors": [],
+  "pageErrors": []
+}

@@ -1,4 +1,7 @@
 import { Mesh, MeshBuilder, Scene, Vector3 } from "@babylonjs/core";
+import type { GroundPhysics } from "../../physics/GroundPhysics";
+import { getTerrainDefinitionForMap } from "../../terrain/TerrainRegistry";
+import { TerrainWorldBuilder } from "../../terrain/TerrainWorldBuilder";
 import type { MapConfig } from "../config/MapConfig";
 import type { WorldMaterialPalette } from "./SharedMaterials";
 
@@ -6,12 +9,14 @@ export interface BuiltSectionHandles {
   readonly meshes: Mesh[];
   readonly updateAmbient?: (elapsedSeconds: number) => void;
   readonly dispose: () => void;
+  readonly terrain?: TerrainWorldBuilder;
 }
 
 export function buildTerrainAndBackdrop(
   scene: Scene,
   mapConfig: MapConfig,
   palette: WorldMaterialPalette,
+  physics?: GroundPhysics,
 ): BuiltSectionHandles {
   const meshes: Mesh[] = [];
   const floatingIslands: { mesh: Mesh; baseY: number; phase: number }[] = [];
@@ -22,21 +27,28 @@ export function buildTerrainAndBackdrop(
     return mesh;
   };
 
-  // 1. Main Meadow Terrain Ground
-  const ground = track(
-    MeshBuilder.CreateGround(
-      "floor01TerrainGround",
-      {
-        width: mapConfig.terrainSize.width,
-        height: mapConfig.terrainSize.depth,
-        subdivisions: 6,
-      },
-      scene,
-    ),
-  );
-  ground.position = new Vector3(0, 0, mapConfig.terrainSize.centerZ);
-  ground.material = palette.grassMat;
-  ground.receiveShadows = true;
+  // 1. Floor 1 Terrain System (Task 019-E) or legacy flat fallback ground for other maps
+  const terrainDefinition = getTerrainDefinitionForMap(mapConfig.id);
+  let terrain: TerrainWorldBuilder | null = null;
+  if (terrainDefinition && physics) {
+    terrain = new TerrainWorldBuilder(scene, physics, terrainDefinition);
+    terrain.build();
+  } else {
+    const ground = track(
+      MeshBuilder.CreateGround(
+        "floor01TerrainGround",
+        {
+          width: mapConfig.terrainSize.width,
+          height: mapConfig.terrainSize.depth,
+          subdivisions: 6,
+        },
+        scene,
+      ),
+    );
+    ground.position = new Vector3(0, 0, mapConfig.terrainSize.centerZ);
+    ground.material = palette.grassMat;
+    ground.receiveShadows = true;
+  }
 
   // 2. Winding Dirt Road connecting North City Gate (z=34) -> Outskirts -> Mystic Forest -> Dungeon Gate (z=108)
   const roadSegments = [
@@ -130,13 +142,23 @@ export function buildTerrainAndBackdrop(
 
   return {
     meshes,
+    terrain: terrain ?? undefined,
     updateAmbient: (elapsedSeconds: number) => {
       for (const item of floatingIslands) {
         item.mesh.position.y = item.baseY + Math.sin(elapsedSeconds * 0.55 + item.phase) * 1.1;
         item.mesh.rotation.y = elapsedSeconds * 0.04 + item.phase;
       }
+      if (terrain) {
+        const cam = scene.activeCamera;
+        const camX = cam?.globalPosition.x ?? cam?.position.x ?? 0;
+        const camZ = cam?.globalPosition.z ?? cam?.position.z ?? 0;
+        terrain.update(camX, camZ, elapsedSeconds);
+      }
     },
     dispose: () => {
+      if (terrain) {
+        terrain.dispose();
+      }
       for (const mesh of meshes) {
         mesh.dispose();
       }

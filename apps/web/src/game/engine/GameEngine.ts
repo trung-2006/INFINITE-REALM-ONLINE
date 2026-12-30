@@ -156,6 +156,7 @@ export class GameEngine {
   private readonly onlineSessionExpected: boolean;
 
   private isDisposed = false;
+  private debugFrozenSimulation = false;
   private autoSaveAccumulator = 0;
   private networkSendAccumulator = 0;
   private onlineDungeonEntryOpen = false;
@@ -731,6 +732,14 @@ export class GameEngine {
       const rawDt = this.engine.getDeltaTime() / 1000;
       const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
       this.elapsedSeconds += dt;
+
+      if (this.debugFrozenSimulation) {
+        const pos = this.character.getPosition();
+        this.camera.update(pos, dt);
+        this.worldManager.update(pos.x, pos.z, this.elapsedSeconds);
+        this.scene.render();
+        return;
+      }
 
       // 1. Handle Escape (Dialogue -> Dungeon modals -> Quest -> Equipment -> Inventory), KeyC/B/V/J
       if (this.input.consumeCancelPress()) {
@@ -1963,6 +1972,73 @@ export class GameEngine {
 
   public getLatestTelemetry(): GameplayTelemetry | null {
     return this.lastTelemetry;
+  }
+
+  public getTerrainDiagnostics(): Record<string, unknown> {
+    const terrain = this.worldManager.getTerrainBuilder();
+    const stats = terrain?.getStats() ?? null;
+    const pos = this.character.getPosition();
+    const zone = this.worldManager.zoneManager.getCurrentZone();
+    const gl = (this.scene.getEngine() as unknown as { _gl?: WebGLRenderingContext })._gl;
+    const debugInfoExt = gl?.getExtension("WEBGL_debug_renderer_info");
+    const renderer = gl && debugInfoExt
+      ? String(gl.getParameter(debugInfoExt.UNMASKED_RENDERER_WEBGL))
+      : gl
+        ? String(gl.getParameter(gl.RENDERER))
+        : "unknown";
+    const vendor = gl && debugInfoExt
+      ? String(gl.getParameter(debugInfoExt.UNMASKED_VENDOR_WEBGL))
+      : gl
+        ? String(gl.getParameter(gl.VENDOR))
+        : "unknown";
+    return {
+      mapId: this.worldManager.getActiveMapConfig().id,
+      zoneId: zone?.id ?? null,
+      player: { x: pos.x, y: pos.y, z: pos.z },
+      terrainStats: stats,
+      terrainDebugMode: terrain?.getDebugMode() ?? "off",
+      physicsStats: this.physics.getStats(),
+      sceneStats: {
+        meshes: this.scene.meshes.length,
+        activeMeshes: this.scene.getActiveMeshes().length,
+        materials: this.scene.materials.length,
+        textures: this.scene.textures.length,
+        fps: this.engine.getFps(),
+      },
+      renderer,
+      vendor,
+    };
+  }
+
+  public setTerrainDebugMode(mode: "off" | "height" | "material" | "lod"): void {
+    this.worldManager.getTerrainBuilder()?.setDebugMode(mode);
+  }
+
+  public teleportDebug(x: number, z: number, rotationY?: number): void {
+    const terrain = this.worldManager.getTerrainBuilder();
+    const y = terrain?.heightProvider.getHeightAt(x, z) ?? 0;
+    this.controller.teleportTo(x, y, z, rotationY);
+    this.camera.snapToTarget(this.character.getPosition());
+  }
+
+  public setDebugCameraPose(alpha?: number, beta?: number, radius?: number): void {
+    const cam = this.camera.camera;
+    if (alpha !== undefined) cam.alpha = alpha;
+    if (beta !== undefined) {
+      const lowerBeta = cam.lowerBetaLimit ?? 0.01;
+      const upperBeta = cam.upperBetaLimit ?? Math.PI - 0.01;
+      cam.beta = Math.min(upperBeta, Math.max(lowerBeta, beta));
+    }
+    if (radius !== undefined) {
+      const upperRadius = cam.upperRadiusLimit ?? radius;
+      cam.upperRadiusLimit = Math.max(upperRadius, radius);
+      cam.radius = radius;
+    }
+    this.camera.snapToTarget(this.character.getPosition());
+  }
+
+  public setDebugFrozenSimulation(frozen: boolean): void {
+    this.debugFrozenSimulation = frozen;
   }
 
   public dispose(): void {

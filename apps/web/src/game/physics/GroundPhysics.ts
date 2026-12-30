@@ -44,8 +44,15 @@ export interface PhysicsStats {
   readonly cylinderColliderCount: number;
 }
 
+export interface TerrainHeightProviderLike {
+  getHeightAt(x: number, z: number): number;
+  getSlopeAt?(x: number, z: number): number;
+  getSurfaceHeightForCamera?(x: number, z: number): number;
+}
+
 export class GroundPhysics {
   private readonly baseGroundY: number;
+  private terrainHeightProvider: TerrainHeightProviderLike | null = null;
   private readonly platforms: WalkablePlatform[] = [];
   private readonly boxColliders: BoxCollider[] = [];
   private readonly cylinderColliders: CylinderCollider[] = [];
@@ -62,6 +69,14 @@ export class GroundPhysics {
     this.boxColliders.length = 0;
     this.cylinderColliders.length = 0;
     this.worldBounds = null;
+  }
+
+  public setTerrainHeightProvider(provider: TerrainHeightProviderLike | null): void {
+    this.terrainHeightProvider = provider;
+  }
+
+  private getTerrainHeight(x: number, z: number): number {
+    return this.terrainHeightProvider?.getHeightAt(x, z) ?? this.baseGroundY;
   }
 
   public setWorldBounds(bounds: WorldBounds): void {
@@ -154,7 +169,7 @@ export class GroundPhysics {
   }
 
   public getGroundHeightAt(x: number, z: number, currentY: number, radius = 0.25): number {
-    let highestGround = this.baseGroundY;
+    let highestGround = Math.max(this.baseGroundY, this.getTerrainHeight(x, z));
     const supportMargin = Math.min(radius, 0.18);
 
     for (const platform of this.platforms) {
@@ -172,13 +187,36 @@ export class GroundPhysics {
   }
 
   public getSurfaceHeightForCamera(x: number, z: number): number {
-    let highest = this.baseGroundY;
+    let highest = this.terrainHeightProvider?.getSurfaceHeightForCamera?.(x, z) ??
+      this.getTerrainHeight(x, z);
     for (const platform of this.platforms) {
       if (this.isInsidePlatformFootprint(platform, x, z, 0) && platform.topY > highest) {
         highest = platform.topY;
       }
     }
     return highest;
+  }
+
+  /**
+   * Blocks uphill horizontal movement on slopes steeper than maxSlope. Returns true when
+   * the movement was rejected and the caller should stop horizontal momentum.
+   */
+  public constrainToWalkableSlope(
+    position: Vector3,
+    previousX: number,
+    previousZ: number,
+    maxSlope = 0.85,
+  ): boolean {
+    const provider = this.terrainHeightProvider;
+    if (!provider?.getSlopeAt) return false;
+    const targetSlope = provider.getSlopeAt(position.x, position.z);
+    if (targetSlope <= maxSlope) return false;
+    const targetHeight = provider.getHeightAt(position.x, position.z);
+    const previousHeight = provider.getHeightAt(previousX, previousZ);
+    if (targetHeight <= previousHeight + 0.05) return false;
+    position.x = previousX;
+    position.z = previousZ;
+    return true;
   }
 
   /**

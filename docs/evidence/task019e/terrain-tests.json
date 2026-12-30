@@ -1,0 +1,82 @@
+{
+  "task": "TASK_019-E",
+  "suite": "terrain-unit-tests",
+  "timestamp": "2026-12-30T16:51:29.448Z",
+  "passed": 12,
+  "failed": 0,
+  "total": 12,
+  "results": [
+    {
+      "id": "TT01",
+      "name": "Deterministic seed produces identical terrain",
+      "status": "PASS",
+      "detail": "identical across calls + provider; alternate seed differs"
+    },
+    {
+      "id": "TT02",
+      "name": "Height sampling spans real elevation while gameplay corridor is flat",
+      "status": "PASS",
+      "detail": "range [-3.27, 12.28]m; corridor flat"
+    },
+    {
+      "id": "TT03",
+      "name": "Adjacent chunk boundaries share identical heights (no seams)",
+      "status": "PASS",
+      "detail": "max edge height diff 0"
+    },
+    {
+      "id": "TT04",
+      "name": "Generated chunk normals are unit-length and point upward",
+      "status": "PASS",
+      "detail": "vertices 353, triangles 640, min normal Y 0.726"
+    },
+    {
+      "id": "TT05",
+      "name": "LOD distance thresholds return expected levels",
+      "status": "PASS",
+      "detail": "LOD0 <=72m, LOD1 <=150m, LOD2 >150m"
+    },
+    {
+      "id": "TT06",
+      "name": "All 8 material layers are used and match profile constraints",
+      "status": "PASS",
+      "detail": "counts {\"dirt\":252,\"grass\":968,\"gravel\":593,\"riverbed\":179,\"wet_soil\":87,\"limestone\":339,\"rock\":133,\"sand\":34}; sample(74,46) slope 0.17 => gravel"
+    },
+    {
+      "id": "TT07",
+      "name": "Water bodies have positive depth and collider radii inside shores",
+      "status": "PASS",
+      "detail": "Mirrowater Lake, Silverbrook River, Lumina Stream depth + collider checks pass"
+    },
+    {
+      "id": "TT08",
+      "name": "Steep terrain exceeds slope limit while gameplay corridor stays walkable",
+      "status": "PASS",
+      "detail": "max slope 5.93, steep cells 199 (>0.85), corridor slope 0.000"
+    },
+    {
+      "id": "TT09",
+      "name": "Water body query returns correct regions and water level",
+      "status": "PASS",
+      "detail": "lake/river/stream regions + dry corridor verified"
+    },
+    {
+      "id": "TT10",
+      "name": "All Floor 1 spawn points resolve to walkable terrain height",
+      "status": "PASS",
+      "detail": "9 spawns at y=0, slope < 0.05"
+    },
+    {
+      "id": "TT11",
+      "name": "Chunk grid covers terrain bounds and rebuild is deterministic",
+      "status": "PASS",
+      "detail": "42 chunks (6x7) cover bounds; unload/reload geometry deterministic (113 verts)"
+    },
+    {
+      "id": "TT12",
+      "name": "TerrainDisposalManager disposes every registered callback exactly once",
+      "status": "PASS",
+      "detail": "3/3 callbacks disposed once; idempotent second dispose"
+    }
+  ]
+}

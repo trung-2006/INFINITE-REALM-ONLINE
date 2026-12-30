@@ -18,10 +18,12 @@ import {
 import { buildStartingCity } from "./builders/StartingCityBuilder";
 import { buildTerrainAndBackdrop, type BuiltSectionHandles } from "./builders/TerrainBuilder";
 import type { MapConfig } from "./config/MapConfig";
+import type { TerrainWorldBuilder } from "../terrain/TerrainWorldBuilder";
 
 export interface LoadedMapRuntime {
   readonly config: MapConfig;
   readonly shadowGenerator: ShadowGenerator;
+  readonly terrain: TerrainWorldBuilder | null;
   readonly updateAmbient: (elapsedSeconds: number) => void;
   readonly dispose: () => void;
 }
@@ -84,9 +86,17 @@ export class MapManager {
     // 2. Shared Material Palette + Modular Zone Builders
     const palette: WorldMaterialPalette = createWorldMaterialPalette(this.scene);
     const sections: BuiltSectionHandles[] = [];
+    let activeTerrain: TerrainWorldBuilder | null = null;
 
     if (mapConfig.id === "floor_01_aethelgard") {
-      sections.push(buildTerrainAndBackdrop(this.scene, mapConfig, palette));
+      const terrainSection = buildTerrainAndBackdrop(
+        this.scene,
+        mapConfig,
+        palette,
+        this.physics,
+      );
+      activeTerrain = terrainSection.terrain ?? null;
+      sections.push(terrainSection);
       sections.push(buildStartingCity(this.scene, this.physics, palette, shadowGenerator));
       sections.push(buildOutdoorAndMysticForest(this.scene, this.physics, palette, shadowGenerator));
       sections.push(buildDungeonGate(this.scene, this.physics, palette, shadowGenerator));
@@ -94,12 +104,15 @@ export class MapManager {
       sections.push(buildAethelgardDungeonMap(this.scene, this.physics, shadowGenerator));
     } else {
       // Fallback generic terrain for future maps until dedicated floor builders are added
-      sections.push(buildTerrainAndBackdrop(this.scene, mapConfig, palette));
+      const fallbackSection = buildTerrainAndBackdrop(this.scene, mapConfig, palette, this.physics);
+      activeTerrain = fallbackSection.terrain ?? null;
+      sections.push(fallbackSection);
     }
 
     const runtime: LoadedMapRuntime = {
       config: mapConfig,
       shadowGenerator,
+      terrain: activeTerrain,
       updateAmbient: (elapsedSeconds: number) => {
         for (const section of sections) {
           section.updateAmbient?.(elapsedSeconds);

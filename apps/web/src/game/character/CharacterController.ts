@@ -207,8 +207,17 @@ export class CharacterController {
 
     // 4. Integrate horizontal position, resolve obstacle collisions & clamp inside world bounds
     const pos = this.character.getPosition();
+    const previousX = pos.x;
+    const previousZ = pos.z;
     pos.x += this.horizontalVelocity.x * dt;
     pos.z += this.horizontalVelocity.z * dt;
+    if (
+      this.isGrounded &&
+      this.physics.constrainToWalkableSlope(pos, previousX, previousZ, 0.85)
+    ) {
+      this.horizontalVelocity.x = 0;
+      this.horizontalVelocity.z = 0;
+    }
     this.physics.resolveHorizontalCollisions(pos, this.config.colliderRadius);
     this.physics.clampToWorldBounds(pos, this.config.worldBoundsRadius);
     this.physics.resolveHorizontalCollisions(pos, this.config.colliderRadius);

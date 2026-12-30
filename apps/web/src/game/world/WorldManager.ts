@@ -63,6 +63,10 @@ export class WorldManager {
     return this.activeMapRuntime?.shadowGenerator;
   }
 
+  public getTerrainBuilder() {
+    return this.activeMapRuntime?.terrain ?? null;
+  }
+
   public getDefaultSpawn(): SpawnPointConfig {
     const spawn = this.spawnManager.getDefaultSpawn();
     if (!spawn) {
