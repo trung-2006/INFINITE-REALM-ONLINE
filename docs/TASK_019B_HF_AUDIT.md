@@ -16,7 +16,7 @@
 - **Lỗi 2 — Nuốt lỗi cơ sở dữ liệu âm thầm:**
   - Lệnh truy vấn `prisma.equipment.findMany(...)` đang kết thúc bằng `.catch(() => {})`, làm ẩn lỗi PostgreSQL trong log vận hành.
 - **Giải pháp chuẩn:**
-  1. Bổ sung rule độc lập `equipment_sync_request: { maxRequests: 8, windowMs: 5000 }` vào `DEFAULT_MESSAGE_RATE_LIMITS` (giữ nguyên hoàn toàn `guild_sync_request: { maxRequests: 6, windowMs: 5000 }`).
+  1. Bổ sung rule độc lập `equipment_sync_request: { maxRequests: 10, windowMs: 5000 }` vào `DEFAULT_MESSAGE_RATE_LIMITS` (giữ nguyên hoàn toàn `guild_sync_request: { maxRequests: 6, windowMs: 5000 }`).
   2. Chuyển handler sang kiểm tra `CLIENT_MESSAGE_TYPES.EQUIPMENT_SYNC_REQUEST` và trả `RATE_LIMITED` khi spam.
   3. Giữ nguyên nguyên tắc bỏ qua mọi payload từ client — chỉ đọc trang bị hợp lệ từ bảng `equipments` trong PostgreSQL.
   4. Thay `.catch(() => {})` bằng log có kiểm soát (chỉ ghi `roomId`, 8 ký tự đầu `characterId`, mã lỗi `code` — tuyệt đối không ghi JWT, mật khẩu hay dữ liệu nhạy cảm) và gửi `EQUIPMENT_SYNC_ERROR` an toàn mà không crash `WorldRoom`.
@@ -46,3 +46,17 @@
 ## 4. Phạm vi bất biến (Section E)
 
 Xác nhận **không chỉnh sửa**: `anime_swordsman_player.glb`, `SkeletonMapping.ts`, `CharacterController.ts`, `GroundPhysics.ts`, `ThirdPersonCamera.ts`, `CombatManager.ts`, `SkillManager.ts`, `PlayerHealth.ts`, `CharacterAnimator.ts`, `GameSimulation.ts`, và Prisma Database Schema.
+
+---
+
+## 5. Kiểm toán bổ sung Task 019-B-HF-A — Đối soát `HF00` & Cổng cô lập Fail-Fast
+
+- **Baseline đối soát:** `50b5ef592944c6ade577a4e3040eefb0aa7f87bb`
+- **Vấn đề phát hiện:**
+  - Tại commit `50b5ef592944c6ade577a4e3040eefb0aa7f87bb`, tệp `docs/evidence/task019b-hf/task019b-hf-results.json` ghi nhận `total: 13, passed: 12, failed: 1` với `HF00: pass = false (globalPlayers=1, instances=1)`, trong khi `docs/TASK_019B_HF_REPORT.md` lại ghi `HF00: PASS` (do ghép kết quả từ lượt kiểm tra trước đó).
+  - Nguyên nhân kỹ thuật trong `scripts/verify-task019b-hf.mjs`: bước `HF00` trước đây chỉ ghi nhận trạng thái `pass: false` mà **không dừng kịch bản ngay lập tức**, khiến `HF01`–`HF12` vẫn chạy tiếp và xuất ra JSON không nhất quán với yêu cầu môi trường cô lập.
+- **Khắc phục trong Task 019-B-HF-A:**
+  1. Bổ sung cổng **fail-fast nghiêm ngặt** tại `HF00` trong [`scripts/verify-task019b-hf.mjs`](../scripts/verify-task019b-hf.mjs): kiểm tra `GET http://localhost:2567/metrics` phải có `globalPlayers === 0` **trước khi** tạo bất kỳ tài khoản/nhân vật kiểm thử nào hoặc mở bất kỳ phiên trình duyệt nào.
+  2. Nếu `globalPlayers !== 0`, script ghi log trạng thái phòng đang hoạt động, xuất JSON hủy (`abortedAtGate: "HF00"`, `passed: 0, failed: 1`), đóng kết nối Prisma, đặt `process.exitCode = 1` và dừng ngay lập tức.
+  3. Ghi trực tiếp `runTimestamp` (ISO-8601 UTC) và `baselineCommit` (`git rev-parse HEAD`) vào cả đầu ra console (`task019b-hf-run.log`) lẫn `task019b-hf-results.json` để đảm bảo báo cáo đối khớp 1:1 với một lần chạy duy nhất.
+  4. Thực hiện cô lập an toàn (tắt tiến trình realtime đủ thời gian để mọi kết nối ngoài hết retry, khởi động lại sạch, tuyệt đối không kill Chrome của người dùng và không xóa dữ liệu người dùng thật), chạy lại một lần duy nhất đạt **13/13 PASS (`HF00`–`HF12`)**, tiếp nối bởi `verify-task015a-worldstate.mjs` sạch đạt **9/9 PASS** + **20/20 reconnect 0 leak**.

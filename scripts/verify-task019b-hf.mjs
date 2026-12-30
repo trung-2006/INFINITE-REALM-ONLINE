@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { execSync, spawn } from "node:child_process";
 import { Client as ColyseusClient } from "@colyseus/sdk";
 
 await import("../apps/realtime/dist/config/env.js");
@@ -263,15 +263,49 @@ async function readSceneBenchmark(br) {
 }
 
 async function main() {
-  console.log("\n=== TASK 019-B-HF — MULTIPLAYER EQUIPMENT 6/6, RATE LIMITER & BENCHMARK ===\n");
+  const runTimestamp = new Date().toISOString();
+  let baselineCommit = "unknown";
+  try {
+    baselineCommit = execSync("git rev-parse HEAD", { cwd: ROOT, encoding: "utf8" }).trim();
+  } catch {}
 
+  console.log("\n=== TASK 019-B-HF — MULTIPLAYER EQUIPMENT 6/6, RATE LIMITER & BENCHMARK ===");
+  console.log(`Run Timestamp : ${runTimestamp}`);
+  console.log(`Git Baseline  : ${baselineCommit}\n`);
+
+  // Strict Pre-Test Isolation Gate (HF00): MUST confirm globalPlayers === 0 BEFORE creating any test player or browser!
   const preMetrics = await fetch("http://localhost:2567/metrics").then((r) => r.json());
+  const hf00Pass = preMetrics.globalPlayers === 0;
   record(
     "HF00",
     "Isolated test environment confirmed (0 external/stale players on realtime)",
-    preMetrics.globalPlayers === 0,
-    `globalPlayers=${preMetrics.globalPlayers}`,
+    hf00Pass,
+    `globalPlayers=${preMetrics.globalPlayers}, instances=${(preMetrics.instances || []).length}`,
   );
+
+  if (!hf00Pass) {
+    console.error(
+      "[ABORT] HF00 FAILED — External or stale players are connected to ws://localhost:2567. Stopping immediately without creating test accounts or launching browsers.",
+    );
+    console.error("[ABORT] Active rooms snapshot:", JSON.stringify(preMetrics.rooms || [], null, 2));
+    const abortedSummary = {
+      runTimestamp,
+      baselineCommit,
+      abortedAtGate: "HF00",
+      total: results.length,
+      passed: 0,
+      failed: results.length,
+      benchmarks: null,
+      results,
+    };
+    fs.writeFileSync(
+      path.join(EVIDENCE_DIR, "task019b-hf-results.json"),
+      JSON.stringify(abortedSummary, null, 2),
+    );
+    await disconnectDatabase();
+    process.exitCode = 1;
+    return;
+  }
 
   // ═══════════════════════════════════════════════════════════════════════════════════════
   // PART A — RATE LIMITER ISOLATION & SERVER-AUTHORITATIVE EQUIPMENT SYNC (PROTOCOL LEVEL)
@@ -619,6 +653,8 @@ async function main() {
     );
 
     const summary = {
+      runTimestamp,
+      baselineCommit,
       total: results.length,
       passed: results.filter((r) => r.pass).length,
       failed: results.filter((r) => !r.pass).length,

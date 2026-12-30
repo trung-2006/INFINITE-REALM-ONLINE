@@ -1,10 +1,12 @@
 {
+  "runTimestamp": "2026-12-30T01:49:39.947Z",
+  "baselineCommit": "50b5ef592944c6ade577a4e3040eefb0aa7f87bb",
   "total": 13,
-  "passed": 12,
-  "failed": 1,
+  "passed": 13,
+  "failed": 0,
   "benchmarks": {
     "oneClient": {
-      "fps": 101,
+      "fps": 6,
       "remotePlayerCount": 0,
       "cachedContainers": 1,
       "activeInstances": 1,
@@ -13,10 +15,10 @@
       "textures": 19,
       "skeletons": 3,
       "animationGroups": 11,
-      "jsHeapMb": 279.15
+      "jsHeapMb": 268.65
     },
     "twoClients6Gear": {
-      "fps": 40,
+      "fps": 14,
       "remotePlayerCount": 1,
       "cachedContainers": 2,
       "activeInstances": 3,
@@ -25,10 +27,10 @@
       "textures": 23,
       "skeletons": 6,
       "animationGroups": 22,
-      "jsHeapMb": 351.85
+      "jsHeapMb": 358.33
     },
     "fiveRemotePlayers": {
-      "fps": 22,
+      "fps": 10,
       "remotePlayerCount": 5,
       "cachedContainers": 2,
       "activeInstances": 11,
@@ -37,10 +39,10 @@
       "textures": 39,
       "skeletons": 18,
       "animationGroups": 66,
-      "jsHeapMb": 600.25
+      "jsHeapMb": 608.91
     },
     "afterFiveRemoteCleanup": {
-      "fps": 102,
+      "fps": 73,
       "remotePlayerCount": 0,
       "cachedContainers": 2,
       "activeInstances": 1,
@@ -49,15 +51,15 @@
       "textures": 19,
       "skeletons": 3,
       "animationGroups": 11,
-      "jsHeapMb": 609.19
+      "jsHeapMb": 625.08
     }
   },
   "results": [
     {
       "id": "HF00",
       "name": "Isolated test environment confirmed (0 external/stale players on realtime)",
-      "pass": false,
-      "detail": "globalPlayers=1"
+      "pass": true,
+      "detail": "globalPlayers=0, instances=0"
     },
     {
       "id": "HF01",
@@ -123,7 +125,7 @@
       "id": "HF11",
       "name": "5 Remote Anime Players share 1 cached GLB container (0 duplicate loads/GLB textures) & clean up 100% on disconnect",
       "pass": true,
-      "detail": "5Remote(fps=22,containers=2,tex=39,meshes=1367,skel=18,anims=66) -> cleanup(fps=102,meshes=657/657,mats=119/119,tex=19/19,skel=3/3,anims=11/11)"
+      "detail": "5Remote(fps=10,containers=2,tex=39,meshes=1367,skel=18,anims=66) -> cleanup(fps=73,meshes=657/657,mats=119/119,tex=19/19,skel=3/3,anims=11/11)"
     },
     {
       "id": "HF12",
