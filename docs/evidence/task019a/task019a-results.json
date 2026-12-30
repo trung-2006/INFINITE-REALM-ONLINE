@@ -5,13 +5,13 @@
   "showcaseSnap": {
     "status": "ready",
     "errorMessage": null,
-    "totalLoadTimeMs": 821.3,
+    "totalLoadTimeMs": 903,
     "perAssetLoadMs": {
-      "char_humanoid_showcase": 125.4,
-      "monster_beast_fox": 125.4,
-      "env_fantasy_street_lantern": 540,
-      "weapon_aether_broadsword": 49.2,
-      "effect_pbr_calibration_bottle": 392.6
+      "char_humanoid_showcase": 134.3,
+      "monster_beast_fox": 134.2,
+      "env_fantasy_street_lantern": 550.1,
+      "weapon_aether_broadsword": 52.8,
+      "effect_pbr_calibration_bottle": 404.7
     },
     "fps": 82,
     "activeFoxClip": "Run",
@@ -28,15 +28,55 @@
     "fallbackTestPassed": true,
     "dedupeTestPassed": true,
     "diagnostics": {
-      "registeredAssets": 6,
+      "registeredAssets": 14,
       "cachedContainers": 5,
       "activeInstances": 7,
+      "fallbackInstances": 0,
       "inFlightLoads": 0,
       "cacheHits": 5,
       "cacheMisses": 8,
+      "duplicatePutBlockedCount": 0,
+      "disposedContainers": 0,
       "fallbackLoads": 1,
       "sharedMaterials": 16,
       "sharedTextures": 0,
+      "containers": {
+        "weapon_aether_broadsword": {
+          "assetId": "weapon_aether_broadsword",
+          "refCount": 2,
+          "isFallback": false,
+          "containerPresent": true,
+          "loadDurationMs": 52.8
+        },
+        "char_humanoid_showcase": {
+          "assetId": "char_humanoid_showcase",
+          "refCount": 1,
+          "isFallback": false,
+          "containerPresent": true,
+          "loadDurationMs": 134.3
+        },
+        "monster_beast_fox": {
+          "assetId": "monster_beast_fox",
+          "refCount": 1,
+          "isFallback": false,
+          "containerPresent": true,
+          "loadDurationMs": 134.2
+        },
+        "effect_pbr_calibration_bottle": {
+          "assetId": "effect_pbr_calibration_bottle",
+          "refCount": 1,
+          "isFallback": false,
+          "containerPresent": true,
+          "loadDurationMs": 404.7
+        },
+        "env_fantasy_street_lantern": {
+          "assetId": "env_fantasy_street_lantern",
+          "refCount": 2,
+          "isFallback": false,
+          "containerPresent": true,
+          "loadDurationMs": 550.1
+        }
+      },
       "sceneMeshCount": 45,
       "sceneMaterialCount": 24,
       "sceneTextureCount": 7,
@@ -47,8 +87,8 @@
   },
   "benchResult": {
     "cycles": 20,
-    "avgCycleMs": 1.23,
-    "maxCycleMs": 3.7,
+    "avgCycleMs": 1.29,
+    "maxCycleMs": 2.1,
     "beforeMeshes": 37,
     "afterMeshes": 37,
     "beforeMaterials": 24,
@@ -59,8 +99,8 @@
     "afterSkeletons": 2,
     "beforeContainers": 5,
     "afterContainers": 5,
-    "jsHeapBeforeMb": 133.43,
-    "jsHeapAfterMb": 122.98,
+    "jsHeapBeforeMb": 126.7,
+    "jsHeapAfterMb": 130.74,
     "zeroLeakVerified": true
   },
   "results": [
@@ -74,7 +114,7 @@
       "id": "A02",
       "name": "Real binary glTF 2.0 (.glb) files match manifest.json",
       "pass": true,
-      "detail": "char_humanoid_showcase:427.8KB, monster_beast_fox:159KB, env_fantasy_street_lantern:9340.1KB, weapon_aether_broadsword:54.9KB, effect_pbr_calibration_bottle:8756.5KB"
+      "detail": "char_anime_swordsman_player:6467.8KB, npc_aeliana_guide:6102.3KB, npc_blacksmith:488.6KB, npc_scholar:481.4KB, monster_forest_wolf:371.2KB, monster_skeleton_warrior:692.8KB, monster_elite_skeleton:670KB, boss_ancient_ruin_guardian:810.4KB, char_humanoid_showcase:427.8KB, monster_beast_fox:159KB, env_fantasy_street_lantern:9340.1KB, weapon_aether_broadsword:54.9KB, effect_pbr_calibration_bottle:8756.5KB"
     },
     {
       "id": "A03",
@@ -86,7 +126,7 @@
       "id": "A04",
       "name": "Asset Showcase loads all 5 GLB assets asynchronously (Babylon.js 9 glTF loader)",
       "pass": true,
-      "detail": "totalLoad=821.3ms, containers=5, fps=82"
+      "detail": "totalLoad=903ms, containers=5, fps=82"
     },
     {
       "id": "A05",
@@ -116,19 +156,19 @@
       "id": "A09",
       "name": "20x Zone Load/Unload Streaming Benchmark -> Zero Mesh/Material/Texture/Skeleton Leaks",
       "pass": true,
-      "detail": "avgCycle=1.23ms, maxCycle=3.7ms, meshes=37->37, mats=24->24, tex=7->7, skel=2->2, heap=133.43->122.98MB"
+      "detail": "avgCycle=1.29ms, maxCycle=2.1ms, meshes=37->37, mats=24->24, tex=7->7, skel=2->2, heap=126.7->130.74MB"
     },
     {
       "id": "A10",
       "name": "Asset Showcase FPS & Zero Console/Page Errors",
       "pass": true,
-      "detail": "fps=69, consoleErrors=0, pageErrors=0"
+      "detail": "fps=84, consoleErrors=0, pageErrors=0"
     },
     {
       "id": "A11",
       "name": "In-Game World Regression (Player prototype untouched, ONLINE 20Hz, 0 console errors)",
       "pass": true,
-      "detail": "mode=ONLINE, zone=STARTING_CITY, fps=123, localSimTicks=0"
+      "detail": "mode=ONLINE, zone=STARTING_CITY, fps=10, localSimTicks=0"
     }
   ]
 }

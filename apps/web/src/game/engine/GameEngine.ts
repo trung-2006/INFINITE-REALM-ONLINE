@@ -1590,11 +1590,13 @@ export class GameEngine {
   }
 
   public getEntityAssetDiagnostics() {
+    const sg = this.worldManager.getShadowGenerator();
     return {
       npcs: this.npcManager.getAssetDiagnostics(),
       localEnemies: this.enemyManager.getAssetDiagnostics(),
       serverEnemies: this.worldStateRenderer.getEnemyAssetDiagnostics(),
       assetLoader: this.assetLoader.getDiagnostics(),
+      totalSceneShadowCasters: sg?.getShadowMap()?.renderList?.length ?? 0,
       sceneMeshCount: this.scene.meshes.length,
       sceneMaterialCount: this.scene.materials.length,
       sceneTextureCount: this.scene.textures.length,

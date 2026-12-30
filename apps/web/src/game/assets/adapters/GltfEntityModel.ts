@@ -84,6 +84,22 @@ export class GltfEntityVisualBase {
     return this.handle.meshes;
   }
 
+  public getActiveClipName(): string | null {
+    return this.animationManager.getActiveClipName();
+  }
+
+  public getActiveAnimState(): CanonicalAnimationState | null {
+    return this.animationManager.getActiveState();
+  }
+
+  public getSkeletonCount(): number {
+    return this.handle.skeletons.length;
+  }
+
+  public isModelVisible(): boolean {
+    return this.gameplayVisible && this.lodVisible;
+  }
+
   public setVisible(visible: boolean): void {
     if (this.gameplayVisible === visible) return;
     this.gameplayVisible = visible;
@@ -437,6 +453,18 @@ export class GltfEnemyModel extends GltfEntityVisualBase implements IEnemyModel 
       return;
     }
     this.applyMeshOverlay(null, 0);
+  }
+
+  public getAuraKind(): "none" | "elite" | "boss" {
+    return this.auraKind;
+  }
+
+  public getCurrentPhase(): 1 | 2 | 3 {
+    return this.currentPhase;
+  }
+
+  public isAuraVisible(): boolean {
+    return Boolean(this.auraRingMesh && !this.auraRingMesh.isDisposed() && this.auraRingMesh.isVisible);
   }
 
   public override dispose(): void {

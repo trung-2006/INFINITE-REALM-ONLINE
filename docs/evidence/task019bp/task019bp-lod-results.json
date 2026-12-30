@@ -3,21 +3,53 @@
   "passed": 6,
   "failed": 0,
   "baselineResources": {
-    "registeredAssets": 6,
-    "cachedContainers": 1,
-    "activeInstances": 1,
+    "registeredAssets": 13,
+    "cachedContainers": 4,
+    "activeInstances": 4,
     "fallbackInstances": 0,
-    "inFlightLoads": 0,
+    "inFlightLoads": 1,
     "cacheHits": 0,
-    "cacheMisses": 1,
+    "cacheMisses": 7,
+    "duplicatePutBlockedCount": 0,
+    "disposedContainers": 0,
     "fallbackLoads": 0,
     "sharedMaterials": 0,
     "sharedTextures": 0,
-    "sceneMeshCount": 540,
-    "sceneMaterialCount": 115,
-    "sceneTextureCount": 15,
-    "sceneSkeletonCount": 1,
-    "sceneAnimationGroupCount": 11
+    "containers": {
+      "npc_blacksmith": {
+        "assetId": "npc_blacksmith",
+        "refCount": 1,
+        "isFallback": false,
+        "containerPresent": true,
+        "loadDurationMs": 188
+      },
+      "npc_scholar": {
+        "assetId": "npc_scholar",
+        "refCount": 1,
+        "isFallback": false,
+        "containerPresent": true,
+        "loadDurationMs": 181
+      },
+      "npc_aeliana_guide": {
+        "assetId": "npc_aeliana_guide",
+        "refCount": 1,
+        "isFallback": false,
+        "containerPresent": true,
+        "loadDurationMs": 647.7
+      },
+      "char_anime_swordsman_player": {
+        "assetId": "char_anime_swordsman_player",
+        "refCount": 1,
+        "isFallback": false,
+        "containerPresent": true,
+        "loadDurationMs": 1079
+      }
+    },
+    "sceneMeshCount": 487,
+    "sceneMaterialCount": 131,
+    "sceneTextureCount": 21,
+    "sceneSkeletonCount": 4,
+    "sceneAnimationGroupCount": 26
   },
   "results": [
     {
@@ -36,7 +68,7 @@
       "id": "LP03",
       "name": "CULLED remote player recovers cleanly to NEAR with intact cached GLB model, equipment & nameplate",
       "pass": true,
-      "detail": "recovered=NEAR, dist=13m, slots=WEAPON,CHEST, cachedContainers=2"
+      "detail": "recovered=NEAR, dist=13m, slots=WEAPON,CHEST, cachedContainers=6->6, playerRef=6, disposedDelta=0"
     },
     {
       "id": "LP04",
@@ -48,7 +80,7 @@
       "id": "LP05",
       "name": "Shared Equipment PBR Material Pool prevents linear material growth & cleans up 100% (0 leaks)",
       "pass": true,
-      "detail": "matDeltaDuring5=+7 (5 nameplates + 2 shared armor PBR), afterCleanup: meshes=540/540, mats=119/119, tex=15/15, skels=1/1, anims=11/11"
+      "detail": "matDeltaDuring5=+7 (5 nameplates + 2 shared armor PBR), afterCleanup: meshes=445/445, mats=139/139, tex=25/25, skels=7/7, anims=44/44"
     },
     {
       "id": "LP06",

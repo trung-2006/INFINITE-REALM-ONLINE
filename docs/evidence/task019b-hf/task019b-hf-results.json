@@ -1,57 +1,57 @@
 {
-  "runTimestamp": "2026-12-30T01:49:39.947Z",
-  "baselineCommit": "50b5ef592944c6ade577a4e3040eefb0aa7f87bb",
+  "runTimestamp": "2026-12-30T12:58:38.069Z",
+  "baselineCommit": "75b9a01a35a1fb5534e5ebaf225045b93e4654dd",
   "total": 13,
   "passed": 13,
   "failed": 0,
   "benchmarks": {
     "oneClient": {
-      "fps": 6,
+      "fps": 105,
       "remotePlayerCount": 0,
-      "cachedContainers": 1,
-      "activeInstances": 1,
-      "meshes": 657,
-      "materials": 115,
-      "textures": 19,
-      "skeletons": 3,
-      "animationGroups": 11,
-      "jsHeapMb": 268.65
+      "cachedContainers": 5,
+      "activeInstances": 7,
+      "meshes": 445,
+      "materials": 135,
+      "textures": 25,
+      "skeletons": 7,
+      "animationGroups": 44,
+      "jsHeapMb": 231.17
     },
     "twoClients6Gear": {
-      "fps": 14,
+      "fps": 49,
       "remotePlayerCount": 1,
-      "cachedContainers": 2,
-      "activeInstances": 3,
-      "meshes": 813,
-      "materials": 130,
-      "textures": 23,
-      "skeletons": 6,
-      "animationGroups": 22,
-      "jsHeapMb": 358.33
+      "cachedContainers": 6,
+      "activeInstances": 9,
+      "meshes": 484,
+      "materials": 150,
+      "textures": 27,
+      "skeletons": 8,
+      "animationGroups": 55,
+      "jsHeapMb": 232.3
     },
     "fiveRemotePlayers": {
-      "fps": 10,
+      "fps": 87,
       "remotePlayerCount": 5,
-      "cachedContainers": 2,
-      "activeInstances": 11,
-      "meshes": 1367,
-      "materials": 144,
-      "textures": 39,
-      "skeletons": 18,
-      "animationGroups": 66,
-      "jsHeapMb": 608.91
+      "cachedContainers": 6,
+      "activeInstances": 17,
+      "meshes": 570,
+      "materials": 146,
+      "textures": 35,
+      "skeletons": 12,
+      "animationGroups": 99,
+      "jsHeapMb": 293.33
     },
     "afterFiveRemoteCleanup": {
-      "fps": 73,
+      "fps": 105,
       "remotePlayerCount": 0,
-      "cachedContainers": 2,
-      "activeInstances": 1,
-      "meshes": 657,
-      "materials": 119,
-      "textures": 19,
-      "skeletons": 3,
-      "animationGroups": 11,
-      "jsHeapMb": 625.08
+      "cachedContainers": 6,
+      "activeInstances": 7,
+      "meshes": 445,
+      "materials": 139,
+      "textures": 25,
+      "skeletons": 7,
+      "animationGroups": 44,
+      "jsHeapMb": 276.75
     }
   },
   "results": [
@@ -59,7 +59,7 @@
       "id": "HF00",
       "name": "Isolated test environment confirmed (0 external/stale players on realtime)",
       "pass": true,
-      "detail": "globalPlayers=0, instances=0"
+      "detail": "globalPlayers=0, instances=1"
     },
     {
       "id": "HF01",
@@ -89,43 +89,43 @@
       "id": "HF05",
       "name": "Client A unequips WEAPON -> Client B removes WEAPON visual & disposes meshes",
       "pass": true,
-      "detail": "remaining=HELMET,CHEST,GLOVES,BOOTS,ACCESSORY, meshes=813->808"
+      "detail": "remaining=HELMET,CHEST,GLOVES,BOOTS,ACCESSORY, meshes=484->479"
     },
     {
       "id": "HF06",
       "name": "Client A re-equips WEAPON -> Client B restores WEAPON (exact mesh parity)",
       "pass": true,
-      "detail": "slots=WEAPON,HELMET,CHEST,GLOVES,BOOTS,ACCESSORY, meshes=808->813"
+      "detail": "slots=WEAPON,HELMET,CHEST,GLOVES,BOOTS,ACCESSORY, meshes=479->484"
     },
     {
       "id": "HF07",
       "name": "Client A unequips ACCESSORY -> Client B removes ACCESSORY visual & disposes meshes",
       "pass": true,
-      "detail": "remaining=WEAPON,HELMET,CHEST,GLOVES,BOOTS, meshes=813->811"
+      "detail": "remaining=WEAPON,HELMET,CHEST,GLOVES,BOOTS, meshes=484->482"
     },
     {
       "id": "HF08",
       "name": "Client A re-equips ACCESSORY -> Client B restores ACCESSORY (exact mesh parity)",
       "pass": true,
-      "detail": "slots=WEAPON,HELMET,CHEST,GLOVES,BOOTS,ACCESSORY, meshes=811->813"
+      "detail": "slots=WEAPON,HELMET,CHEST,GLOVES,BOOTS,ACCESSORY, meshes=482->484"
     },
     {
       "id": "HF09",
       "name": "Client A disconnects -> Client B cleans up remote Anime character & 6 gear slots with 0 leaks",
       "pass": true,
-      "detail": "remoteCount=0, meshes=657->657, skel=3->3, anims=11->11"
+      "detail": "remoteCount=0, meshes=445->445, skel=7->7, anims=44->44"
     },
     {
       "id": "HF10",
       "name": "Client A reconnects -> Client B restores all 6/6 gear slots from PostgreSQL (0 duplicates)",
       "pass": true,
-      "detail": "remoteCount=1, slots=WEAPON,HELMET,CHEST,GLOVES,BOOTS,ACCESSORY, meshes=813->813, animGroups=22->22"
+      "detail": "remoteCount=1, slots=WEAPON,HELMET,CHEST,GLOVES,BOOTS,ACCESSORY, meshes=484->484, animGroups=55->55"
     },
     {
       "id": "HF11",
-      "name": "5 Remote Anime Players share 1 cached GLB container (0 duplicate loads/GLB textures) & clean up 100% on disconnect",
+      "name": "5 Remote Anime Players share 1 cached GLB container (refCount +5/-5, cacheHits, release guards) & clean up 100% on disconnect",
       "pass": true,
-      "detail": "5Remote(fps=10,containers=2,tex=39,meshes=1367,skel=18,anims=66) -> cleanup(fps=73,meshes=657/657,mats=119/119,tex=19/19,skel=3/3,anims=11/11)"
+      "detail": "5Remote(fps=87,containers=6,playerRef=1->6->1,hits=6->16,protected=true,zeroRelease=true,tex=35,meshes=570) -> cleanup(meshes=445/445,mats=139/139,tex=25/25,skel=7/7,anims=44/44)"
     },
     {
       "id": "HF12",

@@ -229,10 +229,11 @@ export function optimizeLoadedAssetContainer(
     }
   }
 
-  // Disable expensive per-frame CPU skinned vertex bounding-box recomputation on skinned meshes
+  // Keep doNotSyncBoundingInfo = false so Babylon updates world-space AABB bounds O(1) per move
+  // without CPU vertex skinning, preventing off-origin skinned entities from being frustum-culled at [0,0,0].
   for (const m of container.meshes) {
     if (m.skeleton) {
-      m.doNotSyncBoundingInfo = true;
+      m.doNotSyncBoundingInfo = false;
     }
   }
 

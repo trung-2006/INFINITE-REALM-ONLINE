@@ -27,6 +27,7 @@ export type EntityBenchmarkScenarioId =
   | "3_NPC"
   | "10_FOREST_WOLVES"
   | "10_SKELETON_WARRIORS"
+  | "5_ELITE_SKELETONS"
   | "1_BOSS"
   | "MIXED_ARENA";
 
@@ -136,6 +137,13 @@ export class EntityShowcaseScene {
   private benchmarkModels: Array<GltfNpcModel | GltfEnemyModel> = [];
   private benchmarkRoots: TransformNode[] = [];
   private benchmarkActive: EntityBenchmarkScenarioId | null = null;
+  private preBenchmarkBaseline: {
+    meshes: number;
+    materials: number;
+    textures: number;
+    skeletons: number;
+    animationGroups: number;
+  } | null = null;
 
   private status: "loading" | "ready" | "error" = "loading";
   private errorMessage: string | null = null;
@@ -444,7 +452,90 @@ export class EntityShowcaseScene {
   }
 
   /**
-   * Runs one of the 5 official Task 019-C benchmark scenarios, samples real FPS/drawCalls/counts,
+   * Pre-warms all 7 entity GLB AssetContainers into ModelCache before running benchmarks,
+   * so scenario cleanupDelta measures pure per-instance lifecycle without conflating cold container loads.
+   */
+  public async prewarmAllEntities(): Promise<{
+    readonly count: number;
+    readonly totalLoadMs: number;
+    readonly containersLoaded: number;
+    readonly baseline: { meshes: number; materials: number; textures: number; skeletons: number; animationGroups: number };
+  }> {
+    this.clearBenchmarkEntities();
+    this.clearActiveModel();
+    this.assetLoader.cache.releaseContainer("npc_aeliana_guide", true);
+    await new Promise((r) => setTimeout(r, 40));
+    this.preBenchmarkBaseline = {
+      meshes: this.scene.meshes.length,
+      materials: this.scene.materials.length,
+      textures: this.scene.textures.length,
+      skeletons: this.scene.skeletons.length,
+      animationGroups: this.scene.animationGroups.length,
+    };
+    const ids = ENTITY_SHOWCASE_OPTIONS.map((o) => o.id);
+    const t0 = performance.now();
+    await this.assetLoader.preloadMany(ids);
+    // Instantiate & dispose 1 transient instance per asset so container shared materials
+    // are registered into scene.materials BEFORE benchmark baseline, while releaseAll checks preBenchmarkBaseline.
+    for (const opt of ENTITY_SHOWCASE_OPTIONS) {
+      const warmupRoot = new TransformNode(`warmup_${opt.id}`, this.scene);
+      const model =
+        opt.role === "NPC"
+          ? await GltfNpcModel.create(this.assetLoader, { assetId: opt.id }, warmupRoot)
+          : await GltfEnemyModel.create(this.assetLoader, { assetId: opt.id, auraKind: opt.auraKind }, warmupRoot);
+      model.dispose();
+      warmupRoot.dispose();
+    }
+    const totalLoadMs = Math.round(performance.now() - t0);
+    return {
+      count: ids.length,
+      totalLoadMs,
+      containersLoaded: this.assetLoader.getDiagnostics().cachedContainers,
+      baseline: this.preBenchmarkBaseline,
+    };
+  }
+
+  /**
+   * Releases all cached entity AssetContainers and checks scene resource counts against preBenchmarkBaseline.
+   */
+  public releaseAllCachedContainers(): {
+    readonly releasedCount: number;
+    readonly remainingContainers: number;
+    readonly disposedContainers: number;
+    readonly releaseDelta: { meshes: number; materials: number; textures: number; skeletons: number; animationGroups: number };
+  } {
+    this.clearBenchmarkEntities();
+    this.clearActiveModel();
+    let releasedCount = 0;
+    for (const o of ENTITY_SHOWCASE_OPTIONS) {
+      if (this.assetLoader.releaseAsset(o.id, false)) {
+        releasedCount += 1;
+      }
+    }
+    const base = this.preBenchmarkBaseline ?? {
+      meshes: 2,
+      materials: 2,
+      textures: 0,
+      skeletons: 0,
+      animationGroups: 0,
+    };
+    const diag = this.assetLoader.getDiagnostics();
+    return {
+      releasedCount,
+      remainingContainers: diag.cachedContainers,
+      disposedContainers: diag.disposedContainers,
+      releaseDelta: {
+        meshes: this.scene.meshes.length - base.meshes,
+        materials: this.scene.materials.length - base.materials,
+        textures: this.scene.textures.length - base.textures,
+        skeletons: this.scene.skeletons.length - base.skeletons,
+        animationGroups: this.scene.animationGroups.length - base.animationGroups,
+      },
+    };
+  }
+
+  /**
+   * Runs one of the 6 official Task 019-C benchmark scenarios, samples real FPS/drawCalls/counts,
    * then cleans up and reports exact post-cleanup leak deltas.
    */
   public async runBenchmarkScenario(
@@ -492,6 +583,14 @@ export class EntityShowcaseScene {
       }
       this.camera.target = new Vector3(0, 1.0, 0);
       this.camera.radius = 11.0;
+      this.camera.alpha = Math.PI * 0.5;
+    } else if (scenario === "5_ELITE_SKELETONS") {
+      for (let i = 0; i < 5; i++) {
+        const x = (i - 2) * 2.4;
+        specs.push({ assetId: "monster_elite_skeleton", role: "MONSTER", x, z: 0, aura: "elite" });
+      }
+      this.camera.target = new Vector3(0, 1.05, 0);
+      this.camera.radius = 9.5;
       this.camera.alpha = Math.PI * 0.5;
     } else if (scenario === "1_BOSS") {
       specs.push({ assetId: "boss_ancient_ruin_guardian", role: "BOSS", x: 0, z: 0, aura: "boss" });
@@ -667,6 +766,23 @@ export class EntityShowcaseScene {
         this.skeletonViewer.isEnabled = true;
       }
     }
+  }
+
+  public getWebGLRendererInfo(): {
+    readonly unmaskedVendor: string;
+    readonly unmaskedRenderer: string;
+    readonly glVersion: string;
+  } {
+    const gl = this.engine._gl as WebGLRenderingContext | WebGL2RenderingContext | undefined;
+    if (!gl) {
+      return { unmaskedVendor: "unknown", unmaskedRenderer: "unknown", glVersion: "unknown" };
+    }
+    const ext = gl.getExtension("WEBGL_debug_renderer_info");
+    return {
+      unmaskedVendor: ext ? String(gl.getParameter(ext.UNMASKED_VENDOR_WEBGL)) : String(gl.getParameter(gl.VENDOR)),
+      unmaskedRenderer: ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER)),
+      glVersion: String(gl.getParameter(gl.VERSION)),
+    };
   }
 
   public getSnapshot(): EntityShowcaseSnapshot {

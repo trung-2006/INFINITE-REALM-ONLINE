@@ -552,9 +552,35 @@ async function main() {
 
     await browserB.capturePng("07-multiplayer-2clients-anime-gear.png");
 
-    // Local + Remote Anime Players share the SAME cached AssetContainer (<= 2 containers total: player + weapon)
+    // Cache Invariant (replaces legacy Floor 1 hardcoded <= 2 check):
+    // Verify expected shared containers exist ONCE with refCount >= 2 (Local + Remote Player sharing 1 container),
+    // zero duplicate puts, cache hit works on subsequent preload, release is blocked while refCount > 0, and every container is non-fallback.
+    const cacheProbe = await browserB.evalJS(`(async () => {
+      const loader = window.__IRO_ENGINE__.assetLoader;
+      await loader.preloadAsset("char_anime_swordsman_player");
+      const releaseBlocked = loader.releaseAsset("char_anime_swordsman_player", false) === false;
+      const diag = window.__IRO_ENGINE__.getPlayerCharacterDiagnostics().assetLoader;
+      return { releaseBlocked, diag };
+    })()`);
+    const loaderDiag = cacheProbe.diag;
+    const playerContainer = loaderDiag.containers?.["char_anime_swordsman_player"];
+    const weaponContainer = loaderDiag.containers?.["weapon_aether_broadsword"];
+    const allContainersHealthy = Object.values(loaderDiag.containers || {}).every(
+      (c) => c.containerPresent && !c.isFallback && c.refCount >= 1,
+    );
     const sharedCacheReuse =
-      diagB.pc.assetLoader.cachedContainers <= 2 && diagB.pc.assetLoader.activeInstances >= 2;
+      Boolean(playerContainer) &&
+      playerContainer.containerPresent &&
+      !playerContainer.isFallback &&
+      playerContainer.refCount >= 2 &&
+      Boolean(weaponContainer) &&
+      weaponContainer.containerPresent &&
+      weaponContainer.refCount >= 1 &&
+      cacheProbe.releaseBlocked &&
+      loaderDiag.duplicatePutBlockedCount === 0 &&
+      loaderDiag.cacheHits >= 1 &&
+      allContainersHealthy &&
+      loaderDiag.activeInstances >= 2;
 
     record(
       "B12",
@@ -563,7 +589,7 @@ async function main() {
         remoteA.modelType === "gltf" &&
         remoteA.attachedVisualSlots.length >= 5 &&
         sharedCacheReuse,
-      `remoteName=${remoteA?.name}, model=${remoteA?.modelType}, gear=${remoteA?.attachedVisualSlots?.join(",")}, pos=(${remoteA?.position?.x},${remoteA?.position?.z}), sharedContainers=${diagB.pc.assetLoader.cachedContainers}, activeInstances=${diagB.pc.assetLoader.activeInstances}`,
+      `remoteName=${remoteA?.name}, model=${remoteA?.modelType}, gear=${remoteA?.attachedVisualSlots?.join(",")}, pos=(${remoteA?.position?.x},${remoteA?.position?.z}), playerRef=${playerContainer?.refCount}, weaponRef=${weaponContainer?.refCount}, hits=${loaderDiag.cacheHits}, dupBlocked=${loaderDiag.duplicatePutBlockedCount}, containers=${loaderDiag.cachedContainers}, activeInstances=${loaderDiag.activeInstances}`,
     );
 
     // Unequip WEAPON on Client A -> verify Client B removes WEAPON visual authoritatively!

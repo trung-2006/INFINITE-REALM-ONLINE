@@ -563,6 +563,7 @@ async function main() {
     );
     await sleep(350);
     const before5Remote = await readSceneBenchmark(browserB);
+    const before5Cache = await browserB.evalJS(`window.__IRO_ENGINE__.getPlayerCharacterDiagnostics().assetLoader`);
 
     // ═══════════════════════════════════════════════════════════════════════════════════════
     // PART D — 5 REMOTE PLAYERS SHARED-CACHE RESOURCE & PERFORMANCE BENCHMARK
@@ -610,6 +611,14 @@ async function main() {
     );
     await sleep(600);
     const bench5Remote = await readSceneBenchmark(browserB);
+    const during5Cache = await browserB.evalJS(`(() => {
+      const eng = window.__IRO_ENGINE__;
+      const loader = eng.assetLoader;
+      const diag = loader.getDiagnostics();
+      // Prove container with refCount > 0 CANNOT be disposed prematurely!
+      const protectedBlocked = loader.releaseAsset("char_anime_swordsman_player", false) === false;
+      return { diag, protectedBlocked };
+    })()`);
     await browserB.capturePng("04-benchmark-5-remote-anime-players.png");
 
     // Disconnect all 5 bots and verify 100% cleanup back to 1-client baseline!
@@ -627,22 +636,62 @@ async function main() {
     );
     await sleep(450);
     const after5Cleanup = await readSceneBenchmark(browserB);
+    const after5Cache = await browserB.evalJS(`(async () => {
+      const eng = window.__IRO_ENGINE__;
+      const loader = eng.assetLoader;
+      const diagAfterDisconnect = loader.getDiagnostics();
+      // Also prove a container with refCount === 0 IS cleanly disposed when released!
+      const handle = await loader.loadAndInstantiate("effect_pbr_calibration_bottle");
+      const refDuring = loader.getDiagnostics().containers["effect_pbr_calibration_bottle"]?.refCount ?? 0;
+      handle.dispose();
+      const releasedWhenZero = loader.releaseAsset("effect_pbr_calibration_bottle", false);
+      const diagAfterRelease = loader.getDiagnostics();
+      return {
+        diagAfterDisconnect,
+        refDuring,
+        releasedWhenZero,
+        bottleStillCached: Boolean(diagAfterRelease.containers["effect_pbr_calibration_bottle"]),
+        disposedDelta: diagAfterRelease.disposedContainers - diagAfterDisconnect.disposedContainers,
+      };
+    })()`);
 
-    // Each remote player adds 1 nameplate DynamicTexture + 3 skeleton bone-matrix textures (zero GLB texture duplication!),
-    // all of which MUST drop back to exact baseline on disconnect.
+    // Cache invariant assertions (replaces legacy Floor 1 hardcoded === 2 check):
+    // 1. Expected asset IDs loaded once each (duplicatePutBlockedCount === 0)
+    // 2. refCount of shared player & weapon containers increments by exact +5 and decrements back to baseline
+    // 3. Container with refCount > 0 cannot be disposed; container with refCount === 0 disposes cleanly
+    // 4. Zero orphan containers and exact scene mesh/mat/tex/skel/animGroup cleanup delta = 0
     const expectedMaxTexDuring5 = before5Remote.textures + 5 * 4;
+    const refBeforePlayer = before5Cache.containers["char_anime_swordsman_player"]?.refCount ?? 0;
+    const refDuringPlayer = during5Cache.diag.containers["char_anime_swordsman_player"]?.refCount ?? 0;
+    const refAfterPlayer = after5Cache.diagAfterDisconnect.containers["char_anime_swordsman_player"]?.refCount ?? 0;
+    const noOrphanContainers = Object.values(after5Cache.diagAfterDisconnect.containers).every(
+      (c) => c.containerPresent && !c.isFallback && c.refCount >= 0,
+    );
+    const cacheInvariantsPass =
+      refBeforePlayer === 1 &&
+      refDuringPlayer === refBeforePlayer + 5 &&
+      refAfterPlayer === refBeforePlayer &&
+      during5Cache.diag.duplicatePutBlockedCount === 0 &&
+      during5Cache.diag.cacheHits > before5Cache.cacheHits &&
+      during5Cache.protectedBlocked === true &&
+      after5Cache.refDuring === 1 &&
+      after5Cache.releasedWhenZero === true &&
+      after5Cache.bottleStillCached === false &&
+      after5Cache.disposedDelta === 1 &&
+      noOrphanContainers;
+
     record(
       "HF11",
-      "5 Remote Anime Players share 1 cached GLB container (0 duplicate loads/GLB textures) & clean up 100% on disconnect",
+      "5 Remote Anime Players share 1 cached GLB container (refCount +5/-5, cacheHits, release guards) & clean up 100% on disconnect",
       Boolean(all5Ready) &&
-        bench5Remote.cachedContainers === 2 &&
+        cacheInvariantsPass &&
         bench5Remote.textures <= expectedMaxTexDuring5 &&
         after5Cleanup.meshes === before5Remote.meshes &&
         after5Cleanup.materials === before5Remote.materials &&
         after5Cleanup.textures === before5Remote.textures &&
         after5Cleanup.skeletons === before5Remote.skeletons &&
         after5Cleanup.animationGroups === before5Remote.animationGroups,
-      `5Remote(fps=${bench5Remote.fps},containers=${bench5Remote.cachedContainers},tex=${bench5Remote.textures},meshes=${bench5Remote.meshes},skel=${bench5Remote.skeletons},anims=${bench5Remote.animationGroups}) -> cleanup(fps=${after5Cleanup.fps},meshes=${after5Cleanup.meshes}/${before5Remote.meshes},mats=${after5Cleanup.materials}/${before5Remote.materials},tex=${after5Cleanup.textures}/${before5Remote.textures},skel=${after5Cleanup.skeletons}/${before5Remote.skeletons},anims=${after5Cleanup.animationGroups}/${before5Remote.animationGroups})`,
+      `5Remote(fps=${bench5Remote.fps},containers=${bench5Remote.cachedContainers},playerRef=${refBeforePlayer}->${refDuringPlayer}->${refAfterPlayer},hits=${before5Cache.cacheHits}->${during5Cache.diag.cacheHits},protected=${during5Cache.protectedBlocked},zeroRelease=${after5Cache.releasedWhenZero},tex=${bench5Remote.textures},meshes=${bench5Remote.meshes}) -> cleanup(meshes=${after5Cleanup.meshes}/${before5Remote.meshes},mats=${after5Cleanup.materials}/${before5Remote.materials},tex=${after5Cleanup.textures}/${before5Remote.textures},skel=${after5Cleanup.skeletons}/${before5Remote.skeletons},anims=${after5Cleanup.animationGroups}/${before5Remote.animationGroups})`,
     );
 
     record(

@@ -13,7 +13,7 @@ export class NPCEntity {
   public readonly rootNode: TransformNode;
   private model: INPCModel;
   private readonly nameplate: NPCNameplate;
-  private readonly shadowGenerator?: ShadowGenerator;
+  private shadowGenerator?: ShadowGenerator;
   private readonly selfManageShadows: boolean;
   private interactionState: NPCInteractionState = "IDLE";
   private lodTier: RemoteCharacterLODTier = "NEAR";
@@ -72,6 +72,19 @@ export class NPCEntity {
   public getShadowCasterMeshes(): AbstractMesh[] {
     if (this.disposed) return [];
     return this.model.getShadowCasterMeshes();
+  }
+
+  public setShadowGenerator(shadowGenerator?: ShadowGenerator): void {
+    if (this.disposed || this.shadowGenerator === shadowGenerator) return;
+    this.unregisterShadowCasters();
+    this.shadowGenerator = shadowGenerator;
+    if (this.selfManageShadows) {
+      this.registerShadowCasters();
+    }
+  }
+
+  public getModel(): INPCModel {
+    return this.model;
   }
 
   public getDistanceXZ(x: number, z: number): number {

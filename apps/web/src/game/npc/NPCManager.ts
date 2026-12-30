@@ -17,14 +17,20 @@ import type { GroundPhysics } from "../physics/GroundPhysics";
 import { getNPCsForMap } from "./config/NPCConfig";
 import { createNPCMaterialPalette, type NPCMaterialPalette } from "./models/NPCModelFactory";
 import { NPCEntity } from "./NPCEntity";
-import type { NPCConfig } from "./types/NPC.types";
+import type { NPCConfig, NPCInteractionState } from "./types/NPC.types";
 
 export interface NPCAssetDiagnosticsEntry {
   readonly id: string;
   readonly name: string;
+  readonly position: { readonly x: number; readonly y: number; readonly z: number };
   readonly modelType: "procedural" | "gltf";
   readonly assetId: string | null;
   readonly lodTier: RemoteCharacterLODTier;
+  readonly interactionState: NPCInteractionState;
+  readonly activeAnimState: string | null;
+  readonly activeClip: string | null;
+  readonly skeletonCount: number;
+  readonly nameplateVisible: boolean;
 }
 
 /**
@@ -66,6 +72,9 @@ export class NPCManager {
   public setShadowGenerator(shadowGenerator?: ShadowGenerator): void {
     this.shadowGenerator = shadowGenerator;
     this.shadowBudget.setShadowGenerator(shadowGenerator);
+    for (const entity of this.entities.values()) {
+      entity.setShadowGenerator(shadowGenerator);
+    }
   }
 
   public loadNPCsForMap(mapId: string): readonly NPCEntity[] {
@@ -179,12 +188,21 @@ export class NPCManager {
     const out: NPCAssetDiagnosticsEntry[] = [];
     for (const entity of this.entities.values()) {
       if (entity.isDisposed()) continue;
+      const model = entity.getModel();
+      const gltf = model instanceof GltfNpcModel ? model : null;
+      const pos = entity.getPosition();
       out.push({
         id: entity.config.id,
         name: entity.config.name,
+        position: { x: pos.x, y: pos.y, z: pos.z },
         modelType: entity.getModelType(),
         assetId: entity.getLoadedAssetId(),
         lodTier: entity.getLodTier(),
+        interactionState: entity.getInteractionState(),
+        activeAnimState: gltf?.getActiveAnimState() ?? null,
+        activeClip: gltf?.getActiveClipName() ?? null,
+        skeletonCount: gltf?.getSkeletonCount() ?? 0,
+        nameplateVisible: !entity.getNameplate().isDisposed() && entity.getNameplate().getMesh().isVisible,
       });
     }
     return out;

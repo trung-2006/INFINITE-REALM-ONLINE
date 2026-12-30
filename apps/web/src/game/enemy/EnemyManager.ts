@@ -72,6 +72,9 @@ export class EnemyManager {
   public setShadowGenerator(shadowGenerator?: ShadowGenerator): void {
     this.shadowGenerator = shadowGenerator;
     this.shadowBudget.setShadowGenerator(shadowGenerator);
+    for (const entity of this.entities.values()) {
+      entity.setShadowGenerator(shadowGenerator);
+    }
   }
 
   public loadEnemiesForMap(mapId: string): readonly EnemyEntity[] {

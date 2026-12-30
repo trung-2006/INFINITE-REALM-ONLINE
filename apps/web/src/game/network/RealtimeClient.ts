@@ -137,6 +137,7 @@ export class RealtimeClient {
   private room: Room | null = null;
   private mode: NetworkAuthorityMode = "OFFLINE";
   private disposed = false;
+  private connectGen = 0;
   private intentionalLeave = false;
   private inputSeq = 0;
   private actionSeq = 0;
@@ -152,6 +153,7 @@ export class RealtimeClient {
   private activeZoneKey = "FLOOR_01_SHARED";
   private isTransferring = false;
   private latestSnapshot: AuthoritativeWorldSnapshot | null = null;
+  private latestPartyState: PartySnapshotDTO | null = null;
   private statusMessage: string | null = null;
 
   constructor(callbacks: RealtimeClientCallbacks = {}) {
@@ -206,6 +208,7 @@ export class RealtimeClient {
     options?: { readonly instanceKey?: string; readonly zoneKey?: string },
   ): Promise<boolean> {
     if (this.disposed) return false;
+    const connectGen = ++this.connectGen;
     this.lastToken = token;
     this.lastCharacterId = characterId;
     this.intentionalLeave = false;
@@ -215,6 +218,12 @@ export class RealtimeClient {
       this.mode = "CONNECTING";
       this.statusMessage = "Đang kết nối máy chủ Authoritative (20 Hz)...";
       this.emitStatus();
+    }
+
+    // Yield 1 macrotask so React 19 StrictMode dev double-mount cancels stale mount #1 before opening WebSocket
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    if (this.disposed || connectGen !== this.connectGen) {
+      return false;
     }
 
     try {
@@ -228,7 +237,7 @@ export class RealtimeClient {
         ...(options?.zoneKey ? { zoneKey: options.zoneKey } : {}),
       });
 
-      if (this.disposed) {
+      if (this.disposed || connectGen !== this.connectGen) {
         await room.leave(true).catch(() => {});
         return false;
       }
@@ -332,6 +341,10 @@ export class RealtimeClient {
     const snap = this.adapter.extractSnapshot(this.room.state);
     this.latestSnapshot = snap;
     return snap;
+  }
+
+  public getLatestPartyState(): PartySnapshotDTO | null {
+    return this.latestPartyState;
   }
 
   public getLocalPlayerSnapshot(): AuthoritativePlayerSnapshot | null {
@@ -523,6 +536,7 @@ export class RealtimeClient {
 
   public dispose(): void {
     this.disposed = true;
+    this.connectGen += 1;
     this.intentionalLeave = true;
     this.clearReconnectTimer();
     if (this.equipSyncTimer) {
@@ -532,6 +546,7 @@ export class RealtimeClient {
     this.cleanupRoomHandle();
     this.adapter.reset();
     this.latestSnapshot = null;
+    this.latestPartyState = null;
     this.client = null;
     this.mode = "OFFLINE";
   }
@@ -582,7 +597,8 @@ export class RealtimeClient {
 
     // Task 016 — Targeted Party & Social Events
     room.onMessage(SERVER_EVENT_TYPES.PARTY_STATE, (payload: PartySnapshotDTO | null) => {
-      this.callbacks.onPartyStateChange?.(payload ?? null);
+      this.latestPartyState = payload ?? null;
+      this.callbacks.onPartyStateChange?.(this.latestPartyState);
     });
     room.onMessage(SERVER_EVENT_TYPES.PARTY_INVITATION_RECEIVED, (payload: PartyInvitationDTO) => {
       this.callbacks.onPartyInvitationReceived?.(payload);

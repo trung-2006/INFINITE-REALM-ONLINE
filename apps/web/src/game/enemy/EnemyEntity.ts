@@ -17,7 +17,7 @@ export class EnemyEntity {
   public readonly ai: EnemyAIController;
   private model: IEnemyModel;
   private readonly healthBar: EnemyHealthBar;
-  private readonly shadowGenerator?: ShadowGenerator;
+  private shadowGenerator?: ShadowGenerator;
   private readonly selfManageShadows: boolean;
   private hitFlashTimer = 0;
   private deathFadeTimer = 0;
@@ -78,6 +78,15 @@ export class EnemyEntity {
   public getShadowCasterMeshes(): AbstractMesh[] {
     if (this.disposed) return [];
     return this.model.getShadowCasterMeshes();
+  }
+
+  public setShadowGenerator(shadowGenerator?: ShadowGenerator): void {
+    if (this.disposed || this.shadowGenerator === shadowGenerator) return;
+    this.unregisterShadowCasters();
+    this.shadowGenerator = shadowGenerator;
+    if (this.selfManageShadows) {
+      this.registerShadowCasters();
+    }
   }
 
   /**

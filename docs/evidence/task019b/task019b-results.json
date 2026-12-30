@@ -26,8 +26,8 @@
   "showcaseSnap": {
     "status": "ready",
     "errorMessage": null,
-    "loadTimeMs": 623.2,
-    "fps": 63,
+    "loadTimeMs": 475.8,
+    "fps": 62,
     "cameraPreset": "FRONT",
     "lightingPreset": "DAYLIGHT",
     "turntableActive": false,
@@ -54,20 +54,38 @@
     "damageReactionActive": false,
     "isCrossfading": false,
     "diagnostics": {
-      "registeredAssets": 6,
+      "registeredAssets": 13,
       "cachedContainers": 2,
       "activeInstances": 2,
       "fallbackInstances": 0,
       "inFlightLoads": 0,
       "cacheHits": 2,
       "cacheMisses": 2,
+      "duplicatePutBlockedCount": 0,
+      "disposedContainers": 0,
       "fallbackLoads": 0,
       "sharedMaterials": 0,
       "sharedTextures": 0,
-      "sceneMeshCount": 140,
+      "containers": {
+        "weapon_aether_broadsword": {
+          "assetId": "weapon_aether_broadsword",
+          "refCount": 1,
+          "isFallback": false,
+          "containerPresent": true,
+          "loadDurationMs": 48.1
+        },
+        "char_anime_swordsman_player": {
+          "assetId": "char_anime_swordsman_player",
+          "refCount": 1,
+          "isFallback": false,
+          "containerPresent": true,
+          "loadDurationMs": 447.8
+        }
+      },
+      "sceneMeshCount": 23,
       "sceneMaterialCount": 21,
-      "sceneTextureCount": 9,
-      "sceneSkeletonCount": 3,
+      "sceneTextureCount": 5,
+      "sceneSkeletonCount": 1,
       "sceneAnimationGroupCount": 11
     },
     "preflightResults": null,
@@ -84,20 +102,20 @@
   },
   "loadUnloadBenchmark": {
     "cycles": 20,
-    "avgCycleMs": 184.95,
-    "maxCycleMs": 231.1,
-    "beforeMeshes": 140,
-    "afterMeshes": 140,
-    "beforeMaterials": 32,
-    "afterMaterials": 32,
-    "beforeTextures": 9,
-    "afterTextures": 9,
-    "beforeSkeletons": 3,
-    "afterSkeletons": 3,
+    "avgCycleMs": 34.8,
+    "maxCycleMs": 50.2,
+    "beforeMeshes": 23,
+    "afterMeshes": 23,
+    "beforeMaterials": 22,
+    "afterMaterials": 22,
+    "beforeTextures": 5,
+    "afterTextures": 5,
+    "beforeSkeletons": 1,
+    "afterSkeletons": 1,
     "beforeAnimGroups": 11,
     "afterAnimGroups": 11,
-    "jsHeapBeforeMb": 443.04,
-    "jsHeapAfterMb": 578.7,
+    "jsHeapBeforeMb": 205.87,
+    "jsHeapAfterMb": 205.36,
     "zeroLeakVerified": true
   },
   "inGamePlayerDiag": {
@@ -107,17 +125,17 @@
     "mappedBones": 18,
     "boneAttachedSockets": 8,
     "animationClips": [
-      "char_anime_swordsman_player_inst_1_IDLE",
-      "char_anime_swordsman_player_inst_1_WALK",
-      "char_anime_swordsman_player_inst_1_RUN",
-      "char_anime_swordsman_player_inst_1_JUMP",
-      "char_anime_swordsman_player_inst_1_FALL",
-      "char_anime_swordsman_player_inst_1_LAND",
-      "char_anime_swordsman_player_inst_1_ATTACK",
-      "char_anime_swordsman_player_inst_1_ATTACK_2",
-      "char_anime_swordsman_player_inst_1_SKILL",
-      "char_anime_swordsman_player_inst_1_HURT",
-      "char_anime_swordsman_player_inst_1_DEAD"
+      "char_anime_swordsman_player_inst_4_IDLE",
+      "char_anime_swordsman_player_inst_4_WALK",
+      "char_anime_swordsman_player_inst_4_RUN",
+      "char_anime_swordsman_player_inst_4_JUMP",
+      "char_anime_swordsman_player_inst_4_FALL",
+      "char_anime_swordsman_player_inst_4_LAND",
+      "char_anime_swordsman_player_inst_4_ATTACK",
+      "char_anime_swordsman_player_inst_4_ATTACK_2",
+      "char_anime_swordsman_player_inst_4_SKILL",
+      "char_anime_swordsman_player_inst_4_HURT",
+      "char_anime_swordsman_player_inst_4_DEAD"
     ],
     "mappedAnimationStates": [
       "IDLE",
@@ -128,6 +146,7 @@
       "LAND",
       "ATTACK",
       "ATTACK_2",
+      "HEAVY_ATTACK",
       "SKILL",
       "HURT",
       "DEAD",
@@ -147,25 +166,71 @@
     ],
     "attachedEquipmentMeshCount": 21,
     "assetLoader": {
-      "registeredAssets": 6,
-      "cachedContainers": 2,
-      "activeInstances": 4,
+      "registeredAssets": 13,
+      "cachedContainers": 6,
+      "activeInstances": 8,
       "fallbackInstances": 0,
       "inFlightLoads": 0,
-      "cacheHits": 2,
-      "cacheMisses": 2,
+      "cacheHits": 0,
+      "cacheMisses": 8,
+      "duplicatePutBlockedCount": 0,
+      "disposedContainers": 0,
       "fallbackLoads": 0,
       "sharedMaterials": 0,
       "sharedTextures": 0,
-      "sceneMeshCount": 832,
-      "sceneMaterialCount": 138,
-      "sceneTextureCount": 23,
-      "sceneSkeletonCount": 6,
-      "sceneAnimationGroupCount": 22
+      "containers": {
+        "npc_blacksmith": {
+          "assetId": "npc_blacksmith",
+          "refCount": 1,
+          "isFallback": false,
+          "containerPresent": true,
+          "loadDurationMs": 159.3
+        },
+        "npc_scholar": {
+          "assetId": "npc_scholar",
+          "refCount": 1,
+          "isFallback": false,
+          "containerPresent": true,
+          "loadDurationMs": 156
+        },
+        "npc_aeliana_guide": {
+          "assetId": "npc_aeliana_guide",
+          "refCount": 1,
+          "isFallback": false,
+          "containerPresent": true,
+          "loadDurationMs": 577.5
+        },
+        "char_anime_swordsman_player": {
+          "assetId": "char_anime_swordsman_player",
+          "refCount": 1,
+          "isFallback": false,
+          "containerPresent": true,
+          "loadDurationMs": 975.1
+        },
+        "monster_forest_wolf": {
+          "assetId": "monster_forest_wolf",
+          "refCount": 3,
+          "isFallback": false,
+          "containerPresent": true,
+          "loadDurationMs": 1004.4
+        },
+        "weapon_aether_broadsword": {
+          "assetId": "weapon_aether_broadsword",
+          "refCount": 1,
+          "isFallback": false,
+          "containerPresent": true,
+          "loadDurationMs": 101.6
+        }
+      },
+      "sceneMeshCount": 466,
+      "sceneMaterialCount": 147,
+      "sceneTextureCount": 25,
+      "sceneSkeletonCount": 7,
+      "sceneAnimationGroupCount": 44
     }
   },
-  "inGameFpsA": 76,
-  "inGameFpsB": 43,
+  "inGameFpsA": 97,
+  "inGameFpsB": 49,
   "results": [
     {
       "id": "B01",
@@ -183,7 +248,7 @@
       "id": "B03",
       "name": "Load real Anime Swordsman GLB in Babylon.js 9 & SkeletonMapping HUMANOID_ANIME_PLAYER",
       "pass": true,
-      "detail": "load=623.2ms, profile=HUMANOID_ANIME_PLAYER, bones=18, sockets=8/8, clips=11, fps=63"
+      "detail": "load=475.8ms, profile=HUMANOID_ANIME_PLAYER, bones=18, sockets=8/8, clips=11, fps=62"
     },
     {
       "id": "B04",
@@ -195,7 +260,7 @@
       "id": "B05",
       "name": "6 Equipment Slots Attach (WEAPON GLB + 5 Armor/Accessory) & Unequip with 0 Mesh Leaks",
       "pass": true,
-      "detail": "slots=WEAPON,HELMET,CHEST,GLOVES,BOOTS,ACCESSORY, meshes=135->158->135"
+      "detail": "slots=WEAPON,HELMET,CHEST,GLOVES,BOOTS,ACCESSORY, meshes=18->41->18"
     },
     {
       "id": "B06",
@@ -219,25 +284,25 @@
       "id": "B09",
       "name": "20x Full Anime Player + 6-Slot Equipment Load/Unload Benchmark (0 Mesh/Mat/Tex/Skel/AnimGroup Leaks)",
       "pass": true,
-      "detail": "avg=184.95ms, max=231.1ms, meshes=140->140, mats=32->32, tex=9->9, skel=3->3, anims=11->11, heap=443.04->578.7MB"
+      "detail": "avg=34.8ms, max=50.2ms, meshes=23->23, mats=22->22, tex=5->5, skel=1->1, anims=11->11, heap=205.87->205.36MB"
     },
     {
       "id": "B10",
       "name": "Player Showcase FPS & Zero Console/Page Errors",
       "pass": true,
-      "detail": "fps=81, consoleErrors=0, pageErrors=0"
+      "detail": "fps=83, consoleErrors=0, pageErrors=0"
     },
     {
       "id": "B11",
       "name": "In-Game Main Player swaps seamlessly to Anime GLB with Movement, Jump, Ground Collision & Server Reconciliation",
       "pass": true,
-      "detail": "model=char_anime_swordsman_player, bones=18, sockets=8/8, gear=WEAPON,HELMET,CHEST,GLOVES,BOOTS, moved=5.90m, grounded=true, fps=76"
+      "detail": "model=char_anime_swordsman_player, bones=18, sockets=8/8, gear=WEAPON,HELMET,CHEST,GLOVES,BOOTS, moved=5.90m, grounded=true, fps=97"
     },
     {
       "id": "B12",
       "name": "Multiplayer 2-Client Sync: Client B sees Client A as Anime GLB with synced pos/rot/anim & 5+ server-authoritative gear slots (shared ModelCache)",
       "pass": true,
-      "detail": "remoteName=Kaiton129, model=gltf, gear=WEAPON,HELMET,CHEST,GLOVES,BOOTS, pos=(1.893,-1.1), sharedContainers=2, activeInstances=5"
+      "detail": "remoteName=Kaito1930, model=gltf, gear=WEAPON,HELMET,CHEST,GLOVES,BOOTS, pos=(2.133,-1.1), playerRef=2, weaponRef=1, hits=1, dupBlocked=0, containers=6, activeInstances=9"
     },
     {
       "id": "B13",
@@ -249,7 +314,7 @@
       "id": "B14",
       "name": "Reconnect Resilience & Zero Console/Page Errors across Both Clients",
       "pass": true,
-      "detail": "reconnect=true, mode=ONLINE, fpsA=23, fpsB=43, errsA=0, errsB=0"
+      "detail": "reconnect=true, mode=ONLINE, fpsA=49, fpsB=49, errsA=0, errsB=0"
     }
   ]
 }

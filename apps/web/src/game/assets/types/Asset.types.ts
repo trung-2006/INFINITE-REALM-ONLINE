@@ -126,6 +126,14 @@ export interface InstantiatedAssetHandle {
   dispose(): void;
 }
 
+export interface CachedContainerDiagnostic {
+  readonly assetId: string;
+  readonly refCount: number;
+  readonly isFallback: boolean;
+  readonly containerPresent: boolean;
+  readonly loadDurationMs: number;
+}
+
 export interface AssetPipelineDiagnostics {
   readonly registeredAssets: number;
   readonly cachedContainers: number;
@@ -134,9 +142,12 @@ export interface AssetPipelineDiagnostics {
   readonly inFlightLoads: number;
   readonly cacheHits: number;
   readonly cacheMisses: number;
+  readonly duplicatePutBlockedCount: number;
+  readonly disposedContainers: number;
   readonly fallbackLoads: number;
   readonly sharedMaterials: number;
   readonly sharedTextures: number;
+  readonly containers: Readonly<Record<string, CachedContainerDiagnostic>>;
   readonly sceneMeshCount: number;
   readonly sceneMaterialCount: number;
   readonly sceneTextureCount: number;

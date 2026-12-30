@@ -308,6 +308,7 @@ async function main() {
     );
 
     // ── LP03: CULLED -> NEAR recovery (rotate camera 180° so cullBack enters frustum at ~9m NEAR) ──
+    const cacheBeforeRecover = await browser.evalJS(`window.__IRO_ENGINE__.getPlayerCharacterDiagnostics().assetLoader`);
     await browser.evalJS(`(() => {
       const eng = window.__IRO_ENGINE__;
       eng.camera.camera.alpha += Math.PI;
@@ -329,11 +330,26 @@ async function main() {
       eng.camera.camera.alpha -= Math.PI;
     })()`);
     const cacheAfterRecover = await browser.evalJS(`window.__IRO_ENGINE__.getPlayerCharacterDiagnostics().assetLoader`);
+    const lpPlayerBefore = cacheBeforeRecover.containers?.["char_anime_swordsman_player"];
+    const lpPlayerAfter = cacheAfterRecover.containers?.["char_anime_swordsman_player"];
+    const lpWeaponAfter = cacheAfterRecover.containers?.["weapon_aether_broadsword"];
+    const lpNoOrphans = Object.values(cacheAfterRecover.containers || {}).every(
+      (c) => c.containerPresent && !c.isFallback && c.refCount >= 1,
+    );
     record(
       "LP03",
       "CULLED remote player recovers cleanly to NEAR with intact cached GLB model, equipment & nameplate",
-      Boolean(recovered) && cacheAfterRecover.cachedContainers === 2,
-      `recovered=${recovered?.lodTier}, dist=${recovered?.distanceMeters}m, slots=${recovered?.attachedVisualSlots?.join(",")}, cachedContainers=${cacheAfterRecover.cachedContainers}`,
+      Boolean(recovered) &&
+        cacheAfterRecover.cachedContainers === cacheBeforeRecover.cachedContainers &&
+        Boolean(lpPlayerAfter) &&
+        lpPlayerAfter.refCount === lpPlayerBefore?.refCount &&
+        lpPlayerAfter.refCount === 6 &&
+        Boolean(lpWeaponAfter) &&
+        lpWeaponAfter.refCount >= 5 &&
+        cacheAfterRecover.disposedContainers === cacheBeforeRecover.disposedContainers &&
+        cacheAfterRecover.duplicatePutBlockedCount === 0 &&
+        lpNoOrphans,
+      `recovered=${recovered?.lodTier}, dist=${recovered?.distanceMeters}m, slots=${recovered?.attachedVisualSlots?.join(",")}, cachedContainers=${cacheBeforeRecover.cachedContainers}->${cacheAfterRecover.cachedContainers}, playerRef=${lpPlayerAfter?.refCount}, disposedDelta=${cacheAfterRecover.disposedContainers - cacheBeforeRecover.disposedContainers}`,
     );
 
     // Clear first 5 bots

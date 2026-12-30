@@ -15,6 +15,7 @@ import { MaterialManager } from "./MaterialManager";
 import type {
   AssetManifestEntry,
   CachedAssetRecord,
+  CachedContainerDiagnostic,
   InstantiatedAssetHandle,
 } from "./types/Asset.types";
 
@@ -32,6 +33,8 @@ export class ModelCache {
   private instanceSeq = 0;
   private cacheHits = 0;
   private cacheMisses = 0;
+  private duplicatePutBlockedCount = 0;
+  private disposedContainers = 0;
 
   constructor(
     scene: Scene,
@@ -69,6 +72,7 @@ export class ModelCache {
   ): CachedAssetRecord {
     const existing = this.records.get(entry.id);
     if (existing) {
+      this.duplicatePutBlockedCount += 1;
       this.disposal.disposeContainer(container);
       return existing;
     }
@@ -151,10 +155,10 @@ export class ModelCache {
       }
     }
 
-    // Disable expensive per-frame CPU bounding-box recalculation on skinned mesh instances
+    // Keep world bounding box synced with entity root transform so non-origin entities remain in camera frustum
     for (const m of meshes) {
       if (m.skeleton) {
-        m.doNotSyncBoundingInfo = true;
+        m.doNotSyncBoundingInfo = false;
       }
     }
 
@@ -195,6 +199,9 @@ export class ModelCache {
     if (!force && record.refCount > 0) {
       return false;
     }
+    if (record.container) {
+      this.disposedContainers += 1;
+    }
     this.disposal.disposeContainer(record.container);
     this.records.delete(assetId);
     return true;
@@ -204,12 +211,28 @@ export class ModelCache {
     return Array.from(this.optimizationStats.values());
   }
 
+  public getContainerDetails(): Record<string, CachedContainerDiagnostic> {
+    const out: Record<string, CachedContainerDiagnostic> = {};
+    for (const [assetId, rec] of this.records.entries()) {
+      out[assetId] = {
+        assetId,
+        refCount: rec.refCount,
+        isFallback: rec.isFallback,
+        containerPresent: rec.isFallback || rec.container !== null,
+        loadDurationMs: rec.loadDurationMs,
+      };
+    }
+    return out;
+  }
+
   public getStats(): {
     readonly cachedContainers: number;
     readonly activeInstances: number;
     readonly fallbackInstances: number;
     readonly cacheHits: number;
     readonly cacheMisses: number;
+    readonly duplicatePutBlockedCount: number;
+    readonly disposedContainers: number;
   } {
     let fallbackInstances = 0;
     for (const inst of this.activeInstances) {
@@ -221,6 +244,8 @@ export class ModelCache {
       fallbackInstances,
       cacheHits: this.cacheHits,
       cacheMisses: this.cacheMisses,
+      duplicatePutBlockedCount: this.duplicatePutBlockedCount,
+      disposedContainers: this.disposedContainers,
     };
   }
 
@@ -231,6 +256,9 @@ export class ModelCache {
     this.activeInstances.clear();
 
     for (const rec of this.records.values()) {
+      if (rec.container) {
+        this.disposedContainers += 1;
+      }
       this.disposal.disposeContainer(rec.container);
     }
     this.records.clear();

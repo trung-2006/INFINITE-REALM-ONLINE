@@ -79,6 +79,7 @@ interface RenderedServerEnemy {
   deathFadeTimer: number;
   stateTimer: number;
   disposed: boolean;
+  bossShadowsRegistered: boolean;
 }
 
 export interface ServerEnemyAssetDiagnosticsEntry {
@@ -89,6 +90,16 @@ export interface ServerEnemyAssetDiagnosticsEntry {
   readonly modelType: "procedural" | "gltf";
   readonly assetId: string | null;
   readonly lodTier: RemoteCharacterLODTier;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly aiState: EnemyAIState;
+  readonly bossPhase: 1 | 2 | 3;
+  readonly activeAnimState: string | null;
+  readonly activeClip: string | null;
+  readonly auraKind: "none" | "elite" | "boss";
+  readonly auraVisible: boolean;
+  readonly skeletonCount: number;
+  readonly visible: boolean;
 }
 
 interface RenderedServerLoot {
@@ -243,10 +254,13 @@ export class WorldStateRenderer {
     this.monsterShadowBudget.setShadowGenerator(shadowGenerator);
     if (shadowGenerator) {
       for (const e of this.enemies.values()) {
-        if (e.isBoss && !e.disposed) {
+        if (e.isBoss && !e.disposed && e.aiState !== "DEAD" && e.hp > 0) {
           for (const m of e.model.getShadowCasterMeshes()) {
             shadowGenerator.addShadowCaster(m);
           }
+          e.bossShadowsRegistered = true;
+        } else if (e.isBoss) {
+          e.bossShadowsRegistered = false;
         }
       }
     }
@@ -321,10 +335,16 @@ export class WorldStateRenderer {
           if (enemySnap.aiState === "DEAD") {
             rendered.deathFadeTimer = 0;
           } else if (prevState === "DEAD") {
-            // Respawned by server: restore visibility immediately
+            // Respawned by server: restore visibility & Boss shadow casters immediately
             rendered.deathFadeTimer = 0;
             rendered.rootNode.position.set(enemySnap.x, enemySnap.y, enemySnap.z);
             rendered.model.setVisible(true);
+            if (rendered.isBoss && this.shadowGenerator && !rendered.bossShadowsRegistered) {
+              for (const m of rendered.model.getShadowCasterMeshes()) {
+                this.shadowGenerator.addShadowCaster(m);
+              }
+              rendered.bossShadowsRegistered = true;
+            }
           }
         }
         if (rendered.isBoss && enemySnap.bossPhase !== prevPhase) {
@@ -442,6 +462,12 @@ export class WorldStateRenderer {
         const hideThreshold = e.isBoss ? 2.2 : 1.4;
         if (e.deathFadeTimer >= hideThreshold) {
           e.model.setVisible(false);
+          if (e.isBoss && e.bossShadowsRegistered && this.shadowGenerator) {
+            for (const m of e.model.getShadowCasterMeshes()) {
+              this.shadowGenerator.removeShadowCaster(m);
+            }
+            e.bossShadowsRegistered = false;
+          }
         }
       } else {
         e.model.setVisible(true);
@@ -627,6 +653,7 @@ export class WorldStateRenderer {
     const out: ServerEnemyAssetDiagnosticsEntry[] = [];
     for (const e of this.enemies.values()) {
       if (e.disposed) continue;
+      const gltf = e.model instanceof GltfEnemyModel ? e.model : null;
       out.push({
         id: e.id,
         name: e.name,
@@ -635,6 +662,16 @@ export class WorldStateRenderer {
         modelType: e.model.modelType,
         assetId: e.loadedAssetId,
         lodTier: e.lodTier,
+        hp: e.hp,
+        maxHp: e.maxHp,
+        aiState: e.aiState,
+        bossPhase: e.bossPhase,
+        activeAnimState: gltf?.getActiveAnimState() ?? null,
+        activeClip: gltf?.getActiveClipName() ?? null,
+        auraKind: gltf?.getAuraKind() ?? "none",
+        auraVisible: gltf?.isAuraVisible() ?? false,
+        skeletonCount: gltf?.getSkeletonCount() ?? 0,
+        visible: gltf ? gltf.isModelVisible() : e.aiState !== "DEAD",
       });
     }
     return out;
@@ -840,10 +877,12 @@ export class WorldStateRenderer {
     if (snap.aiState === "DEAD" || snap.hp <= 0) {
       model.setVisible(false);
     }
-    if (snap.isBoss && this.shadowGenerator) {
+    let bossShadowsRegistered = false;
+    if (snap.isBoss && this.shadowGenerator && snap.aiState !== "DEAD" && snap.hp > 0) {
       for (const m of model.getShadowCasterMeshes()) {
         this.shadowGenerator.addShadowCaster(m);
       }
+      bossShadowsRegistered = true;
     }
 
     const healthBar = new EnemyHealthBar(
@@ -874,6 +913,7 @@ export class WorldStateRenderer {
       deathFadeTimer: snap.aiState === "DEAD" ? 3.0 : 0,
       stateTimer: 0,
       disposed: false,
+      bossShadowsRegistered,
     };
 
     this.upgradeRenderedEnemyToGltfAsync(entry);
@@ -930,10 +970,13 @@ export class WorldStateRenderer {
 
         if (entry.isBoss) {
           gltfModel.setPhaseTint(entry.bossPhase);
-          if (this.shadowGenerator) {
+          if (this.shadowGenerator && !isDead) {
             for (const m of gltfModel.getShadowCasterMeshes()) {
               this.shadowGenerator.addShadowCaster(m);
             }
+            entry.bossShadowsRegistered = true;
+          } else {
+            entry.bossShadowsRegistered = false;
           }
         } else {
           const policy = getPolicyForRemoteLODTier(entry.lodTier, DEFAULT_REMOTE_LOD_CONFIG);

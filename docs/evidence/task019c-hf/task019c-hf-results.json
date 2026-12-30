@@ -1,0 +1,197 @@
+{
+  "timestamp": "2026-12-30T12:55:03.332Z",
+  "gpuInfo": {
+    "unmaskedVendor": "Google Inc. (Intel)",
+    "unmaskedRenderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "glVersion": "WebGL 2.0 (OpenGL ES 3.0 Chromium)"
+  },
+  "total": 9,
+  "passed": 9,
+  "failed": 0,
+  "benchmarks": [
+    {
+      "scenario": "3_NPC",
+      "entityCount": 3,
+      "loadTimeMs": 31,
+      "avgFps": 133.4,
+      "minFps": 29.3,
+      "drawCalls": 61,
+      "sceneMeshCount": 37,
+      "sceneMaterialCount": 27,
+      "sceneTextureCount": 12,
+      "sceneSkeletonCount": 3,
+      "sceneAnimationGroupCount": 15,
+      "jsHeapMB": 137.36,
+      "cleanupDelta": {
+        "meshes": 0,
+        "materials": 0,
+        "textures": 0,
+        "skeletons": 0,
+        "animationGroups": 0
+      }
+    },
+    {
+      "scenario": "10_FOREST_WOLVES",
+      "entityCount": 10,
+      "loadTimeMs": 38,
+      "avgFps": 142.9,
+      "minFps": 120,
+      "drawCalls": 58,
+      "sceneMeshCount": 52,
+      "sceneMaterialCount": 27,
+      "sceneTextureCount": 19,
+      "sceneSkeletonCount": 10,
+      "sceneAnimationGroupCount": 60,
+      "jsHeapMB": 161.3,
+      "cleanupDelta": {
+        "meshes": 0,
+        "materials": 0,
+        "textures": 0,
+        "skeletons": 0,
+        "animationGroups": 0
+      }
+    },
+    {
+      "scenario": "10_SKELETON_WARRIORS",
+      "entityCount": 10,
+      "loadTimeMs": 48,
+      "avgFps": 139.8,
+      "minFps": 100.5,
+      "drawCalls": 134,
+      "sceneMeshCount": 132,
+      "sceneMaterialCount": 27,
+      "sceneTextureCount": 19,
+      "sceneSkeletonCount": 10,
+      "sceneAnimationGroupCount": 60,
+      "jsHeapMB": 152.86,
+      "cleanupDelta": {
+        "meshes": 0,
+        "materials": 0,
+        "textures": 0,
+        "skeletons": 0,
+        "animationGroups": 0
+      }
+    },
+    {
+      "scenario": "5_ELITE_SKELETONS",
+      "entityCount": 5,
+      "loadTimeMs": 25,
+      "avgFps": 142.6,
+      "minFps": 116.5,
+      "drawCalls": 83,
+      "sceneMeshCount": 62,
+      "sceneMaterialCount": 32,
+      "sceneTextureCount": 14,
+      "sceneSkeletonCount": 5,
+      "sceneAnimationGroupCount": 30,
+      "jsHeapMB": 161.38,
+      "cleanupDelta": {
+        "meshes": 0,
+        "materials": 0,
+        "textures": 0,
+        "skeletons": 0,
+        "animationGroups": 0
+      }
+    },
+    {
+      "scenario": "1_BOSS",
+      "entityCount": 1,
+      "loadTimeMs": 7,
+      "avgFps": 143.4,
+      "minFps": 130.8,
+      "drawCalls": 24,
+      "sceneMeshCount": 15,
+      "sceneMaterialCount": 28,
+      "sceneTextureCount": 10,
+      "sceneSkeletonCount": 1,
+      "sceneAnimationGroupCount": 10,
+      "jsHeapMB": 165.97,
+      "cleanupDelta": {
+        "meshes": 0,
+        "materials": 0,
+        "textures": 0,
+        "skeletons": 0,
+        "animationGroups": 0
+      }
+    },
+    {
+      "scenario": "MIXED_ARENA",
+      "entityCount": 14,
+      "loadTimeMs": 130,
+      "avgFps": 123.4,
+      "minFps": 48.6,
+      "drawCalls": 162,
+      "sceneMeshCount": 146,
+      "sceneMaterialCount": 30,
+      "sceneTextureCount": 23,
+      "sceneSkeletonCount": 14,
+      "sceneAnimationGroupCount": 85,
+      "jsHeapMB": 199.51,
+      "cleanupDelta": {
+        "meshes": 0,
+        "materials": 0,
+        "textures": 0,
+        "skeletons": 0,
+        "animationGroups": 0
+      }
+    }
+  ],
+  "results": [
+    {
+      "id": "HF01",
+      "name": "WebGL GPU verified & 6 official Benchmarks (3 NPC, 10 Wolves, 10 Skeletons, 5 Elite, 1 Boss, Mixed) + full container release 0-leak PASS",
+      "pass": true,
+      "detail": "gpu=\"ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)\", mixedAvgFPS=123.4, eliteAvgFPS=142.6, allZeroLeak=true, fullReleaseClean=true"
+    },
+    {
+      "id": "HF02",
+      "name": "NPC Gameplay E2E (Aeliana GLB/Quest/TALK->IDLE, Blacksmith GLB/Nameplate/TALK, Scholar GLB/Nameplate/TALK)",
+      "pass": true,
+      "detail": "aeliana=(near=IDLE,talk=TALK,after=GESTURE,away=IDLE,quest=true), blacksmith=true, scholar=true"
+    },
+    {
+      "id": "HF03",
+      "name": "Overworld Forest Wolf GLB E2E + 2-Client Sync + Snapshot Non-Reset + Death & Respawn",
+      "pass": true,
+      "detail": "nonResetClips=[monster_forest_wolf_inst_6_ATTACK], hitHP=12/100, deadStateB=DEAD(clip=monster_forest_wolf_inst_6_DEATH), respawnedHP=100(vis=true)"
+    },
+    {
+      "id": "HF04",
+      "name": "Dungeon Wave 1–3 & Elite Skeleton (distinct GLB + auraKind=elite) synced on 2 clients",
+      "pass": true,
+      "detail": "wave1=3/3 GLB, elite=monster_elite_skeleton(aura=elite,vis=true), warrior=monster_skeleton_warrior"
+    },
+    {
+      "id": "HF05",
+      "name": "Boss 3-Phase E2E (600 HP P1->P2+Shockwave->P3+Eruption->DEAD->Reward 1x->Clean Exit on 2 Clients)",
+      "pass": true,
+      "detail": "P1(600/600,aura=boss) -> P2(hp=360,tele=Ruin Shockwave) -> P3(hp=105,tele=Ancient Energy Eruptionx3) -> DEAD(boss_ancient_ruin_guardian_inst_22_DEATH), claim1=200, claim2=409, exitedNPCs=3"
+    },
+    {
+      "id": "HF06",
+      "name": "Stale async GLB callback on mid-load entity despawn leaves 0 orphan meshes/instances/shadows",
+      "pass": true,
+      "detail": "{\"meshDelta\":0,\"matDelta\":0,\"skelDelta\":0,\"animDelta\":0,\"instDelta\":0,\"shadowDelta\":0}"
+    },
+    {
+      "id": "HF07",
+      "name": "20x Reconnect lifecycle cycles on Chrome GPU -> 0 mesh/mat/tex/skel/anim/shadow leaks",
+      "pass": true,
+      "detail": "passes=20/20, delta={\"meshes\":0,\"mats\":0,\"tex\":0,\"skels\":0,\"anims\":0,\"shadows\":0}"
+    },
+    {
+      "id": "HF08",
+      "name": "20x Dungeon Instance Enter/Exit lifecycle cycles -> 0 mesh/mat/tex/skel/anim/shadow leaks",
+      "pass": true,
+      "detail": "cycles=20/20, delta={\"meshes\":0,\"mats\":0,\"tex\":0,\"skels\":0,\"anims\":0,\"shadows\":0}"
+    },
+    {
+      "id": "HF09",
+      "name": "Zero console errors and zero uncaught page errors across entire E2E & Stress suite",
+      "pass": true,
+      "detail": "consoleErrors=0, pageErrors=0"
+    }
+  ],
+  "consoleErrors": [],
+  "pageErrors": []
+}
