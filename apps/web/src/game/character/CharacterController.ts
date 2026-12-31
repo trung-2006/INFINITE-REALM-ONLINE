@@ -1,4 +1,5 @@
 import { Vector3 } from "@babylonjs/core";
+import { FLOOR_01_TERRAIN_MAX_SLOPE } from "@infinite-realm/shared";
 import type { CharacterAnimationState } from "../../stores/useGameStore";
 import type { ThirdPersonCamera } from "../camera/ThirdPersonCamera";
 import type { InputManager, MovementInputState } from "../input/InputManager";
@@ -206,14 +207,17 @@ export class CharacterController {
     }
 
     // 4. Integrate horizontal position, resolve obstacle collisions & clamp inside world bounds
+    const wasGrounded = this.isGrounded;
     const pos = this.character.getPosition();
     const previousX = pos.x;
     const previousZ = pos.z;
     pos.x += this.horizontalVelocity.x * dt;
     pos.z += this.horizontalVelocity.z * dt;
+    const shouldCheckSlope =
+      wasGrounded || this.physics.getTerrainHeightAt(pos.x, pos.z) > pos.y - 0.15;
     if (
-      this.isGrounded &&
-      this.physics.constrainToWalkableSlope(pos, previousX, previousZ, 0.85)
+      shouldCheckSlope &&
+      this.physics.constrainToWalkableSlope(pos, previousX, previousZ, FLOOR_01_TERRAIN_MAX_SLOPE)
     ) {
       this.horizontalVelocity.x = 0;
       this.horizontalVelocity.z = 0;
@@ -223,6 +227,10 @@ export class CharacterController {
     this.physics.resolveHorizontalCollisions(pos, this.config.colliderRadius);
 
     // 5. Integrate vertical physics (gravity + ground check, prevents falling through ground)
+    const horizStep = Math.hypot(pos.x - previousX, pos.z - previousZ);
+    const maxStepDown = wasGrounded
+      ? Math.min(0.42, Math.max(this.config.groundedEpsilon, FLOOR_01_TERRAIN_MAX_SLOPE * horizStep + 0.04))
+      : 0;
     const verticalResult = this.physics.stepVertical(
       pos,
       this.verticalVelocity,
@@ -231,6 +239,8 @@ export class CharacterController {
       this.config.groundedEpsilon,
       this.config.colliderRadius,
       dt,
+      wasGrounded,
+      maxStepDown,
     );
     pos.y = verticalResult.y;
     this.verticalVelocity = verticalResult.verticalVelocity;

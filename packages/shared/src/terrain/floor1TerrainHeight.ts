@@ -299,3 +299,92 @@ export function getFloor1TerrainSlopeAt(
 ): number {
   return getFloor1TerrainSampleAt(x, z, seed).slope;
 }
+
+export interface WalkableSlopeConstraintInput {
+  readonly previousX: number;
+  readonly previousZ: number;
+  readonly targetX: number;
+  readonly targetZ: number;
+  readonly maxSlope: number;
+  readonly getHeightAt: (x: number, z: number) => number;
+  readonly getSlopeAt: (x: number, z: number) => number;
+}
+
+export interface WalkableSlopeConstraintResult {
+  readonly blocked: boolean;
+  readonly x: number;
+  readonly z: number;
+  readonly slid: boolean;
+}
+
+/**
+ * Deterministic, frame-rate-independent walkable slope constraint shared between
+ * client GroundPhysics and authoritative ServerPhysicsWorld.
+ *
+ * - Always allows flat or downhill movement (dh <= 0).
+ * - Always allows uphill movement when both local terrain slope and directional
+ *   climb slope (dh / horizontalDistance) stay within maxSlope.
+ * - On steep uphill approach (> maxSlope), attempts a non-ascending contour slide
+ *   along the slope tangent for diagonal input; reverts to previous XZ when pushing
+ *   straight into a cliff or concave corner.
+ */
+export function constrainHorizontalStepToWalkableSlope(
+  input: WalkableSlopeConstraintInput,
+): WalkableSlopeConstraintResult {
+  const { previousX, previousZ, targetX, targetZ, maxSlope, getHeightAt, getSlopeAt } = input;
+  const dx = targetX - previousX;
+  const dz = targetZ - previousZ;
+  const horizDist = Math.hypot(dx, dz);
+  if (horizDist < 1e-6) {
+    return { blocked: false, x: targetX, z: targetZ, slid: false };
+  }
+
+  const fromH = getHeightAt(previousX, previousZ);
+  const isSteepUphill = (toX: number, toZ: number): boolean => {
+    const toH = getHeightAt(toX, toZ);
+    const dh = toH - fromH;
+    if (dh <= 1e-4) return false;
+    const stepDist = Math.hypot(toX - previousX, toZ - previousZ);
+    if (stepDist < 1e-6) return false;
+    const directionalSlope = dh / stepDist;
+    const targetSlope = getSlopeAt(toX, toZ);
+    return targetSlope > maxSlope || directionalSlope > maxSlope;
+  };
+
+  const midX = previousX + dx * 0.5;
+  const midZ = previousZ + dz * 0.5;
+  if (!isSteepUphill(targetX, targetZ) && !isSteepUphill(midX, midZ)) {
+    return { blocked: false, x: targetX, z: targetZ, slid: false };
+  }
+
+  // Attempt smooth non-ascending contour slide perpendicular to uphill gradient
+  const eps = 0.5;
+  const gx = getHeightAt(targetX + eps, targetZ) - getHeightAt(targetX - eps, targetZ);
+  const gz = getHeightAt(targetX, targetZ + eps) - getHeightAt(targetX, targetZ - eps);
+  const gLen = Math.hypot(gx, gz);
+  if (gLen > 1e-6) {
+    const ux = gx / gLen;
+    const uz = gz / gLen;
+    const uphillDot = dx * ux + dz * uz;
+    if (uphillDot > 0) {
+      const slideDx = dx - uphillDot * ux;
+      const slideDz = dz - uphillDot * uz;
+      const slideLen = Math.hypot(slideDx, slideDz);
+      if (slideLen > horizDist * 0.2) {
+        const sx = previousX + slideDx;
+        const sz = previousZ + slideDz;
+        const slideMidX = previousX + slideDx * 0.5;
+        const slideMidZ = previousZ + slideDz * 0.5;
+        if (
+          getHeightAt(sx, sz) <= fromH + 1e-4 &&
+          !isSteepUphill(sx, sz) &&
+          !isSteepUphill(slideMidX, slideMidZ)
+        ) {
+          return { blocked: false, x: sx, z: sz, slid: true };
+        }
+      }
+    }
+  }
+
+  return { blocked: true, x: previousX, z: previousZ, slid: false };
+}

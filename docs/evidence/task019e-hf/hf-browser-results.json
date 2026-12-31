@@ -1,0 +1,1168 @@
+{
+  "task": "TASK_019-E-HF",
+  "timestamp": "2026-12-31T12:35:16.180Z",
+  "passed": 5,
+  "failed": 0,
+  "total": 5,
+  "results": [
+    {
+      "id": "HFB01",
+      "name": "Negative terrain height, positive height, camera clearance & loot placement verified with real walking",
+      "pass": true,
+      "detail": "negDry=-1.10m pos=8.06m lootNegY=-1.10 lootPosY=2.17 liveWalkY=-0.68m(terrain=-0.68m) camClear=5.31m"
+    },
+    {
+      "id": "HFB02",
+      "name": "Real keyboard slope movement: valid uphill/downhill pass, >0.85 cliff blocked, zero stuck velocity",
+      "pass": true,
+      "detail": "down=1.41->0.62m up->1.43m steepStopX=44.53(h=1.14) revDist=4.69m diagX=44.17"
+    },
+    {
+      "id": "HFB03",
+      "name": "2-client authoritative multiplayer movement on positive hills & negative valley with zero snaps/Y-drift",
+      "pass": true,
+      "detail": "A: localY=1.41 srvY=1.41 snaps=0 srvTerrErr=0.001 leadY=0.377 | B: localY=-0.68 srvY=-0.68 snaps=0 srvTerrErr=0.001 leadY=0.091 | remoteSync=true"
+    },
+    {
+      "id": "HFB04",
+      "name": "Collider lifecycle 100% deterministic across before/Floor1/Dungeon/return & 20/50/100 cycles (0 leaks, 0 dupes)",
+      "pass": true,
+      "detail": "before=0/0/0 | F1MapOnly=5/17/102 | F1+NPC=5/17/105 | Dungeon=0/20/22 | Return=5/17/105 | 20x=105(142.8ms) | 50x=105 | 100x=105 | meshes=573->573"
+    },
+    {
+      "id": "HFB05",
+      "name": "Zero console errors and zero uncaught page errors across all HF tests",
+      "pass": true,
+      "detail": "consoleErrors=0 pageErrors=0"
+    }
+  ],
+  "evidence": {
+    "gpuInfo": {
+      "renderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "vendor": "Google Inc. (Intel)"
+    },
+    "negativeTerrain": {
+      "negApiCheck": {
+        "posH": 8.06423591818537,
+        "negDryH": -1.097030075505729,
+        "camNegH": -1.097030075505729,
+        "expectedNegDry": -1.097030075505729,
+        "expectedPos": 8.06423591818537,
+        "dropNegY": -1.097030075505729,
+        "dropPosY": 2.169621427096007,
+        "expectedPosLootY": 2.169621427096007
+      },
+      "playerBOnNegative": {
+        "local": {
+          "x": -36.626272278407896,
+          "y": -0.6822448832071942,
+          "z": 42.02652594643763
+        },
+        "terrainH": -0.6822448832071942,
+        "slope": 0.23786506198404483,
+        "camY": 5.311117016946425,
+        "camSurface": 0,
+        "camClearance": 5.311117016946425,
+        "reconcile": {
+          "snapCount": 0,
+          "lerpCount": 81,
+          "noneCount": 189,
+          "maxYError": 0.0908370342166206,
+          "maxXZError": 0.5800172863797313,
+          "maxServerTerrainYError": 0.0005245616925312335,
+          "lastServerPosition": {
+            "x": -36.79499816894531,
+            "y": -0.6840000152587891,
+            "z": 42.025001525878906
+          },
+          "localPosition": {
+            "x": -36.626272278407896,
+            "y": -0.6822448832071942,
+            "z": 42.02652594643763
+          }
+        },
+        "remotes": [
+          {
+            "id": "wPOtGFbjM",
+            "name": "HF_a_t582",
+            "modelType": "gltf",
+            "animState": "IDLE",
+            "activeClip": "RUN",
+            "isDead": false,
+            "equippedSlots": "",
+            "attachedVisualSlots": [],
+            "position": {
+              "x": 38.538,
+              "y": 1.409,
+              "z": 41.633
+            },
+            "rotationY": 1.745,
+            "lodTier": "CULLED",
+            "distanceMeters": 75.19,
+            "castsShadow": false,
+            "nameplateVisible": false
+          }
+        ]
+      }
+    },
+    "slopeMovement": {
+      "beforeDownhill": {
+        "local": {
+          "x": 38.388948946247694,
+          "y": 1.4106183230376141,
+          "z": 41.669856777398174
+        },
+        "terrainH": 1.4106183230376141,
+        "slope": 0.6265983376332104,
+        "camY": 7.403994338964708,
+        "camSurface": 0.6523621933390156,
+        "camClearance": 6.751632145625692,
+        "reconcile": {
+          "snapCount": 0,
+          "lerpCount": 101,
+          "noneCount": 171,
+          "maxYError": 0.3621641658509507,
+          "maxXZError": 1.2025609463265352,
+          "maxServerTerrainYError": 0.0006790693799272329,
+          "lastServerPosition": {
+            "x": 38.53799819946289,
+            "y": 1.409000039100647,
+            "z": 41.632999420166016
+          },
+          "localPosition": {
+            "x": 38.388948946247694,
+            "y": 1.4106183230376141,
+            "z": 41.669856777398174
+          }
+        },
+        "remotes": [
+          {
+            "id": "aceQF4K82",
+            "name": "HF_b_m311",
+            "modelType": "gltf",
+            "animState": "IDLE",
+            "activeClip": "RUN",
+            "isDead": false,
+            "equippedSlots": "",
+            "attachedVisualSlots": [],
+            "position": {
+              "x": -36.795,
+              "y": -0.684,
+              "z": 42.025
+            },
+            "rotationY": -1.612,
+            "lodTier": "CULLED",
+            "distanceMeters": 75.21,
+            "castsShadow": false,
+            "nameplateVisible": false
+          }
+        ]
+      },
+      "afterDownhill": {
+        "local": {
+          "x": 28.615113346090112,
+          "y": 0.6214597470930231,
+          "z": 41.99454613758521
+        },
+        "terrainH": 0.6214597470930231,
+        "slope": 0.3244426200371497,
+        "camY": 6.617845012995619,
+        "camSurface": 1.595264932494413,
+        "camClearance": 5.022580080501205,
+        "reconcile": {
+          "snapCount": 0,
+          "lerpCount": 133,
+          "noneCount": 366,
+          "maxYError": 0.3621641658509507,
+          "maxXZError": 1.2025609463265352,
+          "maxServerTerrainYError": 0.0006790693799272329,
+          "lastServerPosition": {
+            "x": 28.496000289916992,
+            "y": 0.5649999976158142,
+            "z": 42.05500030517578
+          },
+          "localPosition": {
+            "x": 28.615113346090112,
+            "y": 0.6214597470930231,
+            "z": 41.99454613758521
+          }
+        },
+        "remotes": [
+          {
+            "id": "aceQF4K82",
+            "name": "HF_b_m311",
+            "modelType": "gltf",
+            "animState": "IDLE",
+            "activeClip": "IDLE",
+            "isDead": false,
+            "equippedSlots": "",
+            "attachedVisualSlots": [],
+            "position": {
+              "x": -36.795,
+              "y": -0.684,
+              "z": 42.025
+            },
+            "rotationY": -1.612,
+            "lodTier": "FAR",
+            "distanceMeters": 65.42,
+            "castsShadow": false,
+            "nameplateVisible": false
+          }
+        ]
+      },
+      "afterUphill": {
+        "local": {
+          "x": 37.86702318504383,
+          "y": 1.431747675341208,
+          "z": 41.82656559729712
+        },
+        "terrainH": 1.431747675341208,
+        "slope": 0.6043373501513554,
+        "camY": 7.424965955367933,
+        "camSurface": 0.13353148409942267,
+        "camClearance": 7.29143447126851,
+        "reconcile": {
+          "snapCount": 0,
+          "lerpCount": 180,
+          "noneCount": 450,
+          "maxYError": 0.3770569369419252,
+          "maxXZError": 1.5341730304447236,
+          "maxServerTerrainYError": 0.0007351278099487768,
+          "lastServerPosition": {
+            "x": 38.040000915527344,
+            "y": 1.406000018119812,
+            "z": 41.74399948120117
+          },
+          "localPosition": {
+            "x": 37.86702318504383,
+            "y": 1.431747675341208,
+            "z": 41.82656559729712
+          }
+        },
+        "remotes": [
+          {
+            "id": "aceQF4K82",
+            "name": "HF_b_m311",
+            "modelType": "gltf",
+            "animState": "IDLE",
+            "activeClip": "IDLE",
+            "isDead": false,
+            "equippedSlots": "",
+            "attachedVisualSlots": [],
+            "position": {
+              "x": -36.795,
+              "y": -0.684,
+              "z": 42.025
+            },
+            "rotationY": -1.612,
+            "lodTier": "CULLED",
+            "distanceMeters": 74.69,
+            "castsShadow": false,
+            "nameplateVisible": false
+          }
+        ]
+      },
+      "steepBlocked": {
+        "local": {
+          "x": 44.53121635531549,
+          "y": 1.1399638005314783,
+          "z": 37.396852500940696
+        },
+        "terrainH": 1.1399638005314783,
+        "slope": 0.8457690476422034,
+        "camY": 7.133325650252166,
+        "camSurface": 0,
+        "camClearance": 7.133325650252166,
+        "reconcile": {
+          "snapCount": 0,
+          "lerpCount": 214,
+          "noneCount": 576,
+          "maxYError": 0.3770569369419252,
+          "maxXZError": 1.5341730304447236,
+          "maxServerTerrainYError": 0.0007351278099487768,
+          "lastServerPosition": {
+            "x": 44.43299865722656,
+            "y": 1.0579999685287476,
+            "z": 37.39099884033203
+          },
+          "localPosition": {
+            "x": 44.53121635531549,
+            "y": 1.1399638005314783,
+            "z": 37.396852500940696
+          }
+        },
+        "remotes": [
+          {
+            "id": "aceQF4K82",
+            "name": "HF_b_m311",
+            "modelType": "gltf",
+            "animState": "IDLE",
+            "activeClip": "IDLE",
+            "isDead": false,
+            "equippedSlots": "",
+            "attachedVisualSlots": [],
+            "position": {
+              "x": -36.795,
+              "y": -0.684,
+              "z": 42.025
+            },
+            "rotationY": -1.612,
+            "lodTier": "CULLED",
+            "distanceMeters": 81.48,
+            "castsShadow": false,
+            "nameplateVisible": false
+          }
+        ]
+      },
+      "afterReverse": {
+        "local": {
+          "x": 39.84251433923227,
+          "y": 0,
+          "z": 37.391387528734796
+        },
+        "terrainH": 0,
+        "slope": 0.002219831043612248,
+        "camY": 7.821780205644085,
+        "camSurface": 5.995769086199405,
+        "camClearance": 1.8260111194446802,
+        "reconcile": {
+          "snapCount": 0,
+          "lerpCount": 225,
+          "noneCount": 654,
+          "maxYError": 0.3770569369419252,
+          "maxXZError": 1.5341730304447236,
+          "maxServerTerrainYError": 0.0007351278099487768,
+          "lastServerPosition": {
+            "x": 39.65999984741211,
+            "y": 0,
+            "z": 37.39099884033203
+          },
+          "localPosition": {
+            "x": 39.84251433923227,
+            "y": 0,
+            "z": 37.391387528734796
+          }
+        },
+        "remotes": [
+          {
+            "id": "aceQF4K82",
+            "name": "HF_b_m311",
+            "modelType": "gltf",
+            "animState": "IDLE",
+            "activeClip": "IDLE",
+            "isDead": false,
+            "equippedSlots": "",
+            "attachedVisualSlots": [],
+            "position": {
+              "x": -36.795,
+              "y": -0.684,
+              "z": 42.025
+            },
+            "rotationY": -1.612,
+            "lodTier": "CULLED",
+            "distanceMeters": 76.78,
+            "castsShadow": false,
+            "nameplateVisible": false
+          }
+        ]
+      },
+      "afterDiag": {
+        "local": {
+          "x": 44.16909120028772,
+          "y": 1.2456885188313076,
+          "z": 39.57142112182251
+        },
+        "terrainH": 1.2456885188313076,
+        "slope": 0.84997803159254,
+        "camY": 7.239036947737791,
+        "camSurface": 0,
+        "camClearance": 7.239036947737791,
+        "reconcile": {
+          "snapCount": 0,
+          "lerpCount": 241,
+          "noneCount": 771,
+          "maxYError": 0.3770569369419252,
+          "maxXZError": 1.5341730304447236,
+          "maxServerTerrainYError": 0.0007351278099487768,
+          "lastServerPosition": {
+            "x": 44.138999938964844,
+            "y": 1.2089999914169312,
+            "z": 39.53900146484375
+          },
+          "localPosition": {
+            "x": 44.16909120028772,
+            "y": 1.2456885188313076,
+            "z": 39.57142112182251
+          }
+        },
+        "remotes": [
+          {
+            "id": "aceQF4K82",
+            "name": "HF_b_m311",
+            "modelType": "gltf",
+            "animState": "IDLE",
+            "activeClip": "IDLE",
+            "isDead": false,
+            "equippedSlots": "",
+            "attachedVisualSlots": [],
+            "position": {
+              "x": -36.795,
+              "y": -0.684,
+              "z": 42.025
+            },
+            "rotationY": -1.612,
+            "lodTier": "CULLED",
+            "distanceMeters": 81.02,
+            "castsShadow": false,
+            "nameplateVisible": false
+          }
+        ]
+      }
+    },
+    "multiplayer": {
+      "mpA": {
+        "local": {
+          "x": 38.388948946247694,
+          "y": 1.4106183230376141,
+          "z": 41.669856777398174
+        },
+        "terrainH": 1.4106183230376141,
+        "slope": 0.6265983376332104,
+        "camY": 7.403994338964708,
+        "camSurface": 0.6523621933390156,
+        "camClearance": 6.751632145625692,
+        "reconcile": {
+          "snapCount": 0,
+          "lerpCount": 101,
+          "noneCount": 171,
+          "maxYError": 0.3621641658509507,
+          "maxXZError": 1.2025609463265352,
+          "maxServerTerrainYError": 0.0006790693799272329,
+          "lastServerPosition": {
+            "x": 38.53799819946289,
+            "y": 1.409000039100647,
+            "z": 41.632999420166016
+          },
+          "localPosition": {
+            "x": 38.388948946247694,
+            "y": 1.4106183230376141,
+            "z": 41.669856777398174
+          }
+        },
+        "remotes": [
+          {
+            "id": "aceQF4K82",
+            "name": "HF_b_m311",
+            "modelType": "gltf",
+            "animState": "IDLE",
+            "activeClip": "RUN",
+            "isDead": false,
+            "equippedSlots": "",
+            "attachedVisualSlots": [],
+            "position": {
+              "x": -36.795,
+              "y": -0.684,
+              "z": 42.025
+            },
+            "rotationY": -1.612,
+            "lodTier": "CULLED",
+            "distanceMeters": 75.21,
+            "castsShadow": false,
+            "nameplateVisible": false
+          }
+        ]
+      },
+      "mpB": {
+        "local": {
+          "x": -36.626272278407896,
+          "y": -0.6822448832071942,
+          "z": 42.02652594643763
+        },
+        "terrainH": -0.6822448832071942,
+        "slope": 0.23786506198404483,
+        "camY": 5.311117016946425,
+        "camSurface": 0,
+        "camClearance": 5.311117016946425,
+        "reconcile": {
+          "snapCount": 0,
+          "lerpCount": 81,
+          "noneCount": 189,
+          "maxYError": 0.0908370342166206,
+          "maxXZError": 0.5800172863797313,
+          "maxServerTerrainYError": 0.0005245616925312335,
+          "lastServerPosition": {
+            "x": -36.79499816894531,
+            "y": -0.6840000152587891,
+            "z": 42.025001525878906
+          },
+          "localPosition": {
+            "x": -36.626272278407896,
+            "y": -0.6822448832071942,
+            "z": 42.02652594643763
+          }
+        },
+        "remotes": [
+          {
+            "id": "wPOtGFbjM",
+            "name": "HF_a_t582",
+            "modelType": "gltf",
+            "animState": "IDLE",
+            "activeClip": "RUN",
+            "isDead": false,
+            "equippedSlots": "",
+            "attachedVisualSlots": [],
+            "position": {
+              "x": 38.538,
+              "y": 1.409,
+              "z": 41.633
+            },
+            "rotationY": 1.745,
+            "lodTier": "CULLED",
+            "distanceMeters": 75.19,
+            "castsShadow": false,
+            "nameplateVisible": false
+          }
+        ]
+      },
+      "finalA": {
+        "local": {
+          "x": 44.16909120028772,
+          "y": 1.2456885188313076,
+          "z": 39.57142112182251
+        },
+        "terrainH": 1.2456885188313076,
+        "slope": 0.84997803159254,
+        "camY": 7.239036947737791,
+        "camSurface": 0,
+        "camClearance": 7.239036947737791,
+        "reconcile": {
+          "snapCount": 0,
+          "lerpCount": 241,
+          "noneCount": 771,
+          "maxYError": 0.3770569369419252,
+          "maxXZError": 1.5341730304447236,
+          "maxServerTerrainYError": 0.0007351278099487768,
+          "lastServerPosition": {
+            "x": 44.138999938964844,
+            "y": 1.2089999914169312,
+            "z": 39.53900146484375
+          },
+          "localPosition": {
+            "x": 44.16909120028772,
+            "y": 1.2456885188313076,
+            "z": 39.57142112182251
+          }
+        },
+        "remotes": [
+          {
+            "id": "aceQF4K82",
+            "name": "HF_b_m311",
+            "modelType": "gltf",
+            "animState": "IDLE",
+            "activeClip": "IDLE",
+            "isDead": false,
+            "equippedSlots": "",
+            "attachedVisualSlots": [],
+            "position": {
+              "x": -36.795,
+              "y": -0.684,
+              "z": 42.025
+            },
+            "rotationY": -1.612,
+            "lodTier": "CULLED",
+            "distanceMeters": 81.02,
+            "castsShadow": false,
+            "nameplateVisible": false
+          }
+        ]
+      },
+      "finalB": {
+        "local": {
+          "x": -36.626272278407896,
+          "y": -0.6822448832071942,
+          "z": 42.02652594643763
+        },
+        "terrainH": -0.6822448832071942,
+        "slope": 0.23786506198404483,
+        "camY": 5.311116966518537,
+        "camSurface": 0,
+        "camClearance": 5.311116966518537,
+        "reconcile": {
+          "snapCount": 0,
+          "lerpCount": 81,
+          "noneCount": 957,
+          "maxYError": 0.0908370342166206,
+          "maxXZError": 0.5800172863797313,
+          "maxServerTerrainYError": 0.0005245616925312335,
+          "lastServerPosition": {
+            "x": -36.79499816894531,
+            "y": -0.6840000152587891,
+            "z": 42.025001525878906
+          },
+          "localPosition": {
+            "x": -36.626272278407896,
+            "y": -0.6822448832071942,
+            "z": 42.02652594643763
+          }
+        },
+        "remotes": [
+          {
+            "id": "wPOtGFbjM",
+            "name": "HF_a_t582",
+            "modelType": "gltf",
+            "animState": "IDLE",
+            "activeClip": "RUN",
+            "isDead": false,
+            "equippedSlots": "",
+            "attachedVisualSlots": [],
+            "position": {
+              "x": 44.139,
+              "y": 1.209,
+              "z": 39.539
+            },
+            "rotationY": 13.352,
+            "lodTier": "CULLED",
+            "distanceMeters": 80.83,
+            "castsShadow": false,
+            "nameplateVisible": false
+          }
+        ]
+      },
+      "remoteBOnA": {
+        "id": "aceQF4K82",
+        "name": "HF_b_m311",
+        "modelType": "gltf",
+        "animState": "IDLE",
+        "activeClip": "RUN",
+        "isDead": false,
+        "equippedSlots": "",
+        "attachedVisualSlots": [],
+        "position": {
+          "x": -36.795,
+          "y": -0.684,
+          "z": 42.025
+        },
+        "rotationY": -1.612,
+        "lodTier": "CULLED",
+        "distanceMeters": 75.21,
+        "castsShadow": false,
+        "nameplateVisible": false
+      },
+      "remoteAOnB": {
+        "id": "wPOtGFbjM",
+        "name": "HF_a_t582",
+        "modelType": "gltf",
+        "animState": "IDLE",
+        "activeClip": "RUN",
+        "isDead": false,
+        "equippedSlots": "",
+        "attachedVisualSlots": [],
+        "position": {
+          "x": 38.538,
+          "y": 1.409,
+          "z": 41.633
+        },
+        "rotationY": 1.745,
+        "lodTier": "CULLED",
+        "distanceMeters": 75.19,
+        "castsShadow": false,
+        "nameplateVisible": false
+      }
+    },
+    "colliderLifecycle": {
+      "beforeMap": {
+        "stats": {
+          "platformCount": 0,
+          "boxColliderCount": 0,
+          "cylinderColliderCount": 0
+        },
+        "scene": {
+          "meshes": 33,
+          "activeMeshes": 0,
+          "materials": 107,
+          "textures": 13,
+          "fps": 105.33707865175226
+        },
+        "terrain": {
+          "chunkCount": 0,
+          "activeLodCounts": {
+            "lod0": 16,
+            "lod1": 25,
+            "lod2": 1
+          },
+          "meshCount": 0,
+          "vertexCount": 0,
+          "triangleCount": 0,
+          "colliderCount": 0,
+          "materialCount": 0,
+          "textureCount": 0,
+          "waterBodyCount": 3,
+          "waterMeshCount": 0
+        },
+        "duplicateCounts": {
+          "platforms": 0,
+          "boxes": 0,
+          "cylinders": 0
+        },
+        "npcCylinderIds": [],
+        "terrainCylinderIds": [],
+        "sortedCylinderSig": "",
+        "sortedBoxSig": "",
+        "sortedPlatformSig": ""
+      },
+      "floor1Initial": {
+        "stats": {
+          "platformCount": 5,
+          "boxColliderCount": 17,
+          "cylinderColliderCount": 105
+        },
+        "scene": {
+          "meshes": 573,
+          "activeMeshes": 37,
+          "materials": 157,
+          "textures": 34,
+          "fps": 105.33707865175226
+        },
+        "terrain": {
+          "chunkCount": 42,
+          "activeLodCounts": {
+            "lod0": 16,
+            "lod1": 25,
+            "lod2": 1
+          },
+          "meshCount": 126,
+          "vertexCount": 8514,
+          "triangleCount": 15104,
+          "colliderCount": 14,
+          "materialCount": 25,
+          "textureCount": 8,
+          "waterBodyCount": 3,
+          "waterMeshCount": 3
+        },
+        "duplicateCounts": {
+          "platforms": 0,
+          "boxes": 0,
+          "cylinders": 0
+        },
+        "npcCylinderIds": [
+          "npc_npc_aethelgard_guide_001",
+          "npc_npc_blacksmith",
+          "npc_npc_scholar"
+        ],
+        "terrainCylinderIds": [
+          "terrain_collider_water_lumina_stream_104",
+          "terrain_collider_water_lumina_stream_74",
+          "terrain_collider_water_lumina_stream_84",
+          "terrain_collider_water_lumina_stream_94",
+          "terrain_collider_water_mirrowater_lake",
+          "terrain_collider_water_silverbrook_river_108",
+          "terrain_collider_water_silverbrook_river_120",
+          "terrain_collider_water_silverbrook_river_24",
+          "terrain_collider_water_silverbrook_river_36",
+          "terrain_collider_water_silverbrook_river_48",
+          "terrain_collider_water_silverbrook_river_60",
+          "terrain_collider_water_silverbrook_river_72",
+          "terrain_collider_water_silverbrook_river_84",
+          "terrain_collider_water_silverbrook_river_96"
+        ],
+        "sortedCylinderSig": "boulder_0|boulder_1|boulder_10|boulder_11|boulder_2|boulder_3|boulder_4|boulder_5|boulder_6|boulder_7|boulder_8|boulder_9|city_fountain|city_tree_0|city_tree_1|city_tree_2|city_tree_3|city_tree_4|city_tree_5|city_tree_6|city_tree_7|crystal_0|crystal_1|crystal_2|crystal_3|crystal_4|dungeon_obelisk_0|dungeon_obelisk_1|dungeon_obelisk_2|dungeon_obelisk_3|forest_tree_0|forest_tree_1|forest_tree_10|forest_tree_11|forest_tree_12|forest_tree_13|forest_tree_14|forest_tree_15|forest_tree_16|forest_tree_17|forest_tree_18|forest_tree_19|forest_tree_2|forest_tree_20|forest_tree_21|forest_tree_22|forest_tree_23|forest_tree_24|forest_tree_25|forest_tree_26|forest_tree_27|forest_tree_3|forest_tree_4|forest_tree_5|forest_tree_6|forest_tree_7|forest_tree_8|forest_tree_9|lamp_0|lamp_1|lamp_10|lamp_11|lamp_12|lamp_13|lamp_2|lamp_3|lamp_4|lamp_5|lamp_6|lamp_7|lamp_8|lamp_9|meadow_windmill|mystic_shrine_altar|north_gate_tower_E|north_gate_tower_W|npc_npc_aethelgard_guide_001|npc_npc_blacksmith|npc_npc_scholar|outskirts_pond|planter_0|planter_1|planter_2|planter_3|planter_4|planter_5|planter_6|planter_7|signpost_0|signpost_1|signpost_2|terrain_collider_water_lumina_stream_104|terrain_collider_water_lumina_stream_74|terrain_collider_water_lumina_stream_84|terrain_collider_water_lumina_stream_94|terrain_collider_water_mirrowater_lake|terrain_collider_water_silverbrook_river_108|terrain_collider_water_silverbrook_river_120|terrain_collider_water_silverbrook_river_24|terrain_collider_water_silverbrook_river_36|terrain_collider_water_silverbrook_river_48|terrain_collider_water_silverbrook_river_60|terrain_collider_water_silverbrook_river_72|terrain_collider_water_silverbrook_river_84|terrain_collider_water_silverbrook_river_96",
+        "sortedBoxSig": "building_adventurer_inn|building_apothecary_forge|building_arcane_library|building_guild_hall|building_merchant_pavilion|building_south_watchhouse|clock_tower|dungeon_cliff_E|dungeon_cliff_W|dungeon_pillar_E|dungeon_pillar_W|dungeon_portal_threshold|wall_east|wall_north_e|wall_north_w|wall_south|wall_west",
+        "sortedPlatformSig": "mystic_shrine_dais|overlook_deck|overlook_step1|overlook_step2|pond_pier"
+      },
+      "floor1MapOnly": {
+        "stats": {
+          "platformCount": 5,
+          "boxColliderCount": 17,
+          "cylinderColliderCount": 102
+        },
+        "scene": {
+          "meshes": 535,
+          "activeMeshes": 0,
+          "materials": 154,
+          "textures": 27,
+          "fps": 105.33707865175226
+        },
+        "terrain": {
+          "chunkCount": 42,
+          "activeLodCounts": {
+            "lod0": 16,
+            "lod1": 22,
+            "lod2": 4
+          },
+          "meshCount": 126,
+          "vertexCount": 8298,
+          "triangleCount": 14720,
+          "colliderCount": 14,
+          "materialCount": 25,
+          "textureCount": 8,
+          "waterBodyCount": 3,
+          "waterMeshCount": 3
+        },
+        "duplicateCounts": {
+          "platforms": 0,
+          "boxes": 0,
+          "cylinders": 0
+        },
+        "npcCylinderIds": [],
+        "terrainCylinderIds": [
+          "terrain_collider_water_lumina_stream_104",
+          "terrain_collider_water_lumina_stream_74",
+          "terrain_collider_water_lumina_stream_84",
+          "terrain_collider_water_lumina_stream_94",
+          "terrain_collider_water_mirrowater_lake",
+          "terrain_collider_water_silverbrook_river_108",
+          "terrain_collider_water_silverbrook_river_120",
+          "terrain_collider_water_silverbrook_river_24",
+          "terrain_collider_water_silverbrook_river_36",
+          "terrain_collider_water_silverbrook_river_48",
+          "terrain_collider_water_silverbrook_river_60",
+          "terrain_collider_water_silverbrook_river_72",
+          "terrain_collider_water_silverbrook_river_84",
+          "terrain_collider_water_silverbrook_river_96"
+        ],
+        "sortedCylinderSig": "boulder_0|boulder_1|boulder_10|boulder_11|boulder_2|boulder_3|boulder_4|boulder_5|boulder_6|boulder_7|boulder_8|boulder_9|city_fountain|city_tree_0|city_tree_1|city_tree_2|city_tree_3|city_tree_4|city_tree_5|city_tree_6|city_tree_7|crystal_0|crystal_1|crystal_2|crystal_3|crystal_4|dungeon_obelisk_0|dungeon_obelisk_1|dungeon_obelisk_2|dungeon_obelisk_3|forest_tree_0|forest_tree_1|forest_tree_10|forest_tree_11|forest_tree_12|forest_tree_13|forest_tree_14|forest_tree_15|forest_tree_16|forest_tree_17|forest_tree_18|forest_tree_19|forest_tree_2|forest_tree_20|forest_tree_21|forest_tree_22|forest_tree_23|forest_tree_24|forest_tree_25|forest_tree_26|forest_tree_27|forest_tree_3|forest_tree_4|forest_tree_5|forest_tree_6|forest_tree_7|forest_tree_8|forest_tree_9|lamp_0|lamp_1|lamp_10|lamp_11|lamp_12|lamp_13|lamp_2|lamp_3|lamp_4|lamp_5|lamp_6|lamp_7|lamp_8|lamp_9|meadow_windmill|mystic_shrine_altar|north_gate_tower_E|north_gate_tower_W|outskirts_pond|planter_0|planter_1|planter_2|planter_3|planter_4|planter_5|planter_6|planter_7|signpost_0|signpost_1|signpost_2|terrain_collider_water_lumina_stream_104|terrain_collider_water_lumina_stream_74|terrain_collider_water_lumina_stream_84|terrain_collider_water_lumina_stream_94|terrain_collider_water_mirrowater_lake|terrain_collider_water_silverbrook_river_108|terrain_collider_water_silverbrook_river_120|terrain_collider_water_silverbrook_river_24|terrain_collider_water_silverbrook_river_36|terrain_collider_water_silverbrook_river_48|terrain_collider_water_silverbrook_river_60|terrain_collider_water_silverbrook_river_72|terrain_collider_water_silverbrook_river_84|terrain_collider_water_silverbrook_river_96",
+        "sortedBoxSig": "building_adventurer_inn|building_apothecary_forge|building_arcane_library|building_guild_hall|building_merchant_pavilion|building_south_watchhouse|clock_tower|dungeon_cliff_E|dungeon_cliff_W|dungeon_pillar_E|dungeon_pillar_W|dungeon_portal_threshold|wall_east|wall_north_e|wall_north_w|wall_south|wall_west",
+        "sortedPlatformSig": "mystic_shrine_dais|overlook_deck|overlook_step1|overlook_step2|pond_pier"
+      },
+      "floor1WithNpcs": {
+        "stats": {
+          "platformCount": 5,
+          "boxColliderCount": 17,
+          "cylinderColliderCount": 105
+        },
+        "scene": {
+          "meshes": 573,
+          "activeMeshes": 37,
+          "materials": 157,
+          "textures": 34,
+          "fps": 56.775170325470356
+        },
+        "terrain": {
+          "chunkCount": 42,
+          "activeLodCounts": {
+            "lod0": 16,
+            "lod1": 25,
+            "lod2": 1
+          },
+          "meshCount": 126,
+          "vertexCount": 8514,
+          "triangleCount": 15104,
+          "colliderCount": 14,
+          "materialCount": 25,
+          "textureCount": 8,
+          "waterBodyCount": 3,
+          "waterMeshCount": 3
+        },
+        "duplicateCounts": {
+          "platforms": 0,
+          "boxes": 0,
+          "cylinders": 0
+        },
+        "npcCylinderIds": [
+          "npc_npc_aethelgard_guide_001",
+          "npc_npc_blacksmith",
+          "npc_npc_scholar"
+        ],
+        "terrainCylinderIds": [
+          "terrain_collider_water_lumina_stream_104",
+          "terrain_collider_water_lumina_stream_74",
+          "terrain_collider_water_lumina_stream_84",
+          "terrain_collider_water_lumina_stream_94",
+          "terrain_collider_water_mirrowater_lake",
+          "terrain_collider_water_silverbrook_river_108",
+          "terrain_collider_water_silverbrook_river_120",
+          "terrain_collider_water_silverbrook_river_24",
+          "terrain_collider_water_silverbrook_river_36",
+          "terrain_collider_water_silverbrook_river_48",
+          "terrain_collider_water_silverbrook_river_60",
+          "terrain_collider_water_silverbrook_river_72",
+          "terrain_collider_water_silverbrook_river_84",
+          "terrain_collider_water_silverbrook_river_96"
+        ],
+        "sortedCylinderSig": "boulder_0|boulder_1|boulder_10|boulder_11|boulder_2|boulder_3|boulder_4|boulder_5|boulder_6|boulder_7|boulder_8|boulder_9|city_fountain|city_tree_0|city_tree_1|city_tree_2|city_tree_3|city_tree_4|city_tree_5|city_tree_6|city_tree_7|crystal_0|crystal_1|crystal_2|crystal_3|crystal_4|dungeon_obelisk_0|dungeon_obelisk_1|dungeon_obelisk_2|dungeon_obelisk_3|forest_tree_0|forest_tree_1|forest_tree_10|forest_tree_11|forest_tree_12|forest_tree_13|forest_tree_14|forest_tree_15|forest_tree_16|forest_tree_17|forest_tree_18|forest_tree_19|forest_tree_2|forest_tree_20|forest_tree_21|forest_tree_22|forest_tree_23|forest_tree_24|forest_tree_25|forest_tree_26|forest_tree_27|forest_tree_3|forest_tree_4|forest_tree_5|forest_tree_6|forest_tree_7|forest_tree_8|forest_tree_9|lamp_0|lamp_1|lamp_10|lamp_11|lamp_12|lamp_13|lamp_2|lamp_3|lamp_4|lamp_5|lamp_6|lamp_7|lamp_8|lamp_9|meadow_windmill|mystic_shrine_altar|north_gate_tower_E|north_gate_tower_W|npc_npc_aethelgard_guide_001|npc_npc_blacksmith|npc_npc_scholar|outskirts_pond|planter_0|planter_1|planter_2|planter_3|planter_4|planter_5|planter_6|planter_7|signpost_0|signpost_1|signpost_2|terrain_collider_water_lumina_stream_104|terrain_collider_water_lumina_stream_74|terrain_collider_water_lumina_stream_84|terrain_collider_water_lumina_stream_94|terrain_collider_water_mirrowater_lake|terrain_collider_water_silverbrook_river_108|terrain_collider_water_silverbrook_river_120|terrain_collider_water_silverbrook_river_24|terrain_collider_water_silverbrook_river_36|terrain_collider_water_silverbrook_river_48|terrain_collider_water_silverbrook_river_60|terrain_collider_water_silverbrook_river_72|terrain_collider_water_silverbrook_river_84|terrain_collider_water_silverbrook_river_96",
+        "sortedBoxSig": "building_adventurer_inn|building_apothecary_forge|building_arcane_library|building_guild_hall|building_merchant_pavilion|building_south_watchhouse|clock_tower|dungeon_cliff_E|dungeon_cliff_W|dungeon_pillar_E|dungeon_pillar_W|dungeon_portal_threshold|wall_east|wall_north_e|wall_north_w|wall_south|wall_west",
+        "sortedPlatformSig": "mystic_shrine_dais|overlook_deck|overlook_step1|overlook_step2|pond_pier"
+      },
+      "inDungeon": {
+        "stats": {
+          "platformCount": 0,
+          "boxColliderCount": 20,
+          "cylinderColliderCount": 22
+        },
+        "scene": {
+          "meshes": 164,
+          "activeMeshes": 0,
+          "materials": 141,
+          "textures": 18,
+          "fps": 56.775170325470356
+        },
+        "terrain": null,
+        "duplicateCounts": {
+          "platforms": 0,
+          "boxes": 0,
+          "cylinders": 0
+        },
+        "npcCylinderIds": [],
+        "terrainCylinderIds": [],
+        "sortedCylinderSig": "col_dng_a1_col_BL|col_dng_a1_col_BR|col_dng_a1_col_FL|col_dng_a1_col_FR|col_dng_a2_col_1L|col_dng_a2_col_1R|col_dng_a2_col_2L|col_dng_a2_col_2R|col_dng_a2_col_3L|col_dng_a2_col_3R|col_dng_a3_obelisk_0|col_dng_a3_obelisk_1|col_dng_a3_obelisk_2|col_dng_a3_obelisk_3|col_dng_a4_monolith_0|col_dng_a4_monolith_1|col_dng_a4_monolith_2|col_dng_a4_monolith_3|col_dng_a4_monolith_4|col_dng_a4_monolith_5|col_dng_a4_monolith_6|col_dng_a4_monolith_7",
+        "sortedBoxSig": "col_dng_a1_a2_shoulder_L|col_dng_a1_a2_shoulder_R|col_dng_a1_east_wall|col_dng_a1_west_wall|col_dng_a2_east_wall|col_dng_a2_rubble_L|col_dng_a2_rubble_R|col_dng_a2_west_wall|col_dng_a3_east_wall|col_dng_a3_north_wing_L|col_dng_a3_north_wing_R|col_dng_a3_south_wing_L|col_dng_a3_south_wing_R|col_dng_a3_west_wall|col_dng_a4_east_wall|col_dng_a4_north_wall|col_dng_a4_south_wing_L|col_dng_a4_south_wing_R|col_dng_a4_west_wall|col_dng_south_wall",
+        "sortedPlatformSig": ""
+      },
+      "returnedFloor1": {
+        "stats": {
+          "platformCount": 5,
+          "boxColliderCount": 17,
+          "cylinderColliderCount": 105
+        },
+        "scene": {
+          "meshes": 573,
+          "activeMeshes": 37,
+          "materials": 157,
+          "textures": 34,
+          "fps": 40.860800871686415
+        },
+        "terrain": {
+          "chunkCount": 42,
+          "activeLodCounts": {
+            "lod0": 16,
+            "lod1": 25,
+            "lod2": 1
+          },
+          "meshCount": 126,
+          "vertexCount": 8514,
+          "triangleCount": 15104,
+          "colliderCount": 14,
+          "materialCount": 25,
+          "textureCount": 8,
+          "waterBodyCount": 3,
+          "waterMeshCount": 3
+        },
+        "duplicateCounts": {
+          "platforms": 0,
+          "boxes": 0,
+          "cylinders": 0
+        },
+        "npcCylinderIds": [
+          "npc_npc_aethelgard_guide_001",
+          "npc_npc_blacksmith",
+          "npc_npc_scholar"
+        ],
+        "terrainCylinderIds": [
+          "terrain_collider_water_lumina_stream_104",
+          "terrain_collider_water_lumina_stream_74",
+          "terrain_collider_water_lumina_stream_84",
+          "terrain_collider_water_lumina_stream_94",
+          "terrain_collider_water_mirrowater_lake",
+          "terrain_collider_water_silverbrook_river_108",
+          "terrain_collider_water_silverbrook_river_120",
+          "terrain_collider_water_silverbrook_river_24",
+          "terrain_collider_water_silverbrook_river_36",
+          "terrain_collider_water_silverbrook_river_48",
+          "terrain_collider_water_silverbrook_river_60",
+          "terrain_collider_water_silverbrook_river_72",
+          "terrain_collider_water_silverbrook_river_84",
+          "terrain_collider_water_silverbrook_river_96"
+        ],
+        "sortedCylinderSig": "boulder_0|boulder_1|boulder_10|boulder_11|boulder_2|boulder_3|boulder_4|boulder_5|boulder_6|boulder_7|boulder_8|boulder_9|city_fountain|city_tree_0|city_tree_1|city_tree_2|city_tree_3|city_tree_4|city_tree_5|city_tree_6|city_tree_7|crystal_0|crystal_1|crystal_2|crystal_3|crystal_4|dungeon_obelisk_0|dungeon_obelisk_1|dungeon_obelisk_2|dungeon_obelisk_3|forest_tree_0|forest_tree_1|forest_tree_10|forest_tree_11|forest_tree_12|forest_tree_13|forest_tree_14|forest_tree_15|forest_tree_16|forest_tree_17|forest_tree_18|forest_tree_19|forest_tree_2|forest_tree_20|forest_tree_21|forest_tree_22|forest_tree_23|forest_tree_24|forest_tree_25|forest_tree_26|forest_tree_27|forest_tree_3|forest_tree_4|forest_tree_5|forest_tree_6|forest_tree_7|forest_tree_8|forest_tree_9|lamp_0|lamp_1|lamp_10|lamp_11|lamp_12|lamp_13|lamp_2|lamp_3|lamp_4|lamp_5|lamp_6|lamp_7|lamp_8|lamp_9|meadow_windmill|mystic_shrine_altar|north_gate_tower_E|north_gate_tower_W|npc_npc_aethelgard_guide_001|npc_npc_blacksmith|npc_npc_scholar|outskirts_pond|planter_0|planter_1|planter_2|planter_3|planter_4|planter_5|planter_6|planter_7|signpost_0|signpost_1|signpost_2|terrain_collider_water_lumina_stream_104|terrain_collider_water_lumina_stream_74|terrain_collider_water_lumina_stream_84|terrain_collider_water_lumina_stream_94|terrain_collider_water_mirrowater_lake|terrain_collider_water_silverbrook_river_108|terrain_collider_water_silverbrook_river_120|terrain_collider_water_silverbrook_river_24|terrain_collider_water_silverbrook_river_36|terrain_collider_water_silverbrook_river_48|terrain_collider_water_silverbrook_river_60|terrain_collider_water_silverbrook_river_72|terrain_collider_water_silverbrook_river_84|terrain_collider_water_silverbrook_river_96",
+        "sortedBoxSig": "building_adventurer_inn|building_apothecary_forge|building_arcane_library|building_guild_hall|building_merchant_pavilion|building_south_watchhouse|clock_tower|dungeon_cliff_E|dungeon_cliff_W|dungeon_pillar_E|dungeon_pillar_W|dungeon_portal_threshold|wall_east|wall_north_e|wall_north_w|wall_south|wall_west",
+        "sortedPlatformSig": "mystic_shrine_dais|overlook_deck|overlook_step1|overlook_step2|pond_pier"
+      },
+      "cycles20": {
+        "count": 20,
+        "ms": 2855.7000000001863,
+        "avgMs": 142.78500000000932,
+        "after": {
+          "stats": {
+            "platformCount": 5,
+            "boxColliderCount": 17,
+            "cylinderColliderCount": 105
+          },
+          "scene": {
+            "meshes": 573,
+            "activeMeshes": 37,
+            "materials": 157,
+            "textures": 34,
+            "fps": 8.436445444319448
+          },
+          "terrain": {
+            "chunkCount": 42,
+            "activeLodCounts": {
+              "lod0": 16,
+              "lod1": 25,
+              "lod2": 1
+            },
+            "meshCount": 126,
+            "vertexCount": 8514,
+            "triangleCount": 15104,
+            "colliderCount": 14,
+            "materialCount": 25,
+            "textureCount": 8,
+            "waterBodyCount": 3,
+            "waterMeshCount": 3
+          },
+          "duplicateCounts": {
+            "platforms": 0,
+            "boxes": 0,
+            "cylinders": 0
+          },
+          "npcCylinderIds": [
+            "npc_npc_aethelgard_guide_001",
+            "npc_npc_blacksmith",
+            "npc_npc_scholar"
+          ],
+          "terrainCylinderIds": [
+            "terrain_collider_water_lumina_stream_104",
+            "terrain_collider_water_lumina_stream_74",
+            "terrain_collider_water_lumina_stream_84",
+            "terrain_collider_water_lumina_stream_94",
+            "terrain_collider_water_mirrowater_lake",
+            "terrain_collider_water_silverbrook_river_108",
+            "terrain_collider_water_silverbrook_river_120",
+            "terrain_collider_water_silverbrook_river_24",
+            "terrain_collider_water_silverbrook_river_36",
+            "terrain_collider_water_silverbrook_river_48",
+            "terrain_collider_water_silverbrook_river_60",
+            "terrain_collider_water_silverbrook_river_72",
+            "terrain_collider_water_silverbrook_river_84",
+            "terrain_collider_water_silverbrook_river_96"
+          ],
+          "sortedCylinderSig": "boulder_0|boulder_1|boulder_10|boulder_11|boulder_2|boulder_3|boulder_4|boulder_5|boulder_6|boulder_7|boulder_8|boulder_9|city_fountain|city_tree_0|city_tree_1|city_tree_2|city_tree_3|city_tree_4|city_tree_5|city_tree_6|city_tree_7|crystal_0|crystal_1|crystal_2|crystal_3|crystal_4|dungeon_obelisk_0|dungeon_obelisk_1|dungeon_obelisk_2|dungeon_obelisk_3|forest_tree_0|forest_tree_1|forest_tree_10|forest_tree_11|forest_tree_12|forest_tree_13|forest_tree_14|forest_tree_15|forest_tree_16|forest_tree_17|forest_tree_18|forest_tree_19|forest_tree_2|forest_tree_20|forest_tree_21|forest_tree_22|forest_tree_23|forest_tree_24|forest_tree_25|forest_tree_26|forest_tree_27|forest_tree_3|forest_tree_4|forest_tree_5|forest_tree_6|forest_tree_7|forest_tree_8|forest_tree_9|lamp_0|lamp_1|lamp_10|lamp_11|lamp_12|lamp_13|lamp_2|lamp_3|lamp_4|lamp_5|lamp_6|lamp_7|lamp_8|lamp_9|meadow_windmill|mystic_shrine_altar|north_gate_tower_E|north_gate_tower_W|npc_npc_aethelgard_guide_001|npc_npc_blacksmith|npc_npc_scholar|outskirts_pond|planter_0|planter_1|planter_2|planter_3|planter_4|planter_5|planter_6|planter_7|signpost_0|signpost_1|signpost_2|terrain_collider_water_lumina_stream_104|terrain_collider_water_lumina_stream_74|terrain_collider_water_lumina_stream_84|terrain_collider_water_lumina_stream_94|terrain_collider_water_mirrowater_lake|terrain_collider_water_silverbrook_river_108|terrain_collider_water_silverbrook_river_120|terrain_collider_water_silverbrook_river_24|terrain_collider_water_silverbrook_river_36|terrain_collider_water_silverbrook_river_48|terrain_collider_water_silverbrook_river_60|terrain_collider_water_silverbrook_river_72|terrain_collider_water_silverbrook_river_84|terrain_collider_water_silverbrook_river_96",
+          "sortedBoxSig": "building_adventurer_inn|building_apothecary_forge|building_arcane_library|building_guild_hall|building_merchant_pavilion|building_south_watchhouse|clock_tower|dungeon_cliff_E|dungeon_cliff_W|dungeon_pillar_E|dungeon_pillar_W|dungeon_portal_threshold|wall_east|wall_north_e|wall_north_w|wall_south|wall_west",
+          "sortedPlatformSig": "mystic_shrine_dais|overlook_deck|overlook_step1|overlook_step2|pond_pier"
+        }
+      },
+      "cycles50": {
+        "count": 30,
+        "ms": 4051.600000000559,
+        "avgMs": 135.05333333335196,
+        "after": {
+          "stats": {
+            "platformCount": 5,
+            "boxColliderCount": 17,
+            "cylinderColliderCount": 105
+          },
+          "scene": {
+            "meshes": 573,
+            "activeMeshes": 37,
+            "materials": 157,
+            "textures": 34,
+            "fps": 3.920953575909563
+          },
+          "terrain": {
+            "chunkCount": 42,
+            "activeLodCounts": {
+              "lod0": 16,
+              "lod1": 25,
+              "lod2": 1
+            },
+            "meshCount": 126,
+            "vertexCount": 8514,
+            "triangleCount": 15104,
+            "colliderCount": 14,
+            "materialCount": 25,
+            "textureCount": 8,
+            "waterBodyCount": 3,
+            "waterMeshCount": 3
+          },
+          "duplicateCounts": {
+            "platforms": 0,
+            "boxes": 0,
+            "cylinders": 0
+          },
+          "npcCylinderIds": [
+            "npc_npc_aethelgard_guide_001",
+            "npc_npc_blacksmith",
+            "npc_npc_scholar"
+          ],
+          "terrainCylinderIds": [
+            "terrain_collider_water_lumina_stream_104",
+            "terrain_collider_water_lumina_stream_74",
+            "terrain_collider_water_lumina_stream_84",
+            "terrain_collider_water_lumina_stream_94",
+            "terrain_collider_water_mirrowater_lake",
+            "terrain_collider_water_silverbrook_river_108",
+            "terrain_collider_water_silverbrook_river_120",
+            "terrain_collider_water_silverbrook_river_24",
+            "terrain_collider_water_silverbrook_river_36",
+            "terrain_collider_water_silverbrook_river_48",
+            "terrain_collider_water_silverbrook_river_60",
+            "terrain_collider_water_silverbrook_river_72",
+            "terrain_collider_water_silverbrook_river_84",
+            "terrain_collider_water_silverbrook_river_96"
+          ],
+          "sortedCylinderSig": "boulder_0|boulder_1|boulder_10|boulder_11|boulder_2|boulder_3|boulder_4|boulder_5|boulder_6|boulder_7|boulder_8|boulder_9|city_fountain|city_tree_0|city_tree_1|city_tree_2|city_tree_3|city_tree_4|city_tree_5|city_tree_6|city_tree_7|crystal_0|crystal_1|crystal_2|crystal_3|crystal_4|dungeon_obelisk_0|dungeon_obelisk_1|dungeon_obelisk_2|dungeon_obelisk_3|forest_tree_0|forest_tree_1|forest_tree_10|forest_tree_11|forest_tree_12|forest_tree_13|forest_tree_14|forest_tree_15|forest_tree_16|forest_tree_17|forest_tree_18|forest_tree_19|forest_tree_2|forest_tree_20|forest_tree_21|forest_tree_22|forest_tree_23|forest_tree_24|forest_tree_25|forest_tree_26|forest_tree_27|forest_tree_3|forest_tree_4|forest_tree_5|forest_tree_6|forest_tree_7|forest_tree_8|forest_tree_9|lamp_0|lamp_1|lamp_10|lamp_11|lamp_12|lamp_13|lamp_2|lamp_3|lamp_4|lamp_5|lamp_6|lamp_7|lamp_8|lamp_9|meadow_windmill|mystic_shrine_altar|north_gate_tower_E|north_gate_tower_W|npc_npc_aethelgard_guide_001|npc_npc_blacksmith|npc_npc_scholar|outskirts_pond|planter_0|planter_1|planter_2|planter_3|planter_4|planter_5|planter_6|planter_7|signpost_0|signpost_1|signpost_2|terrain_collider_water_lumina_stream_104|terrain_collider_water_lumina_stream_74|terrain_collider_water_lumina_stream_84|terrain_collider_water_lumina_stream_94|terrain_collider_water_mirrowater_lake|terrain_collider_water_silverbrook_river_108|terrain_collider_water_silverbrook_river_120|terrain_collider_water_silverbrook_river_24|terrain_collider_water_silverbrook_river_36|terrain_collider_water_silverbrook_river_48|terrain_collider_water_silverbrook_river_60|terrain_collider_water_silverbrook_river_72|terrain_collider_water_silverbrook_river_84|terrain_collider_water_silverbrook_river_96",
+          "sortedBoxSig": "building_adventurer_inn|building_apothecary_forge|building_arcane_library|building_guild_hall|building_merchant_pavilion|building_south_watchhouse|clock_tower|dungeon_cliff_E|dungeon_cliff_W|dungeon_pillar_E|dungeon_pillar_W|dungeon_portal_threshold|wall_east|wall_north_e|wall_north_w|wall_south|wall_west",
+          "sortedPlatformSig": "mystic_shrine_dais|overlook_deck|overlook_step1|overlook_step2|pond_pier"
+        },
+        "cumulativeCount": 50
+      },
+      "cycles100": {
+        "count": 50,
+        "ms": 6610.700000000186,
+        "avgMs": 132.21400000000372,
+        "after": {
+          "stats": {
+            "platformCount": 5,
+            "boxColliderCount": 17,
+            "cylinderColliderCount": 105
+          },
+          "scene": {
+            "meshes": 573,
+            "activeMeshes": 37,
+            "materials": 157,
+            "textures": 34,
+            "fps": 2.0923858080444977
+          },
+          "terrain": {
+            "chunkCount": 42,
+            "activeLodCounts": {
+              "lod0": 16,
+              "lod1": 25,
+              "lod2": 1
+            },
+            "meshCount": 126,
+            "vertexCount": 8514,
+            "triangleCount": 15104,
+            "colliderCount": 14,
+            "materialCount": 25,
+            "textureCount": 8,
+            "waterBodyCount": 3,
+            "waterMeshCount": 3
+          },
+          "duplicateCounts": {
+            "platforms": 0,
+            "boxes": 0,
+            "cylinders": 0
+          },
+          "npcCylinderIds": [
+            "npc_npc_aethelgard_guide_001",
+            "npc_npc_blacksmith",
+            "npc_npc_scholar"
+          ],
+          "terrainCylinderIds": [
+            "terrain_collider_water_lumina_stream_104",
+            "terrain_collider_water_lumina_stream_74",
+            "terrain_collider_water_lumina_stream_84",
+            "terrain_collider_water_lumina_stream_94",
+            "terrain_collider_water_mirrowater_lake",
+            "terrain_collider_water_silverbrook_river_108",
+            "terrain_collider_water_silverbrook_river_120",
+            "terrain_collider_water_silverbrook_river_24",
+            "terrain_collider_water_silverbrook_river_36",
+            "terrain_collider_water_silverbrook_river_48",
+            "terrain_collider_water_silverbrook_river_60",
+            "terrain_collider_water_silverbrook_river_72",
+            "terrain_collider_water_silverbrook_river_84",
+            "terrain_collider_water_silverbrook_river_96"
+          ],
+          "sortedCylinderSig": "boulder_0|boulder_1|boulder_10|boulder_11|boulder_2|boulder_3|boulder_4|boulder_5|boulder_6|boulder_7|boulder_8|boulder_9|city_fountain|city_tree_0|city_tree_1|city_tree_2|city_tree_3|city_tree_4|city_tree_5|city_tree_6|city_tree_7|crystal_0|crystal_1|crystal_2|crystal_3|crystal_4|dungeon_obelisk_0|dungeon_obelisk_1|dungeon_obelisk_2|dungeon_obelisk_3|forest_tree_0|forest_tree_1|forest_tree_10|forest_tree_11|forest_tree_12|forest_tree_13|forest_tree_14|forest_tree_15|forest_tree_16|forest_tree_17|forest_tree_18|forest_tree_19|forest_tree_2|forest_tree_20|forest_tree_21|forest_tree_22|forest_tree_23|forest_tree_24|forest_tree_25|forest_tree_26|forest_tree_27|forest_tree_3|forest_tree_4|forest_tree_5|forest_tree_6|forest_tree_7|forest_tree_8|forest_tree_9|lamp_0|lamp_1|lamp_10|lamp_11|lamp_12|lamp_13|lamp_2|lamp_3|lamp_4|lamp_5|lamp_6|lamp_7|lamp_8|lamp_9|meadow_windmill|mystic_shrine_altar|north_gate_tower_E|north_gate_tower_W|npc_npc_aethelgard_guide_001|npc_npc_blacksmith|npc_npc_scholar|outskirts_pond|planter_0|planter_1|planter_2|planter_3|planter_4|planter_5|planter_6|planter_7|signpost_0|signpost_1|signpost_2|terrain_collider_water_lumina_stream_104|terrain_collider_water_lumina_stream_74|terrain_collider_water_lumina_stream_84|terrain_collider_water_lumina_stream_94|terrain_collider_water_mirrowater_lake|terrain_collider_water_silverbrook_river_108|terrain_collider_water_silverbrook_river_120|terrain_collider_water_silverbrook_river_24|terrain_collider_water_silverbrook_river_36|terrain_collider_water_silverbrook_river_48|terrain_collider_water_silverbrook_river_60|terrain_collider_water_silverbrook_river_72|terrain_collider_water_silverbrook_river_84|terrain_collider_water_silverbrook_river_96",
+          "sortedBoxSig": "building_adventurer_inn|building_apothecary_forge|building_arcane_library|building_guild_hall|building_merchant_pavilion|building_south_watchhouse|clock_tower|dungeon_cliff_E|dungeon_cliff_W|dungeon_pillar_E|dungeon_pillar_W|dungeon_portal_threshold|wall_east|wall_north_e|wall_north_w|wall_south|wall_west",
+          "sortedPlatformSig": "mystic_shrine_dais|overlook_deck|overlook_step1|overlook_step2|pond_pier"
+        },
+        "cumulativeCount": 100
+      }
+    }
+  },
+  "consoleErrors": [],
+  "pageErrors": []
+}

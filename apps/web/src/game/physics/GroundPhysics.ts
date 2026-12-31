@@ -1,4 +1,8 @@
 import { Vector3 } from "@babylonjs/core";
+import {
+  constrainHorizontalStepToWalkableSlope,
+  FLOOR_01_TERRAIN_MAX_SLOPE,
+} from "@infinite-realm/shared";
 import type { WorldBounds } from "../world/config/MapConfig";
 
 export interface WalkablePlatform {
@@ -44,18 +48,37 @@ export interface PhysicsStats {
   readonly cylinderColliderCount: number;
 }
 
+export interface PhysicsColliderIdsSnapshot {
+  readonly platforms: readonly string[];
+  readonly boxes: readonly string[];
+  readonly cylinders: readonly string[];
+}
+
 export interface TerrainHeightProviderLike {
   getHeightAt(x: number, z: number): number;
   getSlopeAt?(x: number, z: number): number;
   getSurfaceHeightForCamera?(x: number, z: number): number;
 }
 
+interface ScopedPlatform extends WalkablePlatform {
+  readonly scope: string;
+}
+
+interface ScopedBoxCollider extends BoxCollider {
+  readonly scope: string;
+}
+
+interface ScopedCylinderCollider extends CylinderCollider {
+  readonly scope: string;
+}
+
 export class GroundPhysics {
   private readonly baseGroundY: number;
   private terrainHeightProvider: TerrainHeightProviderLike | null = null;
-  private readonly platforms: WalkablePlatform[] = [];
-  private readonly boxColliders: BoxCollider[] = [];
-  private readonly cylinderColliders: CylinderCollider[] = [];
+  private readonly platforms: ScopedPlatform[] = [];
+  private readonly boxColliders: ScopedBoxCollider[] = [];
+  private readonly cylinderColliders: ScopedCylinderCollider[] = [];
+  private activeScope = "external";
   private worldBounds: WorldBounds | null = null;
   private readonly defaultStepUpTolerance = 0.28;
   private readonly stepUpSpeed = 9.0;
@@ -71,12 +94,44 @@ export class GroundPhysics {
     this.worldBounds = null;
   }
 
+  public runInScope<T>(scope: string, fn: () => T): T {
+    const previous = this.activeScope;
+    this.activeScope = scope;
+    try {
+      return fn();
+    } finally {
+      this.activeScope = previous;
+    }
+  }
+
+  public clearScope(scope: string): void {
+    for (let i = this.platforms.length - 1; i >= 0; i--) {
+      if (this.platforms[i]?.scope === scope) {
+        this.platforms.splice(i, 1);
+      }
+    }
+    for (let i = this.boxColliders.length - 1; i >= 0; i--) {
+      if (this.boxColliders[i]?.scope === scope) {
+        this.boxColliders.splice(i, 1);
+      }
+    }
+    for (let i = this.cylinderColliders.length - 1; i >= 0; i--) {
+      if (this.cylinderColliders[i]?.scope === scope) {
+        this.cylinderColliders.splice(i, 1);
+      }
+    }
+  }
+
   public setTerrainHeightProvider(provider: TerrainHeightProviderLike | null): void {
     this.terrainHeightProvider = provider;
   }
 
+  public getTerrainHeightAt(x: number, z: number): number {
+    return this.terrainHeightProvider ? this.terrainHeightProvider.getHeightAt(x, z) : this.baseGroundY;
+  }
+
   private getTerrainHeight(x: number, z: number): number {
-    return this.terrainHeightProvider?.getHeightAt(x, z) ?? this.baseGroundY;
+    return this.getTerrainHeightAt(x, z);
   }
 
   public setWorldBounds(bounds: WorldBounds): void {
@@ -84,11 +139,31 @@ export class GroundPhysics {
   }
 
   public addPlatform(platform: WalkablePlatform): void {
-    this.platforms.push(platform);
+    const entry: ScopedPlatform = { ...platform, scope: this.activeScope };
+    const existingIdx = this.platforms.findIndex((p) => p.id === platform.id);
+    if (existingIdx >= 0) {
+      this.platforms[existingIdx] = entry;
+    } else {
+      this.platforms.push(entry);
+    }
+  }
+
+  public removePlatform(id: string): void {
+    for (let i = this.platforms.length - 1; i >= 0; i--) {
+      if (this.platforms[i]?.id === id) {
+        this.platforms.splice(i, 1);
+      }
+    }
   }
 
   public addBoxCollider(collider: BoxCollider): void {
-    this.boxColliders.push(collider);
+    const entry: ScopedBoxCollider = { ...collider, scope: this.activeScope };
+    const existingIdx = this.boxColliders.findIndex((b) => b.id === collider.id);
+    if (existingIdx >= 0) {
+      this.boxColliders[existingIdx] = entry;
+    } else {
+      this.boxColliders.push(entry);
+    }
   }
 
   public removeBoxCollider(id: string): void {
@@ -100,7 +175,13 @@ export class GroundPhysics {
   }
 
   public addCylinderCollider(collider: CylinderCollider): void {
-    this.cylinderColliders.push(collider);
+    const entry: ScopedCylinderCollider = { ...collider, scope: this.activeScope };
+    const existingIdx = this.cylinderColliders.findIndex((c) => c.id === collider.id);
+    if (existingIdx >= 0) {
+      this.cylinderColliders[existingIdx] = entry;
+    } else {
+      this.cylinderColliders.push(entry);
+    }
   }
 
   public removeCylinderCollider(id: string): void {
@@ -116,6 +197,14 @@ export class GroundPhysics {
       platformCount: this.platforms.length,
       boxColliderCount: this.boxColliders.length,
       cylinderColliderCount: this.cylinderColliders.length,
+    };
+  }
+
+  public getColliderIds(): PhysicsColliderIdsSnapshot {
+    return {
+      platforms: this.platforms.map((p) => p.id),
+      boxes: this.boxColliders.map((b) => b.id),
+      cylinders: this.cylinderColliders.map((c) => c.id),
     };
   }
 
@@ -169,7 +258,7 @@ export class GroundPhysics {
   }
 
   public getGroundHeightAt(x: number, z: number, currentY: number, radius = 0.25): number {
-    let highestGround = Math.max(this.baseGroundY, this.getTerrainHeight(x, z));
+    let highestGround = this.getTerrainHeight(x, z);
     const supportMargin = Math.min(radius, 0.18);
 
     for (const platform of this.platforms) {
@@ -198,25 +287,31 @@ export class GroundPhysics {
   }
 
   /**
-   * Blocks uphill horizontal movement on slopes steeper than maxSlope. Returns true when
-   * the movement was rejected and the caller should stop horizontal momentum.
+   * Blocks uphill horizontal movement on slopes steeper than maxSlope using the
+   * shared deterministic slope solver. Returns true when movement was fully blocked
+   * and the caller should stop horizontal momentum.
    */
   public constrainToWalkableSlope(
     position: Vector3,
     previousX: number,
     previousZ: number,
-    maxSlope = 0.85,
+    maxSlope = FLOOR_01_TERRAIN_MAX_SLOPE,
   ): boolean {
     const provider = this.terrainHeightProvider;
     if (!provider?.getSlopeAt) return false;
-    const targetSlope = provider.getSlopeAt(position.x, position.z);
-    if (targetSlope <= maxSlope) return false;
-    const targetHeight = provider.getHeightAt(position.x, position.z);
-    const previousHeight = provider.getHeightAt(previousX, previousZ);
-    if (targetHeight <= previousHeight + 0.05) return false;
-    position.x = previousX;
-    position.z = previousZ;
-    return true;
+    const getSlopeAt = provider.getSlopeAt.bind(provider);
+    const res = constrainHorizontalStepToWalkableSlope({
+      previousX,
+      previousZ,
+      targetX: position.x,
+      targetZ: position.z,
+      maxSlope,
+      getHeightAt: (x, z) => provider.getHeightAt(x, z),
+      getSlopeAt,
+    });
+    position.x = res.x;
+    position.z = res.z;
+    return res.blocked;
   }
 
   /**
@@ -358,14 +453,32 @@ export class GroundPhysics {
     groundedEpsilon: number,
     colliderRadius: number,
     dt: number,
+    wasGrounded = false,
+    maxStepDown = 0,
   ): VerticalPhysicsResult {
     const groundHeight = this.getGroundHeightAt(position.x, position.z, position.y, colliderRadius);
 
-    // Smooth controlled step-up onto a reachable platform without teleport-pop or jump/fall flicker
+    // Smooth controlled step-up onto a reachable platform or uphill slope without teleport-pop
     if (verticalVelocity <= 0 && position.y < groundHeight - 1e-4) {
       const steppedY = Math.min(groundHeight, position.y + this.stepUpSpeed * dt);
       return {
         y: steppedY,
+        verticalVelocity: 0,
+        isGrounded: true,
+        groundHeight,
+      };
+    }
+
+    // Keep character smoothly grounded while walking/running down a valid slope without floating
+    if (
+      wasGrounded &&
+      verticalVelocity <= 0 &&
+      position.y > groundHeight &&
+      maxStepDown > 0 &&
+      position.y - groundHeight <= maxStepDown
+    ) {
+      return {
+        y: groundHeight,
         verticalVelocity: 0,
         isGrounded: true,
         groundHeight,

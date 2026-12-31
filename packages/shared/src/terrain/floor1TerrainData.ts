@@ -77,6 +77,60 @@ export const FLOOR_01_WATER_BODIES: readonly Floor1WaterBodyDef[] = [
   },
 ];
 
+export interface Floor1TerrainColliderDef {
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+  readonly radius: number;
+  readonly maxY: number;
+}
+
+/**
+ * Deterministic water-boundary cylinder colliders shared between client
+ * TerrainColliderManager and authoritative ServerPhysicsWorld.
+ */
+export function getFloor1WaterBoundaryColliders(
+  waterBodies: readonly Floor1WaterBodyDef[] = FLOOR_01_WATER_BODIES,
+): Floor1TerrainColliderDef[] {
+  const out: Floor1TerrainColliderDef[] = [];
+  for (const body of waterBodies) {
+    if (body.kind === "lake") {
+      out.push({
+        id: `terrain_collider_${body.id}`,
+        x: body.centerX ?? 0,
+        z: body.centerZ ?? 0,
+        radius: body.colliderRadius,
+        maxY: 2.5,
+      });
+    } else if (body.kind === "river") {
+      const minZ = body.minZ ?? 16;
+      const maxZ = body.maxZ ?? 128;
+      for (let z = minZ + 8; z <= maxZ - 8; z += 12) {
+        out.push({
+          id: `terrain_collider_${body.id}_${z}`,
+          x: getSilverbrookRiverX(z),
+          z,
+          radius: body.colliderRadius,
+          maxY: 1.8,
+        });
+      }
+    } else {
+      const minZ = body.minZ ?? 68;
+      const maxZ = body.maxZ ?? 112;
+      for (let z = minZ + 6; z <= maxZ - 6; z += 10) {
+        out.push({
+          id: `terrain_collider_${body.id}_${z}`,
+          x: getForestStreamX(z),
+          z,
+          radius: body.colliderRadius,
+          maxY: 1.2,
+        });
+      }
+    }
+  }
+  return out;
+}
+
 export function getFloor1WaterBodyAt(x: number, z: number): Floor1WaterBodyDef | null {
   for (const body of FLOOR_01_WATER_BODIES) {
     if (body.kind === "lake") {

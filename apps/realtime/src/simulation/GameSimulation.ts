@@ -155,7 +155,7 @@ export class GameSimulation {
         : character.mapId === "dungeon_aethelgard_ruins"
           ? 0
           : character.position.x);
-    const safeY =
+    const rawSafeY =
       transferOverride?.y ??
       (zoneDefaultSpawn
         ? zoneDefaultSpawn.position.y
@@ -169,6 +169,11 @@ export class GameSimulation {
         : character.mapId === "dungeon_aethelgard_ruins"
           ? -7
           : character.position.z);
+    const resolvedMapId = transferOverride?.mapId ?? "floor_01_aethelgard";
+    const safeY =
+      resolvedMapId === "floor_01_aethelgard" && !transferOverride && !zoneDefaultSpawn
+        ? Math.max(rawSafeY, this.overworldPhysics.getGroundHeightAt(safeX, safeZ, rawSafeY))
+        : rawSafeY;
     const safeRotY = transferOverride?.rotY ?? zoneDefaultSpawn?.rotationY ?? character.position.rotationY;
     const resolvedZoneId =
       transferOverride?.legacyZoneId ??

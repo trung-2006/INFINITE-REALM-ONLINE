@@ -46,7 +46,6 @@ export class MapManager {
 
   public loadMap(mapConfig: MapConfig): LoadedMapRuntime {
     this.unloadCurrentMap();
-    this.physics.clear();
     this.physics.setWorldBounds(mapConfig.playableBounds);
 
     // 1. Atmosphere & Lighting (strictly 2 lights total for optimal FPS)
@@ -83,32 +82,35 @@ export class MapManager {
     shadowGenerator.useBlurExponentialShadowMap = true;
     shadowGenerator.blurKernel = 12;
 
-    // 2. Shared Material Palette + Modular Zone Builders
+    // 2. Shared Material Palette + Modular Zone Builders (all map colliders scoped to "map")
     const palette: WorldMaterialPalette = createWorldMaterialPalette(this.scene);
     const sections: BuiltSectionHandles[] = [];
     let activeTerrain: TerrainWorldBuilder | null = null;
 
-    if (mapConfig.id === "floor_01_aethelgard") {
-      const terrainSection = buildTerrainAndBackdrop(
-        this.scene,
-        mapConfig,
-        palette,
-        this.physics,
-      );
-      activeTerrain = terrainSection.terrain ?? null;
-      sections.push(terrainSection);
-      sections.push(buildStartingCity(this.scene, this.physics, palette, shadowGenerator));
-      sections.push(buildOutdoorAndMysticForest(this.scene, this.physics, palette, shadowGenerator));
-      sections.push(buildDungeonGate(this.scene, this.physics, palette, shadowGenerator));
-    } else if (mapConfig.id === "dungeon_aethelgard_ruins") {
-      sections.push(buildAethelgardDungeonMap(this.scene, this.physics, shadowGenerator));
-    } else {
-      // Fallback generic terrain for future maps until dedicated floor builders are added
-      const fallbackSection = buildTerrainAndBackdrop(this.scene, mapConfig, palette, this.physics);
-      activeTerrain = fallbackSection.terrain ?? null;
-      sections.push(fallbackSection);
-    }
+    this.physics.runInScope("map", () => {
+      if (mapConfig.id === "floor_01_aethelgard") {
+        const terrainSection = buildTerrainAndBackdrop(
+          this.scene,
+          mapConfig,
+          palette,
+          this.physics,
+        );
+        activeTerrain = terrainSection.terrain ?? null;
+        sections.push(terrainSection);
+        sections.push(buildStartingCity(this.scene, this.physics, palette, shadowGenerator));
+        sections.push(buildOutdoorAndMysticForest(this.scene, this.physics, palette, shadowGenerator));
+        sections.push(buildDungeonGate(this.scene, this.physics, palette, shadowGenerator));
+      } else if (mapConfig.id === "dungeon_aethelgard_ruins") {
+        sections.push(buildAethelgardDungeonMap(this.scene, this.physics, shadowGenerator));
+      } else {
+        // Fallback generic terrain for future maps until dedicated floor builders are added
+        const fallbackSection = buildTerrainAndBackdrop(this.scene, mapConfig, palette, this.physics);
+        activeTerrain = fallbackSection.terrain ?? null;
+        sections.push(fallbackSection);
+      }
+    });
 
+    let runtimeDisposed = false;
     const runtime: LoadedMapRuntime = {
       config: mapConfig,
       shadowGenerator,
@@ -119,9 +121,13 @@ export class MapManager {
         }
       },
       dispose: () => {
+        if (runtimeDisposed) return;
+        runtimeDisposed = true;
         for (const section of sections) {
           section.dispose();
         }
+        this.physics.clearScope("map");
+        this.physics.setTerrainHeightProvider(null);
         palette.dispose();
         shadowGenerator.dispose();
         hemiLight.dispose();

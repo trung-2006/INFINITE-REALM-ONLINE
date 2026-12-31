@@ -170,6 +170,13 @@ export class GameEngine {
   private lastSyncedDungeonId = "";
   private localSimTicksExecuted = 0;
   private serverSyncTicksExecuted = 0;
+  private reconcileSnapCount = 0;
+  private reconcileLerpCount = 0;
+  private reconcileNoneCount = 0;
+  private maxServerClientYError = 0;
+  private maxServerClientXZError = 0;
+  private maxServerTerrainYError = 0;
+  private lastServerPosition: { readonly x: number; readonly y: number; readonly z: number } | null = null;
   private backendRefreshTimer: ReturnType<typeof setTimeout> | null = null;
   private inventoryOpen = false;
   private equipmentOpen = false;
@@ -333,7 +340,8 @@ export class GameEngine {
       },
       onCombatHit: (ev) => {
         if (this.isDisposed) return;
-        const hitPos = new Vector3(ev.x, Math.max(0, ev.y - 1.0), ev.z);
+        const groundY = this.physics.getSurfaceHeightForCamera(ev.x, ev.z);
+        const hitPos = new Vector3(ev.x, Math.max(groundY, ev.y - 1.0), ev.z);
         this.combatEffects.spawnHitBurst(hitPos, ev.isCritical);
         if (ev.targetType === "ENEMY") {
           this.worldStateRenderer.triggerEnemyHitFlash(ev.targetId);
@@ -359,7 +367,8 @@ export class GameEngine {
       },
       onEnemyDied: (ev) => {
         if (this.isDisposed) return;
-        this.combatEffects.spawnDeathBurst(new Vector3(ev.x, 0, ev.z));
+        const groundY = this.physics.getSurfaceHeightForCamera(ev.x, ev.z);
+        this.combatEffects.spawnDeathBurst(new Vector3(ev.x, groundY, ev.z));
         if (ev.killerSessionId === this.realtimeClient.getSessionId()) {
           this.combatManager.pushSystemEvent(
             `[Server] Đã hạ gục ${ev.enemyName}! (+${ev.expReward} EXP)`,
@@ -1012,6 +1021,17 @@ export class GameEngine {
           }
           if (srvLocal) {
             this.syncLocalPlayerFromServer(srvLocal);
+            const yErr = Math.abs(srvLocal.y - charPos.y);
+            const xzErr = Math.hypot(srvLocal.x - charPos.x, srvLocal.z - charPos.z);
+            const srvTerrainErr = Math.abs(
+              srvLocal.y - this.physics.getGroundHeightAt(srvLocal.x, srvLocal.z, srvLocal.y),
+            );
+            if (yErr > this.maxServerClientYError) this.maxServerClientYError = yErr;
+            if (xzErr > this.maxServerClientXZError) this.maxServerClientXZError = xzErr;
+            if (srvTerrainErr > this.maxServerTerrainYError) {
+              this.maxServerTerrainYError = srvTerrainErr;
+            }
+            this.lastServerPosition = { x: srvLocal.x, y: srvLocal.y, z: srvLocal.z };
             const rec = this.predictionReconciler.reconcile(
               charPos.x,
               charPos.y,
@@ -1022,14 +1042,18 @@ export class GameEngine {
               srvLocal.lastProcessedSeq,
             );
             if (rec.action === "SNAP") {
+              this.reconcileSnapCount += 1;
               this.character.setPosition(rec.targetX, rec.targetY, rec.targetZ);
             } else if (rec.action === "LERP") {
+              this.reconcileLerpCount += 1;
               const blend = Math.min(1, 10 * dt);
               this.character.setPosition(
                 charPos.x + (rec.targetX - charPos.x) * blend,
                 charPos.y + (rec.targetY - charPos.y) * blend,
                 charPos.z + (rec.targetZ - charPos.z) * blend,
               );
+            } else {
+              this.reconcileNoneCount += 1;
             }
           }
           this.worldStateRenderer.update(dt, this.elapsedSeconds, charPos);
@@ -1998,6 +2022,7 @@ export class GameEngine {
       terrainStats: stats,
       terrainDebugMode: terrain?.getDebugMode() ?? "off",
       physicsStats: this.physics.getStats(),
+      colliderIds: this.physics.getColliderIds(),
       sceneStats: {
         meshes: this.scene.meshes.length,
         activeMeshes: this.scene.getActiveMeshes().length,
@@ -2039,6 +2064,29 @@ export class GameEngine {
 
   public setDebugFrozenSimulation(frozen: boolean): void {
     this.debugFrozenSimulation = frozen;
+  }
+
+  public getReconciliationDiagnostics(): Record<string, unknown> {
+    const pos = this.character.getPosition();
+    return {
+      snapCount: this.reconcileSnapCount,
+      lerpCount: this.reconcileLerpCount,
+      noneCount: this.reconcileNoneCount,
+      maxYError: this.maxServerClientYError,
+      maxXZError: this.maxServerClientXZError,
+      maxServerTerrainYError: this.maxServerTerrainYError,
+      lastServerPosition: this.lastServerPosition,
+      localPosition: { x: pos.x, y: pos.y, z: pos.z },
+    };
+  }
+
+  public resetReconciliationDiagnostics(): void {
+    this.reconcileSnapCount = 0;
+    this.reconcileLerpCount = 0;
+    this.reconcileNoneCount = 0;
+    this.maxServerClientYError = 0;
+    this.maxServerClientXZError = 0;
+    this.maxServerTerrainYError = 0;
   }
 
   public dispose(): void {

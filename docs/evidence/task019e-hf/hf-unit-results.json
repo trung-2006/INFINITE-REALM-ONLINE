@@ -1,0 +1,34 @@
+{
+  "task": "TASK_019-E-HF",
+  "suite": "hf-unit-physics-server",
+  "timestamp": "2026-12-31T12:29:54.826Z",
+  "passed": 4,
+  "failed": 0,
+  "total": 4,
+  "results": [
+    {
+      "id": "HFU01",
+      "name": "ServerPhysicsWorld supports negative/positive terrain, platforms & dungeon y=0 fallback",
+      "status": "PASS",
+      "detail": "pos=8.06m negDry=-1.10m dng=0.00m walkMinY=-1.42m maxErr=0.0000m detached=0"
+    },
+    {
+      "id": "HFU02",
+      "name": "Real slope movement blocks >0.85 uphill at 20Hz & 120Hz, allows valid uphill/downhill, no stuck velocity",
+      "status": "PASS",
+      "detail": "uphill=+1.22m downhill=-1.22m(0 detach) blocked20Hz=44.39 blocked120Hz=44.52 rev=2.85m"
+    },
+    {
+      "id": "HFU03",
+      "name": "Server and shared terrain height + water boundary colliders match 100%",
+      "status": "PASS",
+      "detail": "samples=1287 maxDiff=0 waterColliders=14 lakeStopDist=8.85m"
+    },
+    {
+      "id": "HFU04",
+      "name": "Two-player GameSimulation steps accurately on positive hill and negative valley simultaneously",
+      "status": "PASS",
+      "detail": "pA=(39.2, y=1.75m, err=0.0000) pB=(-39.2, y=-1.25m, err=0.0000)"
+    }
+  ]
+}

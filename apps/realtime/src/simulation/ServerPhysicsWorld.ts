@@ -1,4 +1,12 @@
 import {
+  constrainHorizontalStepToWalkableSlope,
+  FLOOR_01_TERRAIN_MAX_SLOPE,
+  FLOOR_01_TERRAIN_SEED,
+  getFloor1TerrainHeightAt,
+  getFloor1TerrainSlopeAt,
+  getFloor1WaterBoundaryColliders,
+} from "@infinite-realm/shared";
+import {
   DUNGEON_BOUNDS,
   DUNGEON_GATE_COLLIDERS,
   DUNGEON_STATIC_BOX_COLLIDERS,
@@ -19,13 +27,19 @@ export interface Vec3Mutable {
   z: number;
 }
 
+export interface ServerTerrainHeightProvider {
+  readonly getHeightAt: (x: number, z: number) => number;
+  readonly getSlopeAt: (x: number, z: number) => number;
+}
+
 /**
  * Pure TypeScript, Babylon-free port of GroundPhysics for authoritative server simulation.
- * Guarantees server movement collision, WalkablePlatform stepping, WorldBounds clamping,
- * and Line-of-Sight checks match Floor 1 — Aethelgard and Aethelgard Ancient Ruins.
+ * Guarantees server movement collision, shared deterministic Floor 1 terrain elevation/slope,
+ * WalkablePlatform stepping, WorldBounds clamping, and Line-of-Sight checks match client physics.
  */
 export class ServerPhysicsWorld {
   private readonly baseGroundY = 0;
+  private readonly terrainProvider: ServerTerrainHeightProvider | null;
   private readonly bounds: SimWorldBounds;
   private readonly boxes: SimBoxCollider[];
   private readonly cylinders: SimCylinderCollider[];
@@ -36,19 +50,26 @@ export class ServerPhysicsWorld {
     boxes: readonly SimBoxCollider[],
     cylinders: readonly SimCylinderCollider[],
     platforms: readonly SimWalkablePlatform[],
+    terrainProvider: ServerTerrainHeightProvider | null = null,
   ) {
     this.bounds = bounds;
     this.boxes = [...boxes];
     this.cylinders = [...cylinders];
     this.platforms = [...platforms];
+    this.terrainProvider = terrainProvider;
   }
 
-  public static createOverworldFloor1(): ServerPhysicsWorld {
+  public static createOverworldFloor1(seed: number = FLOOR_01_TERRAIN_SEED): ServerPhysicsWorld {
+    const waterColliders: SimCylinderCollider[] = getFloor1WaterBoundaryColliders();
     return new ServerPhysicsWorld(
       FLOOR_01_BOUNDS,
       FLOOR_01_BOX_COLLIDERS,
-      FLOOR_01_CYLINDER_COLLIDERS,
+      [...FLOOR_01_CYLINDER_COLLIDERS, ...waterColliders],
       FLOOR_01_PLATFORMS,
+      {
+        getHeightAt: (x, z) => getFloor1TerrainHeightAt(x, z, seed),
+        getSlopeAt: (x, z) => getFloor1TerrainSlopeAt(x, z, seed),
+      },
     );
   }
 
@@ -63,7 +84,33 @@ export class ServerPhysicsWorld {
     if (!gateBossOpen && DUNGEON_GATE_COLLIDERS.dungeon_gate_boss) {
       boxes.push(DUNGEON_GATE_COLLIDERS.dungeon_gate_boss);
     }
-    return new ServerPhysicsWorld(DUNGEON_BOUNDS, boxes, [], []);
+    return new ServerPhysicsWorld(DUNGEON_BOUNDS, boxes, [], [], null);
+  }
+
+  public getTerrainHeightAt(x: number, z: number): number {
+    return this.terrainProvider ? this.terrainProvider.getHeightAt(x, z) : this.baseGroundY;
+  }
+
+  public constrainToWalkableSlope(
+    pos: Vec3Mutable,
+    previousX: number,
+    previousZ: number,
+    maxSlope = FLOOR_01_TERRAIN_MAX_SLOPE,
+  ): boolean {
+    if (!this.terrainProvider) return false;
+    const provider = this.terrainProvider;
+    const res = constrainHorizontalStepToWalkableSlope({
+      previousX,
+      previousZ,
+      targetX: pos.x,
+      targetZ: pos.z,
+      maxSlope,
+      getHeightAt: provider.getHeightAt,
+      getSlopeAt: provider.getSlopeAt,
+    });
+    pos.x = res.x;
+    pos.z = res.z;
+    return res.blocked;
   }
 
   public removeBoxCollider(id: string): void {
@@ -91,7 +138,7 @@ export class ServerPhysicsWorld {
   }
 
   public getGroundHeightAt(x: number, z: number, currentY: number, radius = 0.25): number {
-    let highest = this.baseGroundY;
+    let highest = this.getTerrainHeightAt(x, z);
     const margin = Math.min(radius, 0.18);
     for (const p of this.platforms) {
       if (!isInsidePlatform(p, x, z, margin)) continue;
@@ -138,11 +185,22 @@ export class ServerPhysicsWorld {
     vy: number,
     colliderRadius: number,
     dt: number,
+    wasGrounded = false,
+    maxStepDown = 0,
   ): { readonly y: number; readonly vy: number; readonly grounded: boolean } {
     const groundY = this.getGroundHeightAt(pos.x, pos.z, pos.y, colliderRadius);
     if (vy <= 0 && pos.y < groundY - 1e-4) {
       const steppedY = Math.min(groundY, pos.y + MOVEMENT_PHYSICS_CONFIG.stepUpSpeed * dt);
       return { y: steppedY, vy: 0, grounded: true };
+    }
+    if (
+      wasGrounded &&
+      vy <= 0 &&
+      pos.y > groundY &&
+      maxStepDown > 0 &&
+      pos.y - groundY <= maxStepDown
+    ) {
+      return { y: groundY, vy: 0, grounded: true };
     }
     const nextVy = Math.max(
       MOVEMENT_PHYSICS_CONFIG.maxFallSpeed,

@@ -313,6 +313,7 @@ export class EnemyAIController {
     physics.clampToWorldBounds(position, 64);
     this.clampToTerritory(position);
     physics.resolveHorizontalCollisions(position, this.config.colliderRadius);
+    position.y = physics.getGroundHeightAt(position.x, position.z, position.y, this.config.colliderRadius);
 
     this.turnToward(position, currentYaw, setYaw, targetX, targetZ, dt);
 

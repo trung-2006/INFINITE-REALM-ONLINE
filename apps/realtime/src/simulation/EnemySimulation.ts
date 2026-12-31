@@ -190,6 +190,7 @@ export class EnemySimulation {
 
     enemy.x = pos.x;
     enemy.z = pos.z;
+    enemy.y = physics.getGroundHeightAt(pos.x, pos.z, enemy.y, enemy.spec.colliderRadius);
     enemy.rotY = Math.atan2(dx, dz);
   }
 }

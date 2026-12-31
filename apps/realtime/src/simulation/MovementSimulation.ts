@@ -1,3 +1,4 @@
+import { FLOOR_01_TERRAIN_MAX_SLOPE } from "@infinite-realm/shared";
 import {
   MOVEMENT_PHYSICS_CONFIG,
   resolveZoneAt,
@@ -56,11 +57,41 @@ export class MovementSimulation {
       player.jumpQueued = false;
     }
 
+    const wasGrounded = player.grounded;
+    const prevX = player.x;
+    const prevZ = player.z;
     const pos = { x: player.x + player.vx * dt, y: player.y, z: player.z + player.vz * dt };
+    const shouldCheckSlope =
+      wasGrounded || physics.getTerrainHeightAt(pos.x, pos.z) > pos.y - 0.15;
+    if (
+      shouldCheckSlope &&
+      physics.constrainToWalkableSlope(pos, prevX, prevZ, FLOOR_01_TERRAIN_MAX_SLOPE)
+    ) {
+      player.vx = 0;
+      player.vz = 0;
+    }
     physics.resolveHorizontalCollisions(pos, MOVEMENT_PHYSICS_CONFIG.colliderRadius);
     physics.clampToBounds(pos);
+    physics.resolveHorizontalCollisions(pos, MOVEMENT_PHYSICS_CONFIG.colliderRadius);
 
-    const vert = physics.stepVertical(pos, player.vy, MOVEMENT_PHYSICS_CONFIG.colliderRadius, dt);
+    const horizStep = Math.hypot(pos.x - prevX, pos.z - prevZ);
+    const maxStepDown = wasGrounded
+      ? Math.min(
+          0.42,
+          Math.max(
+            MOVEMENT_PHYSICS_CONFIG.groundedEpsilon,
+            FLOOR_01_TERRAIN_MAX_SLOPE * horizStep + 0.04,
+          ),
+        )
+      : 0;
+    const vert = physics.stepVertical(
+      pos,
+      player.vy,
+      MOVEMENT_PHYSICS_CONFIG.colliderRadius,
+      dt,
+      wasGrounded,
+      maxStepDown,
+    );
     player.x = pos.x;
     player.y = vert.y;
     player.z = pos.z;
