@@ -2102,6 +2102,35 @@ export class GameEngine {
     city?.update(this.elapsedSeconds, cam.position.x, cam.position.z);
     const foliage = this.worldManager.getTerrainBuilder()?.getFoliageBuilder();
     foliage?.update(cam.position.x, cam.position.z);
+    const atm = this.worldManager.getAtmosphereBuilder();
+    atm?.update(targetX, targetY, targetZ, this.elapsedSeconds);
+  }
+
+  public getAtmosphereDiagnostics(): Record<string, unknown> {
+    const atm = this.worldManager.getAtmosphereBuilder();
+    const base = this.getFoliageDiagnostics();
+    return {
+      ...base,
+      atmosphereStats: atm?.getStats() ?? null,
+    };
+  }
+
+  public setAtmosphereTimeOfDay(hours: number): void {
+    this.worldManager.getAtmosphereBuilder()?.setTimeOfDay(hours);
+  }
+
+  public setAtmosphereWeather(
+    weather: "CLEAR" | "CLOUDY" | "LIGHT_RAIN" | "HEAVY_RAIN" | "FOG" | "WIND",
+  ): string | null {
+    return this.worldManager.getAtmosphereBuilder()?.setWeather(weather) ?? null;
+  }
+
+  public setAtmosphereAudioVolume(volume: number): void {
+    this.worldManager.getAtmosphereBuilder()?.setAudioVolume(volume);
+  }
+
+  public setAtmosphereAudioMuted(muted: boolean): void {
+    this.worldManager.getAtmosphereBuilder()?.setAudioMuted(muted);
   }
 
   public getFoliageDiagnostics(): Record<string, unknown> {

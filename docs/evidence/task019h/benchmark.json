@@ -1,0 +1,428 @@
+{
+  "timestamp": "2026-12-31T17:24:28.866Z",
+  "gpuRenderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "browser": "Google Chrome (ANGLE D3D11 WebGL2)",
+  "resolution": "1366x768",
+  "mode": "Strict 1P",
+  "lifecycle20Cycles": {
+    "before20": {
+      "heapMB": 191.95,
+      "meshes": 1187,
+      "geometries": 517,
+      "materials": 203,
+      "textures": 68,
+      "lights": 2,
+      "particleSystems": 6,
+      "colliders": {
+        "platformCount": 5,
+        "boxColliderCount": 149,
+        "cylinderColliderCount": 129
+      }
+    },
+    "after20": {
+      "heapMB": 195.45,
+      "meshes": 1187,
+      "geometries": 517,
+      "materials": 203,
+      "textures": 68,
+      "lights": 2,
+      "particleSystems": 6,
+      "colliders": {
+        "platformCount": 5,
+        "boxColliderCount": 149,
+        "cylinderColliderCount": 129
+      }
+    },
+    "heapDeltaMB": 3.5
+  },
+  "dungeonCheck": {
+    "applied": "CLEAR",
+    "skyMeshes": 0,
+    "allowOutdoor": false,
+    "weather": "CLEAR"
+  },
+  "benchmarks": [
+    {
+      "label": "City Day",
+      "mode": "1P",
+      "frames": 82,
+      "fpsAvg": 46.4,
+      "fpsMin": 32.2,
+      "frameTimeMs": 21.55,
+      "meshes": 1187,
+      "activeMeshes": 405,
+      "materials": 203,
+      "textures": 68,
+      "heapMB": 265.65,
+      "atmosphere": {
+        "atmosphereId": "atmosphere_floor_01_aethelgard",
+        "mapId": "floor_01_aethelgard",
+        "activeBiome": "SANCTUARY_CAPITAL",
+        "timeOfDay": 13.5,
+        "isNight": false,
+        "weather": "CLEAR",
+        "allowOutdoorWeather": true,
+        "skyMeshCount": 3,
+        "particleSystemCount": 6,
+        "activeParticleBudget": 115,
+        "fogDensity": 0.0018,
+        "sunIntensity": 1,
+        "hemiIntensity": 0.307,
+        "audio": {
+          "initialized": false,
+          "muted": false,
+          "masterVolume": 0.35,
+          "activeBiome": "SANCTUARY_CAPITAL",
+          "layerGains": {
+            "city": 0.48,
+            "forest": 0,
+            "wind": 0.23000000000000004,
+            "birds": 0.28,
+            "water": 0.176,
+            "ruins": 0,
+            "weather": 0
+          }
+        }
+      }
+    },
+    {
+      "label": "City Night",
+      "mode": "1P",
+      "frames": 90,
+      "fpsAvg": 50.9,
+      "fpsMin": 37.7,
+      "frameTimeMs": 19.65,
+      "meshes": 1187,
+      "activeMeshes": 405,
+      "materials": 203,
+      "textures": 68,
+      "heapMB": 274.43,
+      "atmosphere": {
+        "atmosphereId": "atmosphere_floor_01_aethelgard",
+        "mapId": "floor_01_aethelgard",
+        "activeBiome": "SANCTUARY_CAPITAL",
+        "timeOfDay": 22.5,
+        "isNight": true,
+        "weather": "CLEAR",
+        "allowOutdoorWeather": true,
+        "skyMeshCount": 3,
+        "particleSystemCount": 6,
+        "activeParticleBudget": 125,
+        "fogDensity": 0.0018,
+        "sunIntensity": 0,
+        "hemiIntensity": 0.307,
+        "audio": {
+          "initialized": false,
+          "muted": false,
+          "masterVolume": 0.35,
+          "activeBiome": "SANCTUARY_CAPITAL",
+          "layerGains": {
+            "city": 0.25,
+            "forest": 0,
+            "wind": 0.23000000000000004,
+            "birds": 0,
+            "water": 0.176,
+            "ruins": 0,
+            "weather": 0
+          }
+        }
+      }
+    },
+    {
+      "label": "Lumina Forest",
+      "mode": "1P",
+      "frames": 157,
+      "fpsAvg": 93.2,
+      "fpsMin": 47.6,
+      "frameTimeMs": 10.73,
+      "meshes": 1187,
+      "activeMeshes": 195,
+      "materials": 203,
+      "textures": 68,
+      "heapMB": 271.73,
+      "atmosphere": {
+        "atmosphereId": "atmosphere_floor_01_aethelgard",
+        "mapId": "floor_01_aethelgard",
+        "activeBiome": "LUMINA_MYSTIC_FOREST",
+        "timeOfDay": 13.5,
+        "isNight": false,
+        "weather": "CLEAR",
+        "allowOutdoorWeather": true,
+        "skyMeshCount": 3,
+        "particleSystemCount": 6,
+        "activeParticleBudget": 170,
+        "fogDensity": 0.0032,
+        "sunIntensity": 1,
+        "hemiIntensity": 0.342,
+        "audio": {
+          "initialized": false,
+          "muted": false,
+          "masterVolume": 0.35,
+          "activeBiome": "LUMINA_MYSTIC_FOREST",
+          "layerGains": {
+            "city": 0,
+            "forest": 0.55,
+            "wind": 0.23000000000000004,
+            "birds": 0.28,
+            "water": 0.176,
+            "ruins": 0,
+            "weather": 0
+          }
+        }
+      }
+    },
+    {
+      "label": "Emerald Outskirts",
+      "mode": "1P",
+      "frames": 131,
+      "fpsAvg": 77.2,
+      "fpsMin": 45,
+      "frameTimeMs": 12.96,
+      "meshes": 1187,
+      "activeMeshes": 282,
+      "materials": 203,
+      "textures": 68,
+      "heapMB": 279.43,
+      "atmosphere": {
+        "atmosphereId": "atmosphere_floor_01_aethelgard",
+        "mapId": "floor_01_aethelgard",
+        "activeBiome": "EMERALD_OUTSKIRTS",
+        "timeOfDay": 13.5,
+        "isNight": false,
+        "weather": "CLEAR",
+        "allowOutdoorWeather": true,
+        "skyMeshCount": 3,
+        "particleSystemCount": 6,
+        "activeParticleBudget": 105,
+        "fogDensity": 0.0021,
+        "sunIntensity": 1,
+        "hemiIntensity": 0.279,
+        "audio": {
+          "initialized": false,
+          "muted": false,
+          "masterVolume": 0.35,
+          "activeBiome": "EMERALD_OUTSKIRTS",
+          "layerGains": {
+            "city": 0,
+            "forest": 0.22,
+            "wind": 0.23000000000000004,
+            "birds": 0.28,
+            "water": 0.176,
+            "ruins": 0,
+            "weather": 0
+          }
+        }
+      }
+    },
+    {
+      "label": "Rain",
+      "mode": "1P",
+      "frames": 130,
+      "fpsAvg": 75.6,
+      "fpsMin": 49,
+      "frameTimeMs": 13.23,
+      "meshes": 1187,
+      "activeMeshes": 282,
+      "materials": 203,
+      "textures": 68,
+      "heapMB": 271.07,
+      "atmosphere": {
+        "atmosphereId": "atmosphere_floor_01_aethelgard",
+        "mapId": "floor_01_aethelgard",
+        "activeBiome": "EMERALD_OUTSKIRTS",
+        "timeOfDay": 13.5,
+        "isNight": false,
+        "weather": "HEAVY_RAIN",
+        "allowOutdoorWeather": true,
+        "skyMeshCount": 3,
+        "particleSystemCount": 6,
+        "activeParticleBudget": 220,
+        "fogDensity": 0.00367,
+        "sunIntensity": 1,
+        "hemiIntensity": 0.279,
+        "audio": {
+          "initialized": false,
+          "muted": false,
+          "masterVolume": 0.35,
+          "activeBiome": "EMERALD_OUTSKIRTS",
+          "layerGains": {
+            "city": 0,
+            "forest": 0.22,
+            "wind": 0.509,
+            "birds": 0,
+            "water": 0.176,
+            "ruins": 0,
+            "weather": 0.65
+          }
+        }
+      }
+    },
+    {
+      "label": "Fog",
+      "mode": "1P",
+      "frames": 131,
+      "fpsAvg": 77.4,
+      "fpsMin": 45.7,
+      "frameTimeMs": 12.92,
+      "meshes": 1187,
+      "activeMeshes": 283,
+      "materials": 203,
+      "textures": 68,
+      "heapMB": 277.61,
+      "atmosphere": {
+        "atmosphereId": "atmosphere_floor_01_aethelgard",
+        "mapId": "floor_01_aethelgard",
+        "activeBiome": "EMERALD_OUTSKIRTS",
+        "timeOfDay": 13.5,
+        "isNight": false,
+        "weather": "FOG",
+        "allowOutdoorWeather": true,
+        "skyMeshCount": 3,
+        "particleSystemCount": 6,
+        "activeParticleBudget": 105,
+        "fogDensity": 0.00493,
+        "sunIntensity": 1,
+        "hemiIntensity": 0.279,
+        "audio": {
+          "initialized": false,
+          "muted": false,
+          "masterVolume": 0.35,
+          "activeBiome": "EMERALD_OUTSKIRTS",
+          "layerGains": {
+            "city": 0,
+            "forest": 0.22,
+            "wind": 0.21200000000000002,
+            "birds": 0.28,
+            "water": 0.176,
+            "ruins": 0,
+            "weather": 0
+          }
+        }
+      }
+    },
+    {
+      "label": "Ancient Ruins",
+      "mode": "1P",
+      "frames": 175,
+      "fpsAvg": 100.7,
+      "fpsMin": 58.8,
+      "frameTimeMs": 9.93,
+      "meshes": 1187,
+      "activeMeshes": 132,
+      "materials": 203,
+      "textures": 68,
+      "heapMB": 283.76,
+      "atmosphere": {
+        "atmosphereId": "atmosphere_floor_01_aethelgard",
+        "mapId": "floor_01_aethelgard",
+        "activeBiome": "ANCIENT_RUINS",
+        "timeOfDay": 17.75,
+        "isNight": false,
+        "weather": "CLEAR",
+        "allowOutdoorWeather": true,
+        "skyMeshCount": 3,
+        "particleSystemCount": 6,
+        "activeParticleBudget": 105,
+        "fogDensity": 0.0034,
+        "sunIntensity": 0.7,
+        "hemiIntensity": 0.292,
+        "audio": {
+          "initialized": false,
+          "muted": false,
+          "masterVolume": 0.35,
+          "activeBiome": "ANCIENT_RUINS",
+          "layerGains": {
+            "city": 0,
+            "forest": 0,
+            "wind": 0.23000000000000004,
+            "birds": 0,
+            "water": 0.176,
+            "ruins": 0.48,
+            "weather": 0
+          }
+        }
+      }
+    },
+    {
+      "label": "Full Floor 1",
+      "mode": "1P",
+      "frames": 103,
+      "fpsAvg": 59.5,
+      "fpsMin": 36.1,
+      "frameTimeMs": 16.81,
+      "meshes": 1187,
+      "activeMeshes": 437,
+      "materials": 203,
+      "textures": 68,
+      "heapMB": 278.23,
+      "atmosphere": {
+        "atmosphereId": "atmosphere_floor_01_aethelgard",
+        "mapId": "floor_01_aethelgard",
+        "activeBiome": "EMERALD_OUTSKIRTS",
+        "timeOfDay": 13.5,
+        "isNight": false,
+        "weather": "CLEAR",
+        "allowOutdoorWeather": true,
+        "skyMeshCount": 3,
+        "particleSystemCount": 6,
+        "activeParticleBudget": 105,
+        "fogDensity": 0.0021,
+        "sunIntensity": 1,
+        "hemiIntensity": 0.279,
+        "audio": {
+          "initialized": false,
+          "muted": false,
+          "masterVolume": 0.35,
+          "activeBiome": "EMERALD_OUTSKIRTS",
+          "layerGains": {
+            "city": 0,
+            "forest": 0.22,
+            "wind": 0.23000000000000004,
+            "birds": 0.28,
+            "water": 0.176,
+            "ruins": 0,
+            "weather": 0
+          }
+        }
+      }
+    }
+  ],
+  "results": [
+    {
+      "id": "AB01",
+      "name": "AtmosphereWorldBuilder active with sky dome, budgeted particles, 2-light budget & audio",
+      "pass": true,
+      "detail": "skyMeshes=3, particles=6(budget=115), biome=SANCTUARY_CAPITAL, weather=CLEAR"
+    },
+    {
+      "id": "AB02",
+      "name": "Day/Night transitions smoothly between City Day and City Night",
+      "pass": true,
+      "detail": "dayIsNight=false, nightIsNight=true, time=22.5"
+    },
+    {
+      "id": "AB03",
+      "name": "Weather transitions (HEAVY_RAIN & FOG) modulate rain particles, audio & atmospheric fog",
+      "pass": true,
+      "detail": "rainWeatherAudio=0.65, clearFog=0.0018, fogWeatherDensity=0.00448"
+    },
+    {
+      "id": "AB04",
+      "name": "Dungeon strictly suppresses outdoor rain & sky dome",
+      "pass": true,
+      "detail": "{\"applied\":\"CLEAR\",\"skyMeshes\":0,\"allowOutdoor\":false,\"weather\":\"CLEAR\"}"
+    },
+    {
+      "id": "AB05",
+      "name": "20-cycle Floor 1 <-> Dungeon has 0 mesh/geom/mat/tex/light/particle/collider leaks & post-GC heap plateau",
+      "pass": true,
+      "detail": "meshes=1187->1187, geom=517->517, mat=203->203, tex=68->68, lights=2, ps=6, heap=191.95->195.45MB (3.5MB)"
+    },
+    {
+      "id": "AB06",
+      "name": "Zero console errors and zero uncaught page errors",
+      "pass": true,
+      "detail": "consoleErrors=0, pageErrors=0"
+    }
+  ]
+}

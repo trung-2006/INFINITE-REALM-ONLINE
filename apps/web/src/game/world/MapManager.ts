@@ -19,6 +19,8 @@ import { buildStartingCity } from "./builders/StartingCityBuilder";
 import { buildTerrainAndBackdrop, type BuiltSectionHandles } from "./builders/TerrainBuilder";
 import type { MapConfig } from "./config/MapConfig";
 import type { CityWorldBuilder } from "../city/CityWorldBuilder";
+import { getAtmosphereDefinitionForMap } from "../environment/atmosphere/AtmosphereRegistry";
+import { AtmosphereWorldBuilder } from "../environment/atmosphere/AtmosphereWorldBuilder";
 import type { TerrainWorldBuilder } from "../terrain/TerrainWorldBuilder";
 
 export interface LoadedMapRuntime {
@@ -26,7 +28,13 @@ export interface LoadedMapRuntime {
   readonly shadowGenerator: ShadowGenerator;
   readonly terrain: TerrainWorldBuilder | null;
   readonly city: CityWorldBuilder | null;
-  readonly updateAmbient: (elapsedSeconds: number) => void;
+  readonly atmosphere: AtmosphereWorldBuilder | null;
+  readonly updateAmbient: (
+    elapsedSeconds: number,
+    playerX?: number,
+    playerY?: number,
+    playerZ?: number,
+  ) => void;
   readonly dispose: () => void;
 }
 
@@ -84,6 +92,13 @@ export class MapManager {
     shadowGenerator.useBlurExponentialShadowMap = true;
     shadowGenerator.blurKernel = 12;
 
+    // 1b. Modular Atmosphere, Lighting, Sky, Weather, Particles & Ambient Audio (Task 019-H)
+    const atmDef = getAtmosphereDefinitionForMap(mapConfig.id);
+    const activeAtmosphere = atmDef
+      ? new AtmosphereWorldBuilder(this.scene, atmDef, hemiLight, sunLight, shadowGenerator)
+      : null;
+    activeAtmosphere?.build();
+
     // 2. Shared Material Palette + Modular Zone Builders (all map colliders scoped to "map")
     const palette: WorldMaterialPalette = createWorldMaterialPalette(this.scene);
     const sections: BuiltSectionHandles[] = [];
@@ -127,7 +142,9 @@ export class MapManager {
       shadowGenerator,
       terrain: activeTerrain,
       city: activeCity,
-      updateAmbient: (elapsedSeconds: number) => {
+      atmosphere: activeAtmosphere,
+      updateAmbient: (elapsedSeconds: number, playerX = 0, playerY = 0, playerZ = 0) => {
+        activeAtmosphere?.update(playerX, playerY, playerZ, elapsedSeconds);
         for (const section of sections) {
           section.updateAmbient?.(elapsedSeconds);
         }
@@ -135,6 +152,7 @@ export class MapManager {
       dispose: () => {
         if (runtimeDisposed) return;
         runtimeDisposed = true;
+        activeAtmosphere?.dispose();
         for (const section of sections) {
           section.dispose();
         }

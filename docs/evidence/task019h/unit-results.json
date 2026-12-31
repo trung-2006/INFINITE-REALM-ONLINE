@@ -1,0 +1,42 @@
+{
+  "total": 6,
+  "passed": 6,
+  "results": [
+    {
+      "id": "AT01",
+      "name": "AtmosphereRegistry & biome resolver map all 4 Floor 1 biomes + Dungeon",
+      "pass": true,
+      "detail": "f1=atmosphere_floor_01_aethelgard, dng=atmosphere_dungeon_aethelgard_ruins, biomesOk=true"
+    },
+    {
+      "id": "AT02",
+      "name": "Each Floor 1 biome has distinct lighting, fog, and sky identity",
+      "pass": true,
+      "detail": "uniqueFogColors=4/4, uniqueSunTints=4/4"
+    },
+    {
+      "id": "AT03",
+      "name": "Weather supports CLEAR/CLOUDY/LIGHT_RAIN/HEAVY_RAIN/FOG/WIND and suppresses rain in Dungeon & Indoors",
+      "pass": true,
+      "detail": "overworld=CLEAR,CLOUDY,LIGHT_RAIN,HEAVY_RAIN,FOG,WIND, dungeonRain=CLEAR, indoorRain=CLEAR"
+    },
+    {
+      "id": "AT04",
+      "name": "AmbientAudioManager supports zone layers, water distance attenuation, rain ambience, volume/mute & idempotent dispose",
+      "pass": true,
+      "detail": "fountainWater=0.45, farWater=0, forest=0.55, rain=0.358"
+    },
+    {
+      "id": "AT05",
+      "name": "Dungeon atmosphere config disables outdoor sky dome & outdoor weather",
+      "pass": true,
+      "detail": "allowSkyDome=false, allowOutdoorWeather=false"
+    },
+    {
+      "id": "AT06",
+      "name": "Zero circular imports across atmosphere subsystem modules",
+      "pass": true,
+      "detail": "modules=9, hasCycle=false"
+    }
+  ]
+}

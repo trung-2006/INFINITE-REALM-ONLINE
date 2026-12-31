@@ -71,6 +71,10 @@ export class WorldManager {
     return this.activeMapRuntime?.city ?? null;
   }
 
+  public getAtmosphereBuilder() {
+    return this.activeMapRuntime?.atmosphere ?? null;
+  }
+
   public getDefaultSpawn(): SpawnPointConfig {
     const spawn = this.spawnManager.getDefaultSpawn();
     if (!spawn) {
@@ -91,8 +95,13 @@ export class WorldManager {
     return this.zoneManager.onZoneChange(listener);
   }
 
-  public update(playerX: number, playerZ: number, elapsedSeconds: number): WorldUpdateSnapshot {
-    this.activeMapRuntime?.updateAmbient(elapsedSeconds);
+  public update(
+    playerX: number,
+    playerZ: number,
+    elapsedSeconds: number,
+    playerY = 0,
+  ): WorldUpdateSnapshot {
+    this.activeMapRuntime?.updateAmbient(elapsedSeconds, playerX, playerY, playerZ);
     const zone = this.zoneManager.updatePlayerPosition(playerX, playerZ);
     const map = this.getActiveMapConfig();
     const nearbyInteraction = this.findNearbyInteraction(map, playerX, playerZ);
