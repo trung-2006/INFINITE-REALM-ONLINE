@@ -221,8 +221,10 @@ export function getFloor1TerrainHeightAt(
     }
   }
 
-  // 7. Gameplay-safe flatten masks (preserve Task 017 runtime coordinates at y = 0)
+  // 7. Gameplay-safe flatten masks (preserve Task 017 runtime coordinates at y = 0
+  //    and flatten the full 700m x 700m Sanctuary Capital plateau z <= 26 without affecting z > 34)
   const cityMask = rectFlattenMask(x, z, -42, 42, -36, 38, 9);
+  const sanctuaryCapitalPlateauMask = rectFlattenMask(x, z, -352, 352, -670, 26, 6);
   const roadX = getMerchantRoadX(z);
   const roadMask =
     z >= -36 && z <= 132
@@ -237,6 +239,7 @@ export function getFloor1TerrainHeightAt(
 
   const flatten = Math.max(
     cityMask,
+    sanctuaryCapitalPlateauMask,
     roadMask,
     pondMask,
     windmillMask,

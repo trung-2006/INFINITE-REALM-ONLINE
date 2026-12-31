@@ -39,7 +39,7 @@ export const FLOOR_01_ZONES: readonly ZoneConfig[] = [
     name: "Sanctuary Plaza",
     subtitle: "Thành Khởi Đầu · Tầng 1",
     priority: 10,
-    bounds: { minX: -35, maxX: 35, minZ: -34, maxZ: 34 },
+    bounds: { minX: -350, maxX: 350, minZ: -668, maxZ: 34 },
     spawnPoint: {
       id: "spawn_starting_city",
       zoneId: "STARTING_CITY",
@@ -54,7 +54,7 @@ export const FLOOR_01_ZONES: readonly ZoneConfig[] = [
     name: "Emerald Outskirts",
     subtitle: "Ngoại Ô Thảo Nguyên · Tầng 1",
     priority: 20,
-    bounds: { minX: -70, maxX: 70, minZ: -34, maxZ: 70 },
+    bounds: { minX: -70, maxX: 70, minZ: 34, maxZ: 70 },
     spawnPoint: {
       id: "spawn_outskirts",
       zoneId: "OUTSKIRTS",

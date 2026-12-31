@@ -1,4 +1,12 @@
-import type { ComputedFinalStatsDTO, EquipmentSlotDTO, PersistedBaseStatsDTO } from "@infinite-realm/shared";
+import {
+  FLOOR_01_CITY_BOX_COLLIDERS,
+  FLOOR_01_CITY_CYLINDER_COLLIDERS,
+  FLOOR_01_CITY_PLATFORMS,
+  FLOOR_01_PLAYABLE_BOUNDS,
+  type ComputedFinalStatsDTO,
+  type EquipmentSlotDTO,
+  type PersistedBaseStatsDTO,
+} from "@infinite-realm/shared";
 
 export interface SimWorldBounds {
   readonly minX: number;
@@ -71,12 +79,7 @@ export const PROGRESSION_RULES = {
   npcInteractRange: 5.5,
 } as const;
 
-export const FLOOR_01_BOUNDS: SimWorldBounds = {
-  minX: -64,
-  maxX: 64,
-  minZ: -30,
-  maxZ: 124.0,
-};
+export const FLOOR_01_BOUNDS: SimWorldBounds = FLOOR_01_PLAYABLE_BOUNDS;
 
 export const DUNGEON_BOUNDS: SimWorldBounds = {
   minX: -22.5,
@@ -86,27 +89,12 @@ export const DUNGEON_BOUNDS: SimWorldBounds = {
 };
 
 /**
- * Exact major structural colliders from Floor 1 — Aethelgard (Task 005 / 005-B):
- * City perimeter walls, 6 buildings, clock tower, fountain, north gate towers,
- * dungeon gate pillars, threshold, cliffs, pond & windmill.
- * Used identically for both server movement collision and combat Line-Of-Sight checks!
+ * Shared Floor 1 structural colliders:
+ * - All Sanctuary Capital colliders from @infinite-realm/shared (100% client/server parity across all 8 districts)
+ * - Dungeon Gate pillars, threshold & cliffs (gateZ = 123.1)
  */
 export const FLOOR_01_BOX_COLLIDERS: readonly SimBoxCollider[] = [
-  // Clock Tower (x=-17, z=15, 6x6)
-  { id: "clock_tower", minX: -20, maxX: -14, minZ: 12, maxZ: 18, maxY: 22 },
-  // 6 Fantasy Buildings (rotated footprints matching StartingCityBuilder.ts)
-  { id: "building_guild_hall", minX: 16.05, maxX: 23.95, minZ: 10.15, maxZ: 19.85, maxY: 9.2 },
-  { id: "building_adventurer_inn", minX: -23.65, maxX: -16.35, minZ: -15.55, maxZ: -6.45, maxY: 8.8 },
-  { id: "building_apothecary_forge", minX: 16.55, maxX: 23.45, minZ: -15.25, maxZ: -6.75, maxY: 8.5 },
-  { id: "building_arcane_library", minX: -27.75, maxX: -20.25, minZ: -1.95, maxZ: 5.95, maxY: 9.4 },
-  { id: "building_merchant_pavilion", minX: 20.45, maxX: 27.55, minZ: -1.95, maxZ: 5.95, maxY: 8.4 },
-  { id: "building_south_watchhouse", minX: -15.05, maxX: -6.95, minZ: -26.15, maxZ: -19.85, maxY: 8.6 },
-  // City Perimeter Curtain Walls (z=32 north wings leave 9.2m open road at x in [-9, +9])
-  { id: "wall_north_w", minX: -34.0, maxX: -9.0, minZ: 30.9, maxZ: 33.1, maxY: 6.7 },
-  { id: "wall_north_e", minX: 9.0, maxX: 34.0, minZ: 30.9, maxZ: 33.1, maxY: 6.7 },
-  { id: "wall_west", minX: -35.1, maxX: -32.9, minZ: -30.0, maxZ: 32.0, maxY: 6.7 },
-  { id: "wall_east", minX: 32.9, maxX: 35.1, minZ: -30.0, maxZ: 32.0, maxY: 6.7 },
-  { id: "wall_south", minX: -34.0, maxX: 34.0, minZ: -31.1, maxZ: -28.9, maxY: 5.9 },
+  ...FLOOR_01_CITY_BOX_COLLIDERS,
   // Dungeon Gate Pillars, Threshold & Cliffs (gateZ = 123.1)
   { id: "dungeon_pillar_W", minX: -7.5, maxX: -3.9, minZ: 121.3, maxZ: 124.9, maxY: 12 },
   { id: "dungeon_pillar_E", minX: 3.9, maxX: 7.5, minZ: 121.3, maxZ: 124.9, maxY: 12 },
@@ -116,9 +104,7 @@ export const FLOOR_01_BOX_COLLIDERS: readonly SimBoxCollider[] = [
 ];
 
 export const FLOOR_01_CYLINDER_COLLIDERS: readonly SimCylinderCollider[] = [
-  { id: "city_fountain", x: 0, z: 2, radius: 2.75, maxY: 4.5 },
-  { id: "north_gate_tower_W", x: -6.8, z: 32, radius: 2.35, maxY: 12 },
-  { id: "north_gate_tower_E", x: 6.8, z: 32, radius: 2.35, maxY: 12 },
+  ...FLOOR_01_CITY_CYLINDER_COLLIDERS,
   { id: "outskirts_pond", x: -20.2, z: 51, radius: 6.4, maxY: 2 },
   { id: "meadow_windmill", x: 24, z: 48, radius: 3.0, maxY: 12 },
   { id: "mystic_shrine_altar", x: 20, z: 88, radius: 0.85, maxY: 3.0 },
@@ -129,9 +115,7 @@ export const FLOOR_01_CYLINDER_COLLIDERS: readonly SimCylinderCollider[] = [
 ];
 
 export const FLOOR_01_PLATFORMS: readonly SimWalkablePlatform[] = [
-  { id: "overlook_step1", minX: 9.1, maxX: 13.9, minZ: -17.0, maxZ: -15.4, topY: 0.45, maxStepUp: 0.46 },
-  { id: "overlook_step2", minX: 9.1, maxX: 13.9, minZ: -19.0, maxZ: -17.0, topY: 0.9, maxStepUp: 0.46 },
-  { id: "overlook_deck", minX: 8.1, maxX: 14.9, minZ: -24.0, maxZ: -19.0, topY: 1.35, maxStepUp: 0.46 },
+  ...FLOOR_01_CITY_PLATFORMS,
   { id: "mystic_shrine_dais", minX: 16.5, maxX: 23.5, minZ: 84.5, maxZ: 91.5, topY: 0.45, maxStepUp: 0.46, cylinderRadius: 3.5 },
 ];
 
@@ -170,8 +154,8 @@ export interface SimZoneDef {
 }
 
 export const FLOOR_01_ZONE_DEFS: readonly SimZoneDef[] = [
-  { id: "STARTING_CITY", priority: 10, bounds: { minX: -35, maxX: 35, minZ: -34, maxZ: 34 } },
-  { id: "OUTSKIRTS", priority: 20, bounds: { minX: -70, maxX: 70, minZ: -34, maxZ: 70 } },
+  { id: "STARTING_CITY", priority: 10, bounds: { minX: -350, maxX: 350, minZ: -668, maxZ: 34 } },
+  { id: "OUTSKIRTS", priority: 20, bounds: { minX: -70, maxX: 70, minZ: 34, maxZ: 70 } },
   { id: "MYSTIC_FOREST", priority: 30, bounds: { minX: -70, maxX: 70, minZ: 70, maxZ: 106 } },
   { id: "DUNGEON_GATE", priority: 40, bounds: { minX: -70, maxX: 70, minZ: 106, maxZ: 136 } },
 ];

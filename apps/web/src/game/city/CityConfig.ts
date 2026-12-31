@@ -1,133 +1,141 @@
-import type { BoxCollider, CylinderCollider, WalkablePlatform } from "../physics/GroundPhysics";
+import {
+  FLOOR_01_CITY_BOX_COLLIDERS,
+  FLOOR_01_CITY_BUILDING_BLUEPRINTS,
+  FLOOR_01_CITY_CYLINDER_COLLIDERS,
+  FLOOR_01_CITY_DISTRICTS,
+  FLOOR_01_CITY_FOOTPRINT,
+  FLOOR_01_CITY_PLATFORMS,
+  FLOOR_01_CITY_SEED,
+  type SharedCityBuildingBlueprint,
+  type SharedCityDistrictId,
+} from "@infinite-realm/shared";
 import type {
-  CityBuildingArchetype,
   CityBuildingSpec,
   CityDefinition,
   CityDistrictDef,
-  CityDistrictId,
   CityInteriorSlot,
   CityLandmarkSpec,
   CityMaterialKey,
-  CityRoofStyle,
   CityStreetSpec,
 } from "./CityTypes";
 
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-const FLOOR_01_DISTRICTS: readonly CityDistrictDef[] = [
-  {
-    id: "CENTRAL_PLAZA",
-    name: "Sanctuary Central Plaza",
-    displayName: "Sanctuary Central Plaza",
-    role: "Player spawn, Sun Fountain, main crossroads, NPC Aeliana",
-    bounds: { minX: -34, maxX: 34, minZ: -30, maxZ: 32 },
-    centerX: 0,
-    centerZ: 1,
+const DISTRICT_PALETTES: Readonly<
+  Record<
+    SharedCityDistrictId,
+    {
+      readonly primaryRoofMat: CityMaterialKey;
+      readonly secondaryRoofMat: CityMaterialKey;
+      readonly wallMat: CityMaterialKey;
+      readonly roofChoices: readonly CityMaterialKey[];
+      readonly wallChoices: readonly CityMaterialKey[];
+    }
+  >
+> = {
+  CENTRAL_PLAZA: {
     primaryRoofMat: "roof_royal_blue",
     secondaryRoofMat: "roof_crimson",
     wallMat: "plaster_timber",
-    isPlayableCore: true,
+    roofChoices: ["roof_royal_blue", "roof_crimson", "roof_emerald"],
+    wallChoices: ["limestone_ivory", "plaster_timber", "forge_brick"],
   },
-  {
-    id: "GATE_DISTRICT",
-    name: "Northern Bastion & Gate District",
-    displayName: "North Gate & Bastion",
-    role: "Monumental North Gate to Emerald Outskirts, watchtowers, defensive walls",
-    bounds: { minX: -120, maxX: 120, minZ: 14, maxZ: 32 },
-    centerX: 0,
-    centerZ: 24,
+  GATE_DISTRICT: {
     primaryRoofMat: "roof_royal_blue",
     secondaryRoofMat: "roof_slate",
     wallMat: "limestone_ivory",
-    isPlayableCore: false,
+    roofChoices: ["roof_royal_blue", "roof_slate"],
+    wallChoices: ["limestone_ivory", "stone_dark"],
   },
-  {
-    id: "CRAFTING_DISTRICT",
-    name: "Sunfire Crafting & Forge Quarter",
-    displayName: "Crafting & Forge Quarter",
-    role: "Blacksmith workshops, foundries, apothecaries, NPC Blacksmith",
-    bounds: { minX: 44, maxX: 280, minZ: -62, maxZ: 22 },
-    centerX: 150,
-    centerZ: -20,
+  CRAFTING_DISTRICT: {
     primaryRoofMat: "roof_slate",
     secondaryRoofMat: "roof_crimson",
     wallMat: "forge_brick",
-    isPlayableCore: false,
+    roofChoices: ["roof_slate", "roof_crimson", "roof_ochre"],
+    wallChoices: ["forge_brick", "stone_dark", "plaster_timber"],
   },
-  {
-    id: "COMMERCIAL_DISTRICT",
-    name: "Dawnmarket Commercial District",
-    displayName: "Dawnmarket District",
-    role: "Grand Market Hall, merchant guilds, striped trade stalls, warehouses",
-    bounds: { minX: 26, maxX: 285, minZ: -165, maxZ: -64 },
-    centerX: 125,
-    centerZ: -112,
+  COMMERCIAL_DISTRICT: {
     primaryRoofMat: "roof_crimson",
     secondaryRoofMat: "roof_ochre",
     wallMat: "plaster_timber",
-    isPlayableCore: false,
+    roofChoices: ["roof_crimson", "roof_ochre", "roof_emerald"],
+    wallChoices: ["plaster_timber", "limestone_ivory"],
   },
-  {
-    id: "GUILD_DISTRICT",
-    name: "Hall of Oaths Guild Quarter",
-    displayName: "Guild Quarter",
-    role: "Adventurer Guild cloisters, Arcane Library, NPC Scholar, training halls",
-    bounds: { minX: -205, maxX: -44, minZ: -120, maxZ: 18 },
-    centerX: -120,
-    centerZ: -52,
+  GUILD_DISTRICT: {
     primaryRoofMat: "roof_royal_blue",
     secondaryRoofMat: "roof_emerald",
     wallMat: "limestone_ivory",
-    isPlayableCore: false,
+    roofChoices: ["roof_royal_blue", "roof_emerald", "roof_slate"],
+    wallChoices: ["limestone_ivory", "plaster_timber"],
   },
-  {
-    id: "RESIDENTIAL_DISTRICT",
-    name: "Garden Terraces Residential Quarter",
-    displayName: "Residential Quarter",
-    role: "Multi-story timber townhouses, inns, cobblestone alleys, neighborhood squares",
-    bounds: { minX: -328, maxX: -185, minZ: -240, maxZ: 16 },
-    centerX: -256,
-    centerZ: -112,
+  RESIDENTIAL_DISTRICT: {
     primaryRoofMat: "roof_ochre",
     secondaryRoofMat: "roof_crimson",
     wallMat: "plaster_timber",
-    isPlayableCore: false,
+    roofChoices: ["roof_ochre", "roof_crimson", "roof_emerald", "roof_slate"],
+    wallChoices: ["plaster_timber", "limestone_ivory"],
   },
-  {
-    id: "CATHEDRAL_DISTRICT",
-    name: "Cathedral of Dawn Sacred Quarter",
-    displayName: "Cathedral Quarter",
-    role: "Cathedral of Dawn, Dawn Obelisk, monastic chapels, sacred forecourt",
-    bounds: { minX: -185, maxX: -52, minZ: -295, maxZ: -130 },
-    centerX: -122,
-    centerZ: -208,
+  CATHEDRAL_DISTRICT: {
     primaryRoofMat: "roof_slate",
     secondaryRoofMat: "roof_royal_blue",
     wallMat: "limestone_ivory",
-    isPlayableCore: false,
+    roofChoices: ["roof_slate", "roof_royal_blue"],
+    wallChoices: ["limestone_ivory"],
   },
-  {
-    id: "ROYAL_DISTRICT",
-    name: "Dawnspire Royal Citadel District",
-    displayName: "Royal Citadel District",
-    role: "Dawnspire Citadel (Grand Castle), City Hall, Royal Avenue, aristocratic keeps",
-    bounds: { minX: -155, maxX: 255, minZ: -338, maxZ: -172 },
-    centerX: 25,
-    centerZ: -245,
+  ROYAL_DISTRICT: {
     primaryRoofMat: "roof_royal_blue",
     secondaryRoofMat: "roof_emerald",
     wallMat: "limestone_ivory",
-    isPlayableCore: false,
+    roofChoices: ["roof_royal_blue", "roof_emerald", "roof_slate"],
+    wallChoices: ["limestone_ivory"],
   },
-];
+};
+
+const FLOOR_01_DISTRICTS: readonly CityDistrictDef[] = FLOOR_01_CITY_DISTRICTS.map((d) => {
+  const pal = DISTRICT_PALETTES[d.id];
+  return {
+    id: d.id,
+    name: d.name,
+    displayName: d.displayName,
+    role: d.role,
+    bounds: d.bounds,
+    centerX: d.centerX,
+    centerZ: d.centerZ,
+    primaryRoofMat: pal.primaryRoofMat,
+    secondaryRoofMat: pal.secondaryRoofMat,
+    wallMat: pal.wallMat,
+    isPlayableCore: d.isPlayableCore,
+  };
+});
+
+function blueprintToBuildingSpec(b: SharedCityBuildingBlueprint): CityBuildingSpec {
+  const pal = DISTRICT_PALETTES[b.districtId];
+  return {
+    id: b.id,
+    districtId: b.districtId,
+    archetype: b.archetype,
+    x: b.x,
+    z: b.z,
+    width: b.width,
+    depth: b.depth,
+    floors: b.floors,
+    floorHeight: b.floorHeight,
+    rotY: b.rotY,
+    roofStyle: b.roofStyle,
+    roofMat: pal.roofChoices[b.roofVariant % pal.roofChoices.length]!,
+    wallMat: pal.wallChoices[b.wallVariant % pal.wallChoices.length]!,
+    hasAwning: b.hasAwning,
+    hasBalcony: b.hasBalcony,
+    hasChimney: b.hasChimney,
+    hasDormers: b.hasDormers,
+    hasTowerAnnex: b.hasTowerAnnex,
+    hasButtresses: b.hasButtresses,
+    castShadow: b.isPlayableCore,
+    registerCollider: true,
+    colliderId: `building_${b.id}`,
+  };
+}
+
+const FLOOR_01_BUILDINGS: readonly CityBuildingSpec[] =
+  FLOOR_01_CITY_BUILDING_BLUEPRINTS.map(blueprintToBuildingSpec);
 
 const FLOOR_01_LANDMARKS: readonly CityLandmarkSpec[] = [
   {
@@ -181,7 +189,7 @@ const FLOOR_01_LANDMARKS: readonly CityLandmarkSpec[] = [
     kind: "GRAND_CASTLE",
     districtId: "ROYAL_DISTRICT",
     x: 0,
-    z: -258,
+    z: -560,
     isPlayableCore: false,
   },
   {
@@ -189,8 +197,8 @@ const FLOOR_01_LANDMARKS: readonly CityLandmarkSpec[] = [
     name: "Cathedral of Dawn",
     kind: "CATHEDRAL",
     districtId: "CATHEDRAL_DISTRICT",
-    x: -125,
-    z: -210,
+    x: -145,
+    z: -425,
     isPlayableCore: false,
   },
   {
@@ -198,8 +206,8 @@ const FLOOR_01_LANDMARKS: readonly CityLandmarkSpec[] = [
     name: "Dawnmarket Grand Hall",
     kind: "MAIN_MARKET_HALL",
     districtId: "COMMERCIAL_DISTRICT",
-    x: 85,
-    z: -95,
+    x: 115,
+    z: -235,
     isPlayableCore: false,
   },
   {
@@ -207,8 +215,8 @@ const FLOOR_01_LANDMARKS: readonly CityLandmarkSpec[] = [
     name: "Aethelgard City Hall & Archives",
     kind: "CITY_HALL",
     districtId: "ROYAL_DISTRICT",
-    x: 105,
-    z: -225,
+    x: 145,
+    z: -460,
     isPlayableCore: false,
   },
   {
@@ -216,8 +224,8 @@ const FLOOR_01_LANDMARKS: readonly CityLandmarkSpec[] = [
     name: "Monument of the First Dawn",
     kind: "DAWN_OBELISK",
     districtId: "CATHEDRAL_DISTRICT",
-    x: -85,
-    z: -158,
+    x: -105,
+    z: -335,
     isPlayableCore: false,
   },
 ];
@@ -253,20 +261,20 @@ const FLOOR_01_STREETS: readonly CityStreetSpec[] = [
     districtId: "CENTRAL_PLAZA",
     x: 0,
     z: 2,
-    width: 48,
-    length: 6.8,
+    width: 640,
+    length: 8.2,
     y: 0.015,
     mat: "cobble_plaza",
   },
-  // Grand Royal Avenue connecting Central Plaza South Gate to Dawnspire Citadel
+  // Grand Royal Avenue connecting Central Plaza South Archway (z=-30) to Dawnspire Citadel (z=-500)
   {
     id: "royalGrandAvenue",
     kind: "GRAND_AVENUE",
     districtId: "ROYAL_DISTRICT",
     x: 0,
-    z: -120,
-    width: 20,
-    length: 175,
+    z: -268,
+    width: 22,
+    length: 476,
     y: 0.022,
     mat: "cobble_plaza",
   },
@@ -276,35 +284,47 @@ const FLOOR_01_STREETS: readonly CityStreetSpec[] = [
     kind: "PLAZA",
     districtId: "ROYAL_DISTRICT",
     x: 0,
-    z: -195,
-    width: 72,
-    length: 72,
-    radius: 36,
+    z: -485,
+    width: 84,
+    length: 84,
+    radius: 42,
     y: 0.026,
     mat: "cobble_plaza",
   },
-  // East-West Grand Ring Road (z = -45)
+  // Northern Ring Road (z = -48, connects Crafting <-> Royal Ave <-> Guild <-> Residential)
   {
-    id: "grandCrossRoadOuter",
+    id: "grandCrossRoadNorth",
     kind: "GRAND_AVENUE",
-    districtId: "COMMERCIAL_DISTRICT",
+    districtId: "CRAFTING_DISTRICT",
     x: 0,
     z: -48,
-    width: 620,
+    width: 650,
     length: 14,
     y: 0.018,
     mat: "cobble_road",
   },
-  // South Ring Road (z = -152)
+  // Mid Ring Road (z = -152, connects Commercial <-> Royal Ave <-> Guild/Residential)
+  {
+    id: "midRingRoad",
+    kind: "DISTRICT_ROAD",
+    districtId: "COMMERCIAL_DISTRICT",
+    x: 0,
+    z: -152,
+    width: 620,
+    length: 12,
+    y: 0.017,
+    mat: "cobble_road",
+  },
+  // Southern Ring Road (z = -345, connects Commercial <-> Royal Ave <-> Cathedral <-> Residential)
   {
     id: "southRingRoad",
     kind: "DISTRICT_ROAD",
     districtId: "CATHEDRAL_DISTRICT",
     x: 0,
-    z: -152,
-    width: 560,
-    length: 12,
-    y: 0.017,
+    z: -345,
+    width: 620,
+    length: 13,
+    y: 0.018,
     mat: "cobble_road",
   },
   // Market Square & Commercial Connector
@@ -312,10 +332,10 @@ const FLOOR_01_STREETS: readonly CityStreetSpec[] = [
     id: "marketSquare",
     kind: "PLAZA",
     districtId: "COMMERCIAL_DISTRICT",
-    x: 85,
-    z: -95,
-    width: 62,
-    length: 52,
+    x: 115,
+    z: -235,
+    width: 78,
+    length: 66,
     y: 0.024,
     mat: "cobble_plaza",
   },
@@ -323,23 +343,11 @@ const FLOOR_01_STREETS: readonly CityStreetSpec[] = [
     id: "marketNorthConnector",
     kind: "DISTRICT_ROAD",
     districtId: "COMMERCIAL_DISTRICT",
-    x: 85,
-    z: -70,
+    x: 115,
+    z: -128,
     width: 12,
-    length: 56,
+    length: 170,
     y: 0.019,
-    mat: "cobble_road",
-  },
-  // Crafting Forge Avenue
-  {
-    id: "craftingForgeRoad",
-    kind: "DISTRICT_ROAD",
-    districtId: "CRAFTING_DISTRICT",
-    x: 155,
-    z: -16,
-    width: 185,
-    length: 10,
-    y: 0.016,
     mat: "cobble_road",
   },
   // Guild Quarter Cloister Square
@@ -361,9 +369,9 @@ const FLOOR_01_STREETS: readonly CityStreetSpec[] = [
     kind: "DISTRICT_ROAD",
     districtId: "RESIDENTIAL_DISTRICT",
     x: -255,
-    z: -110,
-    width: 11,
-    length: 230,
+    z: -200,
+    width: 14,
+    length: 430,
     y: 0.018,
     mat: "cobble_road",
   },
@@ -371,9 +379,9 @@ const FLOOR_01_STREETS: readonly CityStreetSpec[] = [
     id: "residentialAlleyNorth",
     kind: "ALLEY",
     districtId: "RESIDENTIAL_DISTRICT",
-    x: -255,
-    z: -95,
-    width: 110,
+    x: -265,
+    z: -138,
+    width: 115,
     length: 6,
     y: 0.016,
     mat: "cobble_road",
@@ -382,9 +390,9 @@ const FLOOR_01_STREETS: readonly CityStreetSpec[] = [
     id: "residentialAlleySouth",
     kind: "ALLEY",
     districtId: "RESIDENTIAL_DISTRICT",
-    x: -255,
-    z: -185,
-    width: 110,
+    x: -265,
+    z: -264,
+    width: 115,
     length: 6,
     y: 0.016,
     mat: "cobble_road",
@@ -394,11 +402,11 @@ const FLOOR_01_STREETS: readonly CityStreetSpec[] = [
     id: "cathedralForecourt",
     kind: "PLAZA",
     districtId: "CATHEDRAL_DISTRICT",
-    x: -125,
-    z: -158,
-    width: 56,
-    length: 56,
-    radius: 28,
+    x: -145,
+    z: -365,
+    width: 60,
+    length: 60,
+    radius: 30,
     y: 0.024,
     mat: "cobble_plaza",
   },
@@ -406,462 +414,12 @@ const FLOOR_01_STREETS: readonly CityStreetSpec[] = [
     id: "cathedralApproachStairs",
     kind: "STAIRS",
     districtId: "CATHEDRAL_DISTRICT",
-    x: -125,
-    z: -175,
+    x: -145,
+    z: -386,
     width: 16,
     length: 5,
     rotY: Math.PI,
   },
-];
-
-function buildFloor01Buildings(seed: number): readonly CityBuildingSpec[] {
-  const rng = mulberry32(seed);
-  const pick = <T>(arr: readonly T[]): T => arr[Math.floor(rng() * arr.length)]!;
-
-  const list: CityBuildingSpec[] = [
-    // =========================================================================
-    // 6 Playable Core Buildings (exact footprint & collider parity with Task 005/017)
-    // =========================================================================
-    {
-      id: "guild_hall",
-      districtId: "CENTRAL_PLAZA",
-      archetype: "GUILD_HALL",
-      x: 20,
-      z: 15,
-      width: 9.2,
-      depth: 7.4,
-      floors: 2,
-      floorHeight: 2.6,
-      rotY: -Math.PI / 2,
-      roofStyle: "GABLE",
-      roofMat: "roof_royal_blue",
-      wallMat: "limestone_ivory",
-      hasAwning: true,
-      hasBalcony: true,
-      hasDormers: true,
-      hasTowerAnnex: true,
-      castShadow: true,
-      registerCollider: true,
-      colliderId: "building_guild_hall",
-    },
-    {
-      id: "adventurer_inn",
-      districtId: "CENTRAL_PLAZA",
-      archetype: "INN",
-      x: -20,
-      z: -11,
-      width: 8.6,
-      depth: 6.8,
-      floors: 2,
-      floorHeight: 2.4,
-      rotY: Math.PI / 2,
-      roofStyle: "GABLE",
-      roofMat: "roof_crimson",
-      wallMat: "plaster_timber",
-      hasAwning: true,
-      hasBalcony: true,
-      hasChimney: true,
-      hasDormers: true,
-      castShadow: true,
-      registerCollider: true,
-      colliderId: "building_adventurer_inn",
-    },
-    {
-      id: "apothecary_forge",
-      districtId: "CENTRAL_PLAZA",
-      archetype: "BLACKSMITH_WORKSHOP",
-      x: 20,
-      z: -11,
-      width: 8.0,
-      depth: 6.4,
-      floors: 2,
-      floorHeight: 2.25,
-      rotY: -Math.PI / 2,
-      roofStyle: "GABLE",
-      roofMat: "roof_emerald",
-      wallMat: "forge_brick",
-      hasAwning: true,
-      hasChimney: true,
-      castShadow: true,
-      registerCollider: true,
-      colliderId: "building_apothecary_forge",
-    },
-    {
-      id: "arcane_library",
-      districtId: "CENTRAL_PLAZA",
-      archetype: "GUILD_HALL",
-      x: -24,
-      z: 2,
-      width: 7.4,
-      depth: 7.0,
-      floors: 2,
-      floorHeight: 2.7,
-      rotY: Math.PI / 2,
-      roofStyle: "HIPPED",
-      roofMat: "roof_royal_blue",
-      wallMat: "limestone_ivory",
-      hasButtresses: true,
-      hasTowerAnnex: true,
-      castShadow: true,
-      registerCollider: true,
-      colliderId: "building_arcane_library",
-    },
-    {
-      id: "merchant_pavilion",
-      districtId: "CENTRAL_PLAZA",
-      archetype: "SHOP",
-      x: 24,
-      z: 2,
-      width: 7.4,
-      depth: 6.6,
-      floors: 2,
-      floorHeight: 2.2,
-      rotY: -Math.PI / 2,
-      roofStyle: "GABLE",
-      roofMat: "roof_crimson",
-      wallMat: "plaster_timber",
-      hasAwning: true,
-      hasDormers: true,
-      castShadow: true,
-      registerCollider: true,
-      colliderId: "building_merchant_pavilion",
-    },
-    {
-      id: "south_watchhouse",
-      districtId: "CENTRAL_PLAZA",
-      archetype: "WATCH_TOWER",
-      x: -11,
-      z: -23,
-      width: 7.6,
-      depth: 5.8,
-      floors: 2,
-      floorHeight: 2.3,
-      rotY: 0,
-      roofStyle: "HIPPED",
-      roofMat: "roof_emerald",
-      wallMat: "limestone_ivory",
-      hasChimney: true,
-      castShadow: true,
-      registerCollider: true,
-      colliderId: "building_south_watchhouse",
-    },
-  ];
-
-  const addBlock = (
-    districtId: CityDistrictId,
-    prefix: string,
-    coords: readonly [number, number, number][],
-    archetypes: readonly CityBuildingArchetype[],
-    roofs: readonly CityRoofStyle[],
-    roofMats: readonly CityMaterialKey[],
-    wallMats: readonly CityMaterialKey[],
-    sizeRange: { minW: number; maxW: number; minD: number; maxD: number; minF: number; maxF: number },
-  ): void => {
-    coords.forEach(([x, z, rotY], idx) => {
-      const archetype = pick(archetypes);
-      const w = +(sizeRange.minW + rng() * (sizeRange.maxW - sizeRange.minW)).toFixed(1);
-      const d = +(sizeRange.minD + rng() * (sizeRange.maxD - sizeRange.minD)).toFixed(1);
-      const floors =
-        sizeRange.minF + Math.floor(rng() * (sizeRange.maxF - sizeRange.minF + 1));
-      list.push({
-        id: `${prefix}_${idx}`,
-        districtId,
-        archetype,
-        x,
-        z,
-        width: w,
-        depth: d,
-        floors,
-        floorHeight: archetype === "WAREHOUSE" ? 3.2 : 3.0,
-        rotY,
-        roofStyle: pick(roofs),
-        roofMat: pick(roofMats),
-        wallMat: pick(wallMats),
-        hasAwning: archetype === "SHOP" || archetype === "INN" || rng() > 0.65,
-        hasBalcony: floors >= 2 && rng() > 0.45,
-        hasChimney: rng() > 0.35,
-        hasDormers: floors >= 2 && rng() > 0.5,
-        hasTowerAnnex:
-          archetype === "CASTLE_KEEP" || archetype === "GUILD_HALL" || rng() > 0.86,
-        hasButtresses:
-          archetype === "RELIGIOUS_CHAPEL" || archetype === "CASTLE_KEEP" || rng() > 0.82,
-      });
-    });
-  };
-
-  // 2. GATE_DISTRICT — flanking guardhouses & garrison watchtowers (z <= 22)
-  addBlock(
-    "GATE_DISTRICT",
-    "gate_garrison",
-    [
-      [-58, 16, 0],
-      [-82, 16, 0],
-      [-106, 16, 0],
-      [58, 16, 0],
-      [82, 16, 0],
-      [106, 16, 0],
-    ],
-    ["WATCH_TOWER", "CASTLE_KEEP", "WAREHOUSE"],
-    ["BATTLEMENT", "HIPPED", "SPIRE"],
-    ["roof_royal_blue", "roof_slate"],
-    ["limestone_ivory", "stone_dark"],
-    { minW: 11, maxW: 16, minD: 10, maxD: 13, minF: 2, maxF: 4 },
-  );
-
-  // 3. CRAFTING_DISTRICT — East blacksmith workshops, foundries & warehouses
-  addBlock(
-    "CRAFTING_DISTRICT",
-    "craft_forge",
-    [
-      [62, -4, Math.PI],
-      [88, -4, Math.PI],
-      [114, -4, Math.PI],
-      [142, -4, Math.PI],
-      [172, -4, Math.PI],
-      [204, -4, Math.PI],
-      [236, -4, Math.PI],
-      [62, -32, 0],
-      [90, -32, 0],
-      [120, -32, 0],
-      [152, -32, 0],
-      [184, -32, 0],
-      [216, -32, 0],
-      [248, -32, 0],
-      [145, 14, Math.PI],
-      [180, 14, Math.PI],
-      [215, 14, Math.PI],
-      [250, 14, Math.PI],
-    ],
-    ["BLACKSMITH_WORKSHOP", "WAREHOUSE", "SHOP"],
-    ["GABLE", "SHED", "HIPPED"],
-    ["roof_slate", "roof_crimson", "roof_ochre"],
-    ["forge_brick", "stone_dark", "plaster_timber"],
-    { minW: 14, maxW: 21, minD: 11, maxD: 16, minF: 1, maxF: 3 },
-  );
-
-  // 4. COMMERCIAL_DISTRICT — Southeast Dawnmarket shops, inns & trade warehouses
-  addBlock(
-    "COMMERCIAL_DISTRICT",
-    "market_bldg",
-    [
-      [38, -72, Math.PI / 2],
-      [38, -96, Math.PI / 2],
-      [38, -122, Math.PI / 2],
-      [130, -72, -Math.PI / 2],
-      [130, -96, -Math.PI / 2],
-      [130, -122, -Math.PI / 2],
-      [162, -74, 0],
-      [192, -74, 0],
-      [224, -74, 0],
-      [256, -74, 0],
-      [162, -108, Math.PI],
-      [192, -108, Math.PI],
-      [224, -108, Math.PI],
-      [256, -108, Math.PI],
-      [56, -134, 0],
-      [86, -134, 0],
-      [116, -134, 0],
-      [154, -136, 0],
-      [190, -136, 0],
-      [226, -136, 0],
-      [260, -136, 0],
-    ],
-    ["SHOP", "INN", "MULTI_FLOOR_TOWNHOUSE", "WAREHOUSE"],
-    ["GABLE", "HIPPED"],
-    ["roof_crimson", "roof_ochre", "roof_emerald"],
-    ["plaster_timber", "limestone_ivory"],
-    { minW: 12, maxW: 19, minD: 10, maxD: 15, minF: 2, maxF: 4 },
-  );
-
-  // 5. GUILD_DISTRICT — Southwest Hall of Oaths cloisters & scholar academies
-  addBlock(
-    "GUILD_DISTRICT",
-    "guild_bldg",
-    [
-      [-62, -12, Math.PI],
-      [-90, -12, Math.PI],
-      [-122, -12, Math.PI],
-      [-154, -12, Math.PI],
-      [-62, -78, 0],
-      [-90, -86, 0],
-      [-122, -88, 0],
-      [-154, -84, 0],
-      [-168, -52, Math.PI / 2],
-      [-70, -52, -Math.PI / 2],
-      [-62, -114, 0],
-      [-96, -114, 0],
-      [-132, -114, 0],
-      [-164, -114, 0],
-      [-148, 12, Math.PI],
-      [-182, 12, Math.PI],
-    ],
-    ["GUILD_HALL", "RELIGIOUS_CHAPEL", "WATCH_TOWER", "MULTI_FLOOR_TOWNHOUSE"],
-    ["HIPPED", "DOME", "SPIRE", "GABLE"],
-    ["roof_royal_blue", "roof_emerald", "roof_slate"],
-    ["limestone_ivory", "plaster_timber"],
-    { minW: 13, maxW: 20, minD: 11, maxD: 16, minF: 2, maxF: 4 },
-  );
-
-  // 6. RESIDENTIAL_DISTRICT — West Garden Terraces multi-story townhouses & cozy houses
-  addBlock(
-    "RESIDENTIAL_DISTRICT",
-    "res_house",
-    [
-      [-216, -8, -Math.PI / 2],
-      [-216, -32, -Math.PI / 2],
-      [-216, -68, -Math.PI / 2],
-      [-216, -112, -Math.PI / 2],
-      [-216, -138, -Math.PI / 2],
-      [-216, -166, -Math.PI / 2],
-      [-216, -206, -Math.PI / 2],
-      [-236, -18, Math.PI / 2],
-      [-236, -68, Math.PI / 2],
-      [-236, -112, Math.PI / 2],
-      [-236, -138, Math.PI / 2],
-      [-236, -166, Math.PI / 2],
-      [-236, -208, Math.PI / 2],
-      [-276, -14, -Math.PI / 2],
-      [-276, -68, -Math.PI / 2],
-      [-276, -112, -Math.PI / 2],
-      [-276, -138, -Math.PI / 2],
-      [-276, -166, -Math.PI / 2],
-      [-276, -208, -Math.PI / 2],
-      [-308, -14, Math.PI / 2],
-      [-308, -42, Math.PI / 2],
-      [-308, -74, Math.PI / 2],
-      [-308, -112, Math.PI / 2],
-      [-308, -144, Math.PI / 2],
-      [-308, -176, Math.PI / 2],
-      [-308, -212, Math.PI / 2],
-      [-276, -242, 0],
-      [-308, -242, 0],
-      [-240, -242, 0],
-    ],
-    ["MEDIEVAL_HOUSE", "MULTI_FLOOR_TOWNHOUSE", "INN", "SHOP"],
-    ["GABLE", "HIPPED"],
-    ["roof_ochre", "roof_crimson", "roof_emerald", "roof_slate"],
-    ["plaster_timber", "limestone_ivory"],
-    { minW: 10, maxW: 16, minD: 9, maxD: 13, minF: 2, maxF: 4 },
-  );
-
-  // 7. CATHEDRAL_DISTRICT — Monastic chapels & sacred cloisters around Cathedral of Dawn
-  addBlock(
-    "CATHEDRAL_DISTRICT",
-    "cathedral_chapel",
-    [
-      [-174, -182, Math.PI / 2],
-      [-174, -218, Math.PI / 2],
-      [-174, -256, Math.PI / 2],
-      [-74, -210, -Math.PI / 2],
-      [-74, -248, -Math.PI / 2],
-      [-115, -278, 0],
-      [-150, -278, 0],
-      [-195, -278, 0],
-    ],
-    ["RELIGIOUS_CHAPEL", "GUILD_HALL", "WATCH_TOWER"],
-    ["SPIRE", "DOME", "GABLE"],
-    ["roof_slate", "roof_royal_blue"],
-    ["limestone_ivory"],
-    { minW: 14, maxW: 20, minD: 12, maxD: 16, minF: 2, maxF: 4 },
-  );
-
-  // 8. ROYAL_DISTRICT — Aristocratic manors, keeps & ministerial halls flanking Dawnspire
-  addBlock(
-    "ROYAL_DISTRICT",
-    "royal_estate",
-    [
-      [-38, -110, Math.PI / 2],
-      [-38, -142, Math.PI / 2],
-      [38, -178, -Math.PI / 2],
-      [68, -178, 0],
-      [104, -178, 0],
-      [146, -178, 0],
-      [184, -178, 0],
-      [224, -178, 0],
-      [165, -225, -Math.PI / 2],
-      [205, -225, -Math.PI / 2],
-      [245, -225, -Math.PI / 2],
-      [125, -280, 0],
-      [168, -280, 0],
-      [212, -280, 0],
-      [255, -280, 0],
-      [-92, -310, 0],
-      [92, -310, 0],
-      [-145, -315, 0],
-      [145, -315, 0],
-    ],
-    ["CASTLE_KEEP", "GUILD_HALL", "MULTI_FLOOR_TOWNHOUSE", "WATCH_TOWER"],
-    ["HIPPED", "SPIRE", "DOME", "BATTLEMENT"],
-    ["roof_royal_blue", "roof_emerald", "roof_slate"],
-    ["limestone_ivory"],
-    { minW: 15, maxW: 24, minD: 13, maxD: 18, minF: 3, maxF: 5 },
-  );
-
-  return list;
-}
-
-// =========================================================================
-// Exact Playable Colliders (12 boxes, 33 cylinders, 3 platforms = 48 total)
-// Guarantees 100% parity with ServerPhysicsWorld & Task 019-E-HF tests.
-// =========================================================================
-const PLAYABLE_BOX_COLLIDERS: readonly BoxCollider[] = [
-  { id: "clock_tower", minX: -22, maxX: -16, minZ: 12, maxZ: 18, maxY: 22 },
-  { id: "building_guild_hall", minX: 16.05, maxX: 23.95, minZ: 10.15, maxZ: 19.85, maxY: 9.2 },
-  { id: "building_adventurer_inn", minX: -23.65, maxX: -16.35, minZ: -15.55, maxZ: -6.45, maxY: 8.8 },
-  { id: "building_apothecary_forge", minX: 16.55, maxX: 23.45, minZ: -15.25, maxZ: -6.75, maxY: 8.5 },
-  { id: "building_arcane_library", minX: -27.75, maxX: -20.25, minZ: -1.95, maxZ: 5.95, maxY: 9.4 },
-  { id: "building_merchant_pavilion", minX: 20.45, maxX: 27.55, minZ: -1.95, maxZ: 5.95, maxY: 8.4 },
-  { id: "building_south_watchhouse", minX: -15.05, maxX: -6.95, minZ: -26.15, maxZ: -19.85, maxY: 8.6 },
-  { id: "wall_north_w", minX: -34, maxX: -9, minZ: 30.9, maxZ: 33.1, maxY: 6.7 },
-  { id: "wall_north_e", minX: 9, maxX: 34, minZ: 30.9, maxZ: 33.1, maxY: 6.7 },
-  { id: "wall_west", minX: -35.1, maxX: -32.9, minZ: -30, maxZ: 32, maxY: 6.7 },
-  { id: "wall_east", minX: 32.9, maxX: 35.1, minZ: -30, maxZ: 32, maxY: 6.7 },
-  { id: "wall_south", minX: -34, maxX: 34, minZ: -31.1, maxZ: -28.9, maxY: 5.9 },
-];
-
-const PLAYABLE_CYLINDER_COLLIDERS: readonly CylinderCollider[] = [
-  { id: "city_fountain", x: 0, z: 2, radius: 2.75, maxY: 4.5 },
-  { id: "north_gate_tower_W", x: -6.8, z: 32, radius: 2.35, maxY: 12 },
-  { id: "north_gate_tower_E", x: 6.8, z: 32, radius: 2.35, maxY: 12 },
-  // 14 Street Lamps
-  { id: "lamp_0", x: -5.2, z: -16, radius: 0.25, maxY: 4.0 },
-  { id: "lamp_1", x: 5.2, z: -16, radius: 0.25, maxY: 4.0 },
-  { id: "lamp_2", x: -5.2, z: -8, radius: 0.25, maxY: 4.0 },
-  { id: "lamp_3", x: 5.2, z: -8, radius: 0.25, maxY: 4.0 },
-  { id: "lamp_4", x: -11.5, z: -5, radius: 0.25, maxY: 4.0 },
-  { id: "lamp_5", x: 11.5, z: -5, radius: 0.25, maxY: 4.0 },
-  { id: "lamp_6", x: -11.5, z: 9, radius: 0.25, maxY: 4.0 },
-  { id: "lamp_7", x: 11.5, z: 9, radius: 0.25, maxY: 4.0 },
-  { id: "lamp_8", x: -5.2, z: 16, radius: 0.25, maxY: 4.0 },
-  { id: "lamp_9", x: 5.2, z: 16, radius: 0.25, maxY: 4.0 },
-  { id: "lamp_10", x: -5.2, z: 25, radius: 0.25, maxY: 4.0 },
-  { id: "lamp_11", x: 5.2, z: 25, radius: 0.25, maxY: 4.0 },
-  { id: "lamp_12", x: -16, z: 2, radius: 0.25, maxY: 4.0 },
-  { id: "lamp_13", x: 16, z: 2, radius: 0.25, maxY: 4.0 },
-  // 8 Planters
-  { id: "planter_0", x: -9.2, z: -9.2, radius: 1.15, maxY: 1.1 },
-  { id: "planter_1", x: 9.2, z: -9.2, radius: 1.15, maxY: 1.1 },
-  { id: "planter_2", x: -9.2, z: 13.2, radius: 1.15, maxY: 1.1 },
-  { id: "planter_3", x: 9.2, z: 13.2, radius: 1.15, maxY: 1.1 },
-  { id: "planter_4", x: -12.5, z: -2.5, radius: 1.15, maxY: 1.1 },
-  { id: "planter_5", x: 12.5, z: -2.5, radius: 1.15, maxY: 1.1 },
-  { id: "planter_6", x: -12.5, z: 6.5, radius: 1.15, maxY: 1.1 },
-  { id: "planter_7", x: 12.5, z: 6.5, radius: 1.15, maxY: 1.1 },
-  // 8 Playable Core Ornamental Trees
-  { id: "city_tree_0", x: -12, z: 23, radius: 0.45, maxY: 5.0 },
-  { id: "city_tree_1", x: 12, z: 23, radius: 0.45, maxY: 5.0 },
-  { id: "city_tree_2", x: -27, z: 23, radius: 0.45, maxY: 5.0 },
-  { id: "city_tree_3", x: 27, z: 23, radius: 0.45, maxY: 5.0 },
-  { id: "city_tree_4", x: -27, z: -21, radius: 0.45, maxY: 5.0 },
-  { id: "city_tree_5", x: 27, z: -21, radius: 0.45, maxY: 5.0 },
-  { id: "city_tree_6", x: -16, z: -18, radius: 0.45, maxY: 5.0 },
-  { id: "city_tree_7", x: 16, z: -24, radius: 0.45, maxY: 5.0 },
-];
-
-const PLAYABLE_PLATFORMS: readonly WalkablePlatform[] = [
-  { id: "overlook_step1", minX: 9.1, maxX: 13.9, minZ: -17.0, maxZ: -15.4, topY: 0.45, maxStepUp: 0.46 },
-  { id: "overlook_step2", minX: 9.1, maxX: 13.9, minZ: -19.0, maxZ: -17.0, topY: 0.9, maxStepUp: 0.46 },
-  { id: "overlook_deck", minX: 8.1, maxX: 14.9, minZ: -24.0, maxZ: -19.0, topY: 1.35, maxStepUp: 0.46 },
 ];
 
 const FLOOR_01_INTERIORS: readonly CityInteriorSlot[] = [
@@ -930,9 +488,9 @@ const FLOOR_01_INTERIORS: readonly CityInteriorSlot[] = [
     buildingId: "landmark_cathedral_of_dawn",
     districtId: "CATHEDRAL_DISTRICT",
     displayName: "Cathedral of Dawn Nave",
-    doorX: -125,
+    doorX: -145,
     doorY: 0,
-    doorZ: -176,
+    doorZ: -389,
     facingYaw: 0,
     interiorType: "CATHEDRAL",
     enabledInRuntime: false,
@@ -944,25 +502,22 @@ const FLOOR_01_INTERIORS: readonly CityInteriorSlot[] = [
     displayName: "Dawnspire Royal Audience Hall",
     doorX: 0,
     doorY: 0,
-    doorZ: -210,
+    doorZ: -510,
     facingYaw: 0,
     interiorType: "CASTLE",
     enabledInRuntime: false,
   },
 ];
 
-const FLOOR_01_SEED = 101906;
-const FLOOR_01_BUILDINGS = buildFloor01Buildings(FLOOR_01_SEED);
-
 export const FLOOR_01_SANCTUARY_CAPITAL_CONFIG: CityDefinition = {
   id: "city_floor_01_sanctuary_capital",
   floorId: "floor_01",
   mapId: "floor_01_aethelgard",
   name: "Sanctuary Capital — Kingdom of Aethelgard",
-  seed: FLOOR_01_SEED,
-  footprintWidth: 700,
-  footprintDepth: 700,
-  bounds: { minX: -350, maxX: 350, minZ: -350, maxZ: 32 },
+  seed: FLOOR_01_CITY_SEED,
+  footprintWidth: FLOOR_01_CITY_FOOTPRINT.width,
+  footprintDepth: FLOOR_01_CITY_FOOTPRINT.depth,
+  bounds: FLOOR_01_CITY_FOOTPRINT.bounds,
   lodDistances: { lod0: 120, lod1: 260 },
   districts: FLOOR_01_DISTRICTS,
   landmarks: FLOOR_01_LANDMARKS,
@@ -970,9 +525,9 @@ export const FLOOR_01_SANCTUARY_CAPITAL_CONFIG: CityDefinition = {
   streets: FLOOR_01_STREETS,
   interiors: FLOOR_01_INTERIORS,
   colliders: {
-    playableBoxes: PLAYABLE_BOX_COLLIDERS,
-    playableCylinders: PLAYABLE_CYLINDER_COLLIDERS,
-    playablePlatforms: PLAYABLE_PLATFORMS,
-    plannedOuterColliderCount: FLOOR_01_BUILDINGS.length - 6 + FLOOR_01_LANDMARKS.length,
+    playableBoxes: FLOOR_01_CITY_BOX_COLLIDERS,
+    playableCylinders: FLOOR_01_CITY_CYLINDER_COLLIDERS,
+    playablePlatforms: FLOOR_01_CITY_PLATFORMS,
+    plannedOuterColliderCount: 0,
   },
 };

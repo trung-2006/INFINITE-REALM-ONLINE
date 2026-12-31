@@ -64,9 +64,10 @@ export class CityStreetBuilder {
     const buckets = new Map<CityMaterialKey, Mesh[]>();
 
     // 1. Outer-city stone foundation terraces strictly outside Floor 1 terrain bounds
-    //    Terrain chunks cover x in [-96, 96], z in [-64, 160]. Zero overlap => zero z-fighting.
+    //    Terrain chunks cover x in [-96, 96], z in [-64, 160].
+    //    City footprint covers x in [-350, 350], z in [-668, 32] (true 700m x 700m). Zero overlap => zero z-fighting.
     const outerSlabs: readonly { id: string; x: number; z: number; w: number; d: number }[] = [
-      { id: "cityOuterFoundationSouth", x: 0, z: -209, w: 704, d: 290 },
+      { id: "cityOuterFoundationSouth", x: 0, z: -367, w: 704, d: 606 },
       { id: "cityOuterFoundationWest", x: -224, z: -15, w: 256, d: 98 },
       { id: "cityOuterFoundationEast", x: 224, z: -15, w: 256, d: 98 },
     ];
@@ -178,6 +179,7 @@ export class CityStreetBuilder {
       merged.material = this.materials.get(matKey);
       merged.isPickable = false;
       merged.receiveShadows = matKey === "cobble_plaza" || matKey === "cobble_road";
+      merged.doNotSyncBoundingInfo = true;
       merged.freezeWorldMatrix();
       meshes.push(merged);
     }
@@ -219,22 +221,26 @@ export class CityStreetBuilder {
       [5.2, 25],
       [-16, 2],
       [16, 2],
-      // Outer Royal Avenue lamps
-      [-12, -55],
-      [12, -55],
-      [-12, -95],
-      [12, -95],
-      [-12, -135],
-      [12, -135],
-      [-12, -175],
-      [12, -175],
+      // Outer Royal Avenue lamps (z = -55 to -455)
+      [-13, -55],
+      [13, -55],
+      [-13, -135],
+      [13, -135],
+      [-13, -215],
+      [13, -215],
+      [-13, -295],
+      [13, -295],
+      [-13, -375],
+      [13, -375],
+      [-13, -455],
+      [13, -455],
       // Outer East/West avenues
-      [-65, -45],
-      [-115, -45],
-      [65, -45],
-      [115, -45],
-      [85, -72],
-      [85, -118],
+      [-65, -48],
+      [-115, -48],
+      [65, -48],
+      [115, -48],
+      [115, -206],
+      [115, -264],
     ];
 
     lampPositions.forEach(([lx, lz], idx) => {
@@ -370,16 +376,16 @@ export class CityStreetBuilder {
     meshes.push(stallCounterTpl);
 
     const stallPositions: readonly [number, number, number][] = [
-      [56, -78, 0],
-      [64, -78, 0],
-      [72, -78, 0],
-      [98, -78, 0],
-      [106, -78, 0],
-      [56, -112, Math.PI],
-      [64, -112, Math.PI],
-      [72, -112, Math.PI],
-      [98, -112, Math.PI],
-      [106, -112, Math.PI],
+      [86, -212, 0],
+      [94, -212, 0],
+      [102, -212, 0],
+      [128, -212, 0],
+      [136, -212, 0],
+      [86, -258, Math.PI],
+      [94, -258, Math.PI],
+      [102, -258, Math.PI],
+      [128, -258, Math.PI],
+      [136, -258, Math.PI],
     ];
 
     stallPositions.forEach(([sx, sz, rotY], idx) => {
@@ -421,14 +427,16 @@ export class CityStreetBuilder {
     meshes.push(bannerClothTpl);
 
     const bannerCoords: readonly [number, number][] = [
-      [-13, -75],
-      [13, -75],
-      [-13, -115],
-      [13, -115],
-      [-13, -155],
-      [13, -155],
-      [-13, -195],
-      [13, -195],
+      [-14, -95],
+      [14, -95],
+      [-14, -175],
+      [14, -175],
+      [-14, -255],
+      [14, -255],
+      [-14, -335],
+      [14, -335],
+      [-14, -415],
+      [14, -415],
     ];
     bannerCoords.forEach(([bx, bz], idx) => {
       const pole = bannerPoleTpl.createInstance(`royalBannerPole_${idx}`);

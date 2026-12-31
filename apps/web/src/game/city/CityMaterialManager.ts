@@ -294,7 +294,13 @@ export class CityMaterialManager {
   }
 
   private createProceduralTexture(name: string, recipe: MaterialRecipe): DynamicTexture {
-    const size = 256;
+    const heroPattern =
+      recipe.pattern === "clock" ||
+      recipe.pattern === "stained_glass" ||
+      recipe.pattern === "window" ||
+      recipe.pattern === "ashlar" ||
+      recipe.pattern === "timber_plaster";
+    const size = heroPattern ? 256 : 128;
     const tex = new DynamicTexture(name, { width: size, height: size }, this.scene, true);
     const ctx = tex.getContext();
     ctx.fillStyle = recipe.baseHex;

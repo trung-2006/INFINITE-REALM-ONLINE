@@ -4,9 +4,9 @@
   "results": [
     {
       "id": "CT01",
-      "name": "700m x 700m footprint & 8 distinct districts",
+      "name": "True 700m x 700m footprint & 8 distinct districts",
       "pass": true,
-      "detail": "footprint=700x700, districts=8"
+      "detail": "footprint=700x700, realBounds=700x700 (z:[-668,32]), districts=8"
     },
     {
       "id": "CT02",
@@ -18,13 +18,13 @@
       "id": "CT03",
       "name": "10 building archetypes, controlled variation & zero Outskirts overlap",
       "pass": true,
-      "detail": "buildings=123, archetypes=10, variations=123, maxZ=24.1"
+      "detail": "buildings=123, archetypes=10, variations=123, maxZ=22.8"
     },
     {
       "id": "CT04",
-      "name": "Exact playable collider parity with Task 017 / 019-E-HF",
+      "name": "Full shared city colliders across all 8 districts (zero duplicates)",
       "pass": true,
-      "detail": "boxes=12, cylinders=33, platforms=3, plannedOuter=127"
+      "detail": "boxes=144, cylinders=33, platforms=3"
     },
     {
       "id": "CT05",

@@ -3,3 +3,4 @@ export * from "./types.js";
 export * from "./worldRegistry.js";
 export * from "./terrain/floor1TerrainHeight.js";
 export * from "./terrain/floor1TerrainData.js";
+export * from "./city/floor1CityPhysics.js";

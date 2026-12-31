@@ -23,16 +23,21 @@ const { CityInteriorRegistry } = await import(pathToFileURL(path.join(CITY_DIR, 
 
 const cfg = FLOOR_01_SANCTUARY_CAPITAL_CONFIG;
 
-// CT01: 700x700 footprint & 8 districts
+// CT01: True 700x700 footprint (maxX-minX=700, maxZ-minZ=700) & 8 districts
 const districtIds = new Set(cfg.districts.map((d) => d.id));
+const realWidth = cfg.bounds.maxX - cfg.bounds.minX;
+const realDepth = cfg.bounds.maxZ - cfg.bounds.minZ;
 record(
   "CT01",
-  "700m x 700m footprint & 8 distinct districts",
+  "True 700m x 700m footprint & 8 distinct districts",
   cfg.footprintWidth === 700 &&
     cfg.footprintDepth === 700 &&
+    realWidth === 700 &&
+    realDepth === 700 &&
+    cfg.bounds.maxZ <= 34 &&
     cfg.districts.length === 8 &&
     districtIds.size === 8,
-  `footprint=${cfg.footprintWidth}x${cfg.footprintDepth}, districts=${cfg.districts.length}`,
+  `footprint=${cfg.footprintWidth}x${cfg.footprintDepth}, realBounds=${realWidth}x${realDepth} (z:[${cfg.bounds.minZ},${cfg.bounds.maxZ}]), districts=${cfg.districts.length}`,
 );
 
 // CT02: All 10 iconic landmarks present & z <= 32
@@ -61,22 +66,21 @@ record(
   `buildings=${cfg.buildings.length}, archetypes=${archetypes.size}, variations=${distinctSizes.size}, maxZ=${maxBuildingZ.toFixed(1)}`,
 );
 
-// CT04: Exact playable collider parity (12 boxes, 33 cylinders, 3 platforms = 48)
-const { playableBoxes, playableCylinders, playablePlatforms, plannedOuterColliderCount } = cfg.colliders;
+// CT04: Full shared playable colliders across all 8 districts (zero duplicates)
+const { playableBoxes, playableCylinders, playablePlatforms } = cfg.colliders;
 const boxIds = new Set(playableBoxes.map((c) => c.id));
 const cylIds = new Set(playableCylinders.map((c) => c.id));
 const platIds = new Set(playablePlatforms.map((c) => c.id));
 record(
   "CT04",
-  "Exact playable collider parity with Task 017 / 019-E-HF",
-  playableBoxes.length === 12 &&
-    boxIds.size === 12 &&
+  "Full shared city colliders across all 8 districts (zero duplicates)",
+  playableBoxes.length >= 140 &&
+    boxIds.size === playableBoxes.length &&
     playableCylinders.length === 33 &&
     cylIds.size === 33 &&
     playablePlatforms.length === 3 &&
-    platIds.size === 3 &&
-    plannedOuterColliderCount >= 100,
-  `boxes=${playableBoxes.length}, cylinders=${playableCylinders.length}, platforms=${playablePlatforms.length}, plannedOuter=${plannedOuterColliderCount}`,
+    platIds.size === 3,
+  `boxes=${playableBoxes.length}, cylinders=${playableCylinders.length}, platforms=${playablePlatforms.length}`,
 );
 
 // CT05: Interior registry doorways unobstructed (not inside any playable box collider)

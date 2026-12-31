@@ -1,3 +1,4 @@
+import { FLOOR_01_PLAYABLE_BOUNDS } from "@infinite-realm/shared";
 import {
   DUNGEON_AETHELGARD_ZONES,
   FLOOR_01_ZONES,
@@ -50,12 +51,7 @@ export const FLOOR_01_MAP_CONFIG: MapConfig = {
   name: "Aethelgard — Floor 1",
   subtitle: "Vùng Đất Khởi Đầu",
   defaultZoneId: "STARTING_CITY",
-  playableBounds: {
-    minX: -64,
-    maxX: 64,
-    minZ: -30,
-    maxZ: 124.0,
-  },
+  playableBounds: FLOOR_01_PLAYABLE_BOUNDS,
   terrainSize: {
     width: 190,
     depth: 220,

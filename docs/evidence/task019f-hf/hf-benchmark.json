@@ -1,0 +1,290 @@
+{
+  "timestamp": "2026-12-31T13:32:38.403Z",
+  "gpuRenderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "resolution": "1366x768",
+  "browser": "Google Chrome (ANGLE D3D11 WebGL2)",
+  "footprint": {
+    "width": 700,
+    "depth": 700,
+    "bounds": {
+      "minX": -350,
+      "maxX": 350,
+      "minZ": -668,
+      "maxZ": 32
+    }
+  },
+  "playableBounds": {
+    "minX": -344,
+    "maxX": 344,
+    "minZ": -662,
+    "maxZ": 124
+  },
+  "cityStats": {
+    "cityId": "city_floor_01_sanctuary_capital",
+    "name": "Sanctuary Capital — Kingdom of Aethelgard",
+    "footprintWidth": 700,
+    "footprintDepth": 700,
+    "districtCount": 8,
+    "landmarkCount": 10,
+    "buildingCount": 123,
+    "streetCount": 16,
+    "interiorSlotCount": 7,
+    "meshCount": 209,
+    "instanceCount": 136,
+    "materialCount": 24,
+    "textureCount": 18,
+    "playableColliderCount": 180,
+    "plannedOuterColliderCount": 0,
+    "activeLodCounts": {
+      "lod0": 2,
+      "lod1": 2,
+      "lod2": 4
+    },
+    "districts": [
+      {
+        "id": "CENTRAL_PLAZA",
+        "name": "Sanctuary Central Plaza",
+        "buildingCount": 6,
+        "meshCount": 12,
+        "activeLod": 0
+      },
+      {
+        "id": "GATE_DISTRICT",
+        "name": "North Gate & Bastion",
+        "buildingCount": 6,
+        "meshCount": 18,
+        "activeLod": 2
+      },
+      {
+        "id": "CRAFTING_DISTRICT",
+        "name": "Crafting & Forge Quarter",
+        "buildingCount": 18,
+        "meshCount": 26,
+        "activeLod": 2
+      },
+      {
+        "id": "COMMERCIAL_DISTRICT",
+        "name": "Dawnmarket District",
+        "buildingCount": 21,
+        "meshCount": 23,
+        "activeLod": 1
+      },
+      {
+        "id": "GUILD_DISTRICT",
+        "name": "Guild Quarter",
+        "buildingCount": 16,
+        "meshCount": 24,
+        "activeLod": 2
+      },
+      {
+        "id": "RESIDENTIAL_DISTRICT",
+        "name": "Residential Quarter",
+        "buildingCount": 29,
+        "meshCount": 26,
+        "activeLod": 2
+      },
+      {
+        "id": "CATHEDRAL_DISTRICT",
+        "name": "Cathedral Quarter",
+        "buildingCount": 8,
+        "meshCount": 19,
+        "activeLod": 1
+      },
+      {
+        "id": "ROYAL_DISTRICT",
+        "name": "Royal Citadel District",
+        "buildingCount": 19,
+        "meshCount": 21,
+        "activeLod": 0
+      }
+    ]
+  },
+  "physicsStats": {
+    "platformCount": 5,
+    "boxColliderCount": 149,
+    "cylinderColliderCount": 105
+  },
+  "districtWalkResults": [
+    {
+      "id": "CENTRAL_PLAZA",
+      "moved": 16,
+      "maxErrY": 0,
+      "zoneId": "STARTING_CITY",
+      "pass": true
+    },
+    {
+      "id": "GATE_DISTRICT",
+      "moved": 16,
+      "maxErrY": 0,
+      "zoneId": "STARTING_CITY",
+      "pass": true
+    },
+    {
+      "id": "CRAFTING_DISTRICT",
+      "moved": 16,
+      "maxErrY": 0,
+      "zoneId": "STARTING_CITY",
+      "pass": true
+    },
+    {
+      "id": "COMMERCIAL_DISTRICT",
+      "moved": 16,
+      "maxErrY": 0,
+      "zoneId": "STARTING_CITY",
+      "pass": true
+    },
+    {
+      "id": "GUILD_DISTRICT",
+      "moved": 16,
+      "maxErrY": 0,
+      "zoneId": "STARTING_CITY",
+      "pass": true
+    },
+    {
+      "id": "RESIDENTIAL_DISTRICT",
+      "moved": 16,
+      "maxErrY": 0,
+      "zoneId": "STARTING_CITY",
+      "pass": true
+    },
+    {
+      "id": "CATHEDRAL_DISTRICT",
+      "moved": 16,
+      "maxErrY": 0,
+      "zoneId": "STARTING_CITY",
+      "pass": true
+    },
+    {
+      "id": "ROYAL_DISTRICT",
+      "moved": 16,
+      "maxErrY": 0,
+      "zoneId": "STARTING_CITY",
+      "pass": true
+    }
+  ],
+  "benchmarks": [
+    {
+      "label": "Player Walking (District Transition)",
+      "frames": 41,
+      "fpsAvg": 36.6,
+      "fpsMin": 14.1,
+      "meshes": 748,
+      "activeMeshes": 385,
+      "materials": 182,
+      "textures": 54,
+      "heapMB": 286.76,
+      "activeLodCounts": {
+        "lod0": 3,
+        "lod1": 2,
+        "lod2": 3
+      }
+    },
+    {
+      "label": "City Plaza",
+      "frames": 107,
+      "fpsAvg": 60.9,
+      "fpsMin": 39.5,
+      "meshes": 748,
+      "activeMeshes": 319,
+      "materials": 182,
+      "textures": 54,
+      "heapMB": 278.47,
+      "activeLodCounts": {
+        "lod0": 2,
+        "lod1": 2,
+        "lod2": 4
+      }
+    },
+    {
+      "label": "Market District",
+      "frames": 195,
+      "fpsAvg": 113.6,
+      "fpsMin": 50.3,
+      "meshes": 748,
+      "activeMeshes": 67,
+      "materials": 182,
+      "textures": 54,
+      "heapMB": 267.41,
+      "activeLodCounts": {
+        "lod0": 2,
+        "lod1": 3,
+        "lod2": 3
+      }
+    },
+    {
+      "label": "Residential District",
+      "frames": 202,
+      "fpsAvg": 116.4,
+      "fpsMin": 70.4,
+      "meshes": 748,
+      "activeMeshes": 26,
+      "materials": 182,
+      "textures": 54,
+      "heapMB": 289.66,
+      "activeLodCounts": {
+        "lod0": 2,
+        "lod1": 2,
+        "lod2": 4
+      }
+    },
+    {
+      "label": "Full City Aerial (700x700)",
+      "frames": 208,
+      "fpsAvg": 122.8,
+      "fpsMin": 42.6,
+      "meshes": 732,
+      "activeMeshes": 121,
+      "materials": 181,
+      "textures": 52,
+      "heapMB": 274.6,
+      "activeLodCounts": {
+        "lod0": 2,
+        "lod1": 2,
+        "lod2": 4
+      }
+    },
+    {
+      "label": "Camera Flythrough (8 Districts)",
+      "frames": 140,
+      "fpsAvg": 113.6,
+      "fpsMin": 44.1,
+      "meshes": 732,
+      "activeMeshes": 22,
+      "materials": 181,
+      "textures": 52,
+      "heapMB": 266.07
+    }
+  ],
+  "results": [
+    {
+      "id": "HF01",
+      "name": "True 700m x 700m footprint (x:[-350,350], z:[-668,32]), zero z>34 overlap, flat y=0 in all 8 districts",
+      "pass": true,
+      "detail": "real=700x700, z=[-668,32], maxBldgZ=22.8, maxDistrictYErr=0.00000"
+    },
+    {
+      "id": "HF02",
+      "name": "Client & Server share 100% identical city colliders, 0 duplicates, outer buildings block penetration, 4 archways clear",
+      "pass": true,
+      "detail": "sharedCityBoxes=144, srvBoxes=149, blockedBuildings=6/6, clearArchways=4/4"
+    },
+    {
+      "id": "HF03",
+      "name": "Authoritative movement verified across all 8 districts (walkable streets, y=0, zone=STARTING_CITY)",
+      "pass": true,
+      "detail": "8/8 districts PASS — CENTRAL_PLAZA:16m, GATE_DISTRICT:16m, CRAFTING_DISTRICT:16m, COMMERCIAL_DISTRICT:16m, GUILD_DISTRICT:16m, RESIDENTIAL_DISTRICT:16m, CATHEDRAL_DISTRICT:16m, ROYAL_DISTRICT:16m"
+    },
+    {
+      "id": "HF04",
+      "name": "2-client authoritative movement passes South Royal Archway (z<-32) with 0 snaps & 0 Y-drift",
+      "pass": true,
+      "detail": "A: z=-55.4, y=0.00, snaps=0, maxYErr=0.000 | B: z=-55.8, snaps=0"
+    },
+    {
+      "id": "HF05",
+      "name": "Zero console errors and zero uncaught page errors across 2-client & 8-district verification",
+      "pass": true,
+      "detail": "errA=0/0, errB=0/0"
+    }
+  ]
+}

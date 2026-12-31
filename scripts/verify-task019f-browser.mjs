@@ -217,8 +217,8 @@ async function main() {
     );
     record(
       "CB02",
-      "Playable Floor 1 collider parity preserved (5 platforms, 17 boxes, 105 cylinders)",
-      ps.platformCount === 5 && ps.boxColliderCount === 17 && ps.cylinderColliderCount === 105,
+      "Playable Floor 1 collider parity preserved (5 platforms, shared city+dungeon boxes, 105 cylinders)",
+      ps.platformCount === 5 && ps.boxColliderCount >= 145 && ps.cylinderColliderCount === 105,
       `platforms=${ps.platformCount}, boxes=${ps.boxColliderCount}, cylinders=${ps.cylinderColliderCount}`,
     );
 
@@ -265,45 +265,45 @@ async function main() {
     await sleep(450);
     await browser.screenshot("07_city_gate.png");
 
-    // 6. Screenshot 04 + Benchmark: Market District (Dawnmarket)
-    await browser.evalJs(`window.__IRO_ENGINE__.setDebugCameraLookAt(85, 8, -95, -Math.PI * 0.72, 1.05, 68)`);
+    // 6. Screenshot 04 + Benchmark: Market District (Dawnmarket at (115, -235))
+    await browser.evalJs(`window.__IRO_ENGINE__.setDebugCameraLookAt(115, 8, -235, -Math.PI * 0.72, 1.05, 68)`);
     await sleep(500);
     const marketDiag = await browser.evalJs(`window.__IRO_ENGINE__.getCityDiagnostics()`);
     await browser.screenshot("04_market_district.png");
     benchmarks.push(await measureBenchmark(browser.evalJs, "Market District"));
 
-    // 7. Screenshot 05 + Benchmark: Residential District
-    await browser.evalJs(`window.__IRO_ENGINE__.setDebugCameraLookAt(-255, 8, -115, -Math.PI * 0.35, 1.05, 72)`);
+    // 7. Screenshot 05 + Benchmark: Residential District (at (-255, -195))
+    await browser.evalJs(`window.__IRO_ENGINE__.setDebugCameraLookAt(-255, 8, -195, -Math.PI * 0.35, 1.05, 72)`);
     await sleep(500);
     const resDiag = await browser.evalJs(`window.__IRO_ENGINE__.getCityDiagnostics()`);
     await browser.screenshot("05_residential_district.png");
     benchmarks.push(await measureBenchmark(browser.evalJs, "Residential District"));
 
-    // 8. Screenshot 06: Cathedral of Dawn
-    await browser.evalJs(`window.__IRO_ENGINE__.setDebugCameraLookAt(-125, 22, -205, Math.PI * 0.42, 1.12, 95)`);
+    // 8. Screenshot 06: Cathedral of Dawn (at (-145, -425))
+    await browser.evalJs(`window.__IRO_ENGINE__.setDebugCameraLookAt(-145, 22, -425, Math.PI * 0.42, 1.12, 95)`);
     await sleep(500);
     await browser.screenshot("06_cathedral.png");
 
-    // 9. Screenshot 03: Dawnspire Citadel (Central Castle)
-    await browser.evalJs(`window.__IRO_ENGINE__.setDebugCameraLookAt(0, 38, -255, Math.PI * 0.5, 1.18, 138)`);
+    // 9. Screenshot 03: Dawnspire Citadel (Central Castle at (0, -560))
+    await browser.evalJs(`window.__IRO_ENGINE__.setDebugCameraLookAt(0, 38, -560, Math.PI * 0.5, 1.18, 138)`);
     await sleep(500);
     await browser.screenshot("03_central_castle.png");
 
-    // 10. Screenshot 01 + Benchmark: Full City Aerial Overview
-    await browser.evalJs(`window.__IRO_ENGINE__.setDebugCameraLookAt(0, 12, -135, Math.PI * 0.5, 0.78, 360)`);
+    // 10. Screenshot 01 + Benchmark: Full City Aerial Overview (700m x 700m)
+    await browser.evalJs(`window.__IRO_ENGINE__.setDebugCameraLookAt(0, 15, -315, Math.PI * 0.5, 0.72, 520)`);
     await sleep(600);
     await browser.screenshot("01_aerial_city_overview.png");
     benchmarks.push(await measureBenchmark(browser.evalJs, "Full City Aerial"));
 
-    // 11. Benchmark: Camera Flythrough across 4 districts
+    // 11. Benchmark: Camera Flythrough across 5 districts
     const flyBench = await browser.evalJs(`(async () => {
       const eng = window.__IRO_ENGINE__;
       const stops = [
         [0, 10, -20, Math.PI * 0.5, 1.1, 60],
-        [85, 12, -95, Math.PI * 0.3, 1.0, 75],
-        [-125, 22, -205, Math.PI * 0.4, 1.05, 95],
-        [0, 36, -255, Math.PI * 0.5, 1.1, 135],
-        [-255, 12, -115, Math.PI * 0.65, 1.0, 75],
+        [115, 12, -235, Math.PI * 0.3, 1.0, 75],
+        [-145, 22, -425, Math.PI * 0.4, 1.05, 95],
+        [0, 36, -560, Math.PI * 0.5, 1.1, 135],
+        [-255, 12, -195, Math.PI * 0.65, 1.0, 75],
       ];
       const fpsSamples = [];
       for (const s of stops) {

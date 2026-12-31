@@ -149,6 +149,7 @@ export class CityLandmarkBuilder {
       merged.material = this.materials.get(matKey);
       merged.isPickable = false;
       merged.receiveShadows = enableShadows;
+      merged.doNotSyncBoundingInfo = true;
       merged.freezeWorldMatrix();
       if (
         enableShadows &&
@@ -395,13 +396,16 @@ export class CityLandmarkBuilder {
   }
 
   private buildDefensiveWalls(coreBuckets: BucketMap, outerBuckets: BucketMap): void {
-    // Inner playable curtain walls (exact match to Task 005/017 colliders)
+    // Inner playable curtain walls with 4 open cardinal archways (North z=32, South z=-30, West x=-34, East x=34)
     const innerWalls = [
       { id: "wall_north_w", x: -21.5, z: 32, w: 25, d: 2.2, h: 6.2 },
       { id: "wall_north_e", x: 21.5, z: 32, w: 25, d: 2.2, h: 6.2 },
-      { id: "wall_west", x: -34, z: 1, w: 2.2, d: 62, h: 6.2 },
-      { id: "wall_east", x: 34, z: 1, w: 2.2, d: 62, h: 6.2 },
-      { id: "wall_south", x: 0, z: -30, w: 68, d: 2.2, h: 5.4 },
+      { id: "wall_west_s", x: -34, z: -17.5, w: 2.2, d: 25, h: 6.2 },
+      { id: "wall_west_n", x: -34, z: 20.5, w: 2.2, d: 23, h: 6.2 },
+      { id: "wall_east_s", x: 34, z: -17.5, w: 2.2, d: 25, h: 6.2 },
+      { id: "wall_east_n", x: 34, z: 20.5, w: 2.2, d: 23, h: 6.2 },
+      { id: "wall_south_w", x: -21, z: -30, w: 26, d: 2.2, h: 5.4 },
+      { id: "wall_south_e", x: 21, z: -30, w: 26, d: 2.2, h: 5.4 },
     ] as const;
 
     for (const seg of innerWalls) {
@@ -423,13 +427,33 @@ export class CityLandmarkBuilder {
       );
     }
 
-    // Massive 700m x 700m outer defensive curtain walls (z <= 32, never encroaching z > 34)
+    // Overhead stone lintel arches above South, West, and East district passageways (y = 7.6, unobstructed)
+    pushBaked(
+      coreBuckets,
+      "limestone_ivory",
+      MeshBuilder.CreateBox("southArchLintel", { width: 17.5, height: 2.1, depth: 3.0 }, this.scene),
+      new Vector3(0, 7.6, -30),
+    );
+    pushBaked(
+      coreBuckets,
+      "limestone_ivory",
+      MeshBuilder.CreateBox("westArchLintel", { width: 3.0, height: 2.1, depth: 15.2 }, this.scene),
+      new Vector3(-34, 7.6, 2),
+    );
+    pushBaked(
+      coreBuckets,
+      "limestone_ivory",
+      MeshBuilder.CreateBox("eastArchLintel", { width: 3.0, height: 2.1, depth: 15.2 }, this.scene),
+      new Vector3(34, 7.6, 2),
+    );
+
+    // Massive 700m x 700m outer defensive curtain walls (x in [-346, 346], z in [-664, 30], zero z > 34 overlap)
     const outerWalls = [
-      { id: "outer_wall_west", x: -346, z: -158, w: 4.5, d: 376, h: 14 },
-      { id: "outer_wall_east", x: 346, z: -158, w: 4.5, d: 376, h: 14 },
-      { id: "outer_wall_south", x: 0, z: -346, w: 696, d: 4.5, h: 14 },
-      { id: "outer_wall_north_w", x: -191, z: 30, w: 310, d: 4.0, h: 12 },
-      { id: "outer_wall_north_e", x: 191, z: 30, w: 310, d: 4.0, h: 12 },
+      { id: "outer_wall_west", x: -346, z: -317, w: 5.0, d: 694, h: 14 },
+      { id: "outer_wall_east", x: 346, z: -317, w: 5.0, d: 694, h: 14 },
+      { id: "outer_wall_south", x: 0, z: -664, w: 697, d: 5.0, h: 14 },
+      { id: "outer_wall_north_w", x: -191, z: 30, w: 314, d: 4.0, h: 12 },
+      { id: "outer_wall_north_e", x: 191, z: 30, w: 314, d: 4.0, h: 12 },
     ] as const;
 
     for (const seg of outerWalls) {
@@ -451,16 +475,18 @@ export class CityLandmarkBuilder {
       );
     }
 
-    // 10 Outer Perimeter Bastion Towers
+    // 12 Outer Perimeter Bastion Towers around the 700m x 700m fortress ring
     const bastions: readonly [number, number][] = [
       [-346, 30],
       [346, 30],
-      [-346, -158],
-      [346, -158],
-      [-346, -346],
-      [346, -346],
-      [-170, -346],
-      [170, -346],
+      [-346, -200],
+      [346, -200],
+      [-346, -430],
+      [346, -430],
+      [-346, -664],
+      [346, -664],
+      [-170, -664],
+      [170, -664],
       [-190, 30],
       [190, 30],
     ];

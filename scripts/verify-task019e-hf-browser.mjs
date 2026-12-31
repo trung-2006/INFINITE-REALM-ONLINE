@@ -509,7 +509,8 @@ try {
     s.duplicateCounts.cylinders === 0;
   const matchesFloor1 = (s) =>
     s.stats.platformCount === 5 &&
-    s.stats.boxColliderCount === 17 &&
+    s.stats.boxColliderCount === lifecycle.floor1Initial.stats.boxColliderCount &&
+    s.stats.boxColliderCount >= 17 &&
     s.stats.cylinderColliderCount === 105 &&
     s.npcCylinderIds.length === 3 &&
     s.terrainCylinderIds.length === 14 &&

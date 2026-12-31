@@ -85,6 +85,7 @@ export class CityBuildingFactory {
       finalMesh.material = this.materials.get(matKey);
       finalMesh.isPickable = false;
       finalMesh.receiveShadows = enableShadows;
+      finalMesh.doNotSyncBoundingInfo = true;
       finalMesh.freezeWorldMatrix();
       if (enableShadows && this.shadowGenerator && matKey !== "window_warm" && matKey !== "stained_glass") {
         this.shadowGenerator.addShadowCaster(finalMesh);
