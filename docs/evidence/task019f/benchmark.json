@@ -1,0 +1,225 @@
+{
+  "timestamp": "2026-12-31T13:07:07.219Z",
+  "gpuRenderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "resolution": "1366x768",
+  "browser": "Google Chrome (ANGLE D3D11 WebGL2)",
+  "cityStats": {
+    "cityId": "city_floor_01_sanctuary_capital",
+    "name": "Sanctuary Capital — Kingdom of Aethelgard",
+    "footprintWidth": 700,
+    "footprintDepth": 700,
+    "districtCount": 8,
+    "landmarkCount": 10,
+    "buildingCount": 123,
+    "streetCount": 16,
+    "interiorSlotCount": 7,
+    "meshCount": 209,
+    "instanceCount": 124,
+    "materialCount": 24,
+    "textureCount": 18,
+    "playableColliderCount": 48,
+    "plannedOuterColliderCount": 127,
+    "activeLodCounts": {
+      "lod0": 2,
+      "lod1": 5,
+      "lod2": 1
+    },
+    "districts": [
+      {
+        "id": "CENTRAL_PLAZA",
+        "name": "Sanctuary Central Plaza",
+        "buildingCount": 6,
+        "meshCount": 12,
+        "activeLod": 0
+      },
+      {
+        "id": "GATE_DISTRICT",
+        "name": "North Gate & Bastion",
+        "buildingCount": 6,
+        "meshCount": 18,
+        "activeLod": 0
+      },
+      {
+        "id": "CRAFTING_DISTRICT",
+        "name": "Crafting & Forge Quarter",
+        "buildingCount": 18,
+        "meshCount": 26,
+        "activeLod": 1
+      },
+      {
+        "id": "COMMERCIAL_DISTRICT",
+        "name": "Dawnmarket District",
+        "buildingCount": 21,
+        "meshCount": 23,
+        "activeLod": 1
+      },
+      {
+        "id": "GUILD_DISTRICT",
+        "name": "Guild Quarter",
+        "buildingCount": 16,
+        "meshCount": 24,
+        "activeLod": 1
+      },
+      {
+        "id": "RESIDENTIAL_DISTRICT",
+        "name": "Residential Quarter",
+        "buildingCount": 29,
+        "meshCount": 26,
+        "activeLod": 2
+      },
+      {
+        "id": "CATHEDRAL_DISTRICT",
+        "name": "Cathedral Quarter",
+        "buildingCount": 8,
+        "meshCount": 19,
+        "activeLod": 1
+      },
+      {
+        "id": "ROYAL_DISTRICT",
+        "name": "Royal Citadel District",
+        "buildingCount": 19,
+        "meshCount": 21,
+        "activeLod": 1
+      }
+    ]
+  },
+  "leakResult": {
+    "beforeMeshes": 720,
+    "afterMeshes": 720,
+    "beforeMaterials": 181,
+    "afterMaterials": 181,
+    "beforeTextures": 51,
+    "afterTextures": 51,
+    "beforeColliders": {
+      "platformCount": 5,
+      "boxColliderCount": 17,
+      "cylinderColliderCount": 105
+    },
+    "afterColliders": {
+      "platformCount": 5,
+      "boxColliderCount": 17,
+      "cylinderColliderCount": 105
+    }
+  },
+  "benchmarks": [
+    {
+      "label": "City Plaza",
+      "frames": 114,
+      "fpsAvg": 58,
+      "fpsMin": 37.2,
+      "meshes": 720,
+      "activeMeshes": 338,
+      "materials": 181,
+      "textures": 52,
+      "heapMB": 272.06,
+      "activeLodCounts": {
+        "lod0": 2,
+        "lod1": 5,
+        "lod2": 1
+      }
+    },
+    {
+      "label": "Market District",
+      "frames": 192,
+      "fpsAvg": 101.5,
+      "fpsMin": 41.7,
+      "meshes": 720,
+      "activeMeshes": 90,
+      "materials": 181,
+      "textures": 52,
+      "heapMB": 266.2,
+      "activeLodCounts": {
+        "lod0": 3,
+        "lod1": 4,
+        "lod2": 1
+      }
+    },
+    {
+      "label": "Residential District",
+      "frames": 213,
+      "fpsAvg": 112.5,
+      "fpsMin": 53.2,
+      "meshes": 720,
+      "activeMeshes": 23,
+      "materials": 181,
+      "textures": 52,
+      "heapMB": 276.39,
+      "activeLodCounts": {
+        "lod0": 3,
+        "lod1": 1,
+        "lod2": 4
+      }
+    },
+    {
+      "label": "Full City Aerial",
+      "frames": 131,
+      "fpsAvg": 69,
+      "fpsMin": 34.6,
+      "meshes": 720,
+      "activeMeshes": 247,
+      "materials": 181,
+      "textures": 52,
+      "heapMB": 270.7,
+      "activeLodCounts": {
+        "lod0": 2,
+        "lod1": 2,
+        "lod2": 4
+      }
+    },
+    {
+      "label": "Camera Flythrough",
+      "frames": 120,
+      "fpsAvg": 105.2,
+      "fpsMin": 51.8,
+      "meshes": 720,
+      "activeMeshes": 38,
+      "materials": 181,
+      "textures": 52,
+      "heapMB": 260.92
+    }
+  ],
+  "results": [
+    {
+      "id": "CB01",
+      "name": "CityWorldBuilder active with 700x700 footprint, 8 districts, 10 landmarks, 100+ buildings",
+      "pass": true,
+      "detail": "city=Sanctuary Capital — Kingdom of Aethelgard, districts=8, landmarks=10, buildings=123, meshes=209"
+    },
+    {
+      "id": "CB02",
+      "name": "Playable Floor 1 collider parity preserved (5 platforms, 17 boxes, 105 cylinders)",
+      "pass": true,
+      "detail": "platforms=5, boxes=17, cylinders=105"
+    },
+    {
+      "id": "CB03",
+      "name": "Player walks cleanly through Sanctuary Plaza without falling or snagging",
+      "pass": true,
+      "detail": "moved=4.78m, pos=(3.18, 0.00, -3.43)"
+    },
+    {
+      "id": "CB04",
+      "name": "NPC Aeliana interaction works cleanly in new city",
+      "pass": true,
+      "detail": "dialogueVisible=true"
+    },
+    {
+      "id": "CB05",
+      "name": "City LOD transitions dynamically with camera distance",
+      "pass": true,
+      "detail": "marketLod@market=0, resLod@market=2, resLod@res=0"
+    },
+    {
+      "id": "CB06",
+      "name": "20-cycle Floor 1 <-> Dungeon load/unload has 0 mesh/material/texture/collider leaks",
+      "pass": true,
+      "detail": "meshes=720->720, mats=181->181, tex=51->51, cyl=105->105"
+    },
+    {
+      "id": "CB07",
+      "name": "Zero console errors and zero page errors",
+      "pass": true,
+      "detail": "consoleErrors=0, pageErrors=0"
+    }
+  ]
+}

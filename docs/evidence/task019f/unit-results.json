@@ -1,0 +1,54 @@
+{
+  "total": 8,
+  "passed": 8,
+  "results": [
+    {
+      "id": "CT01",
+      "name": "700m x 700m footprint & 8 distinct districts",
+      "pass": true,
+      "detail": "footprint=700x700, districts=8"
+    },
+    {
+      "id": "CT02",
+      "name": "10 iconic landmarks within city footprint (z <= 32)",
+      "pass": true,
+      "detail": "landmarks=10, uniqueKinds=10, maxZ=32"
+    },
+    {
+      "id": "CT03",
+      "name": "10 building archetypes, controlled variation & zero Outskirts overlap",
+      "pass": true,
+      "detail": "buildings=123, archetypes=10, variations=123, maxZ=24.1"
+    },
+    {
+      "id": "CT04",
+      "name": "Exact playable collider parity with Task 017 / 019-E-HF",
+      "pass": true,
+      "detail": "boxes=12, cylinders=33, platforms=3, plannedOuter=127"
+    },
+    {
+      "id": "CT05",
+      "name": "Interior doorway slots unobstructed by playable colliders",
+      "pass": true,
+      "detail": "slots=7, blocked=0"
+    },
+    {
+      "id": "CT06",
+      "name": "CityRegistry resolves Floor 1 map & floor IDs cleanly",
+      "pass": true,
+      "detail": "byMap=city_floor_01_sanctuary_capital, byFloor=city_floor_01_sanctuary_capital, dungeon=null"
+    },
+    {
+      "id": "CT07",
+      "name": "CityDisposalManager idempotent cleanup",
+      "pass": true,
+      "detail": "disposeHits=2, disposed=true"
+    },
+    {
+      "id": "CT08",
+      "name": "Zero circular imports across city subsystem modules",
+      "pass": true,
+      "detail": "modules=16, hasCycle=false"
+    }
+  ]
+}

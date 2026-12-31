@@ -1,4 +1,5 @@
 import { Mesh, MeshBuilder, Scene, Vector3 } from "@babylonjs/core";
+import type { CityWorldBuilder } from "../../city/CityWorldBuilder";
 import type { GroundPhysics } from "../../physics/GroundPhysics";
 import { getTerrainDefinitionForMap } from "../../terrain/TerrainRegistry";
 import { TerrainWorldBuilder } from "../../terrain/TerrainWorldBuilder";
@@ -10,6 +11,7 @@ export interface BuiltSectionHandles {
   readonly updateAmbient?: (elapsedSeconds: number) => void;
   readonly dispose: () => void;
   readonly terrain?: TerrainWorldBuilder;
+  readonly city?: CityWorldBuilder;
 }
 
 export function buildTerrainAndBackdrop(

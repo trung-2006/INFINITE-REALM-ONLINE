@@ -157,6 +157,8 @@ export class GameEngine {
 
   private isDisposed = false;
   private debugFrozenSimulation = false;
+  private debugCameraOverride = false;
+  private savedDebugFogDensity: number | null = null;
   private autoSaveAccumulator = 0;
   private networkSendAccumulator = 0;
   private onlineDungeonEntryOpen = false;
@@ -744,7 +746,9 @@ export class GameEngine {
 
       if (this.debugFrozenSimulation) {
         const pos = this.character.getPosition();
-        this.camera.update(pos, dt);
+        if (!this.debugCameraOverride) {
+          this.camera.update(pos, dt);
+        }
         this.worldManager.update(pos.x, pos.z, this.elapsedSeconds);
         this.scene.render();
         return;
@@ -1104,7 +1108,9 @@ export class GameEngine {
           this.questManager.eventBus.emit({ type: "ZONE_ENTERED", zoneId: currentZoneId });
         }
       }
-      this.camera.update(charPos, dt);
+      if (!this.debugCameraOverride) {
+        this.camera.update(charPos, dt);
+      }
       this.scene.render();
 
       const combatHudSnapshot = this.onlineSessionExpected
@@ -2035,6 +2041,67 @@ export class GameEngine {
     };
   }
 
+  public getCityDiagnostics(): Record<string, unknown> {
+    const city = this.worldManager.getCityBuilder();
+    const stats = city?.getStats() ?? null;
+    const pos = this.character.getPosition();
+    const zone = this.worldManager.zoneManager.getCurrentZone();
+    const gl = (this.scene.getEngine() as unknown as { _gl?: WebGLRenderingContext })._gl;
+    const debugInfoExt = gl?.getExtension("WEBGL_debug_renderer_info");
+    const renderer = gl && debugInfoExt
+      ? String(gl.getParameter(debugInfoExt.UNMASKED_RENDERER_WEBGL))
+      : gl
+        ? String(gl.getParameter(gl.RENDERER))
+        : "unknown";
+    const perf = performance as Performance & {
+      memory?: { usedJSHeapSize: number; totalJSHeapSize: number };
+    };
+    return {
+      mapId: this.worldManager.getActiveMapConfig().id,
+      zoneId: zone?.id ?? null,
+      player: { x: pos.x, y: pos.y, z: pos.z },
+      cityStats: stats,
+      physicsStats: this.physics.getStats(),
+      sceneStats: {
+        meshes: this.scene.meshes.length,
+        activeMeshes: this.scene.getActiveMeshes().length,
+        materials: this.scene.materials.length,
+        textures: this.scene.textures.length,
+        fps: this.engine.getFps(),
+      },
+      heapMB: perf.memory ? +(perf.memory.usedJSHeapSize / (1024 * 1024)).toFixed(2) : null,
+      renderer,
+    };
+  }
+
+  public setDebugCameraLookAt(
+    targetX: number,
+    targetY: number,
+    targetZ: number,
+    alpha: number,
+    beta: number,
+    radius: number,
+  ): void {
+    const cam = this.camera.camera;
+    this.debugFrozenSimulation = true;
+    this.debugCameraOverride = true;
+    if (this.savedDebugFogDensity === null) {
+      this.savedDebugFogDensity = this.scene.fogDensity;
+    }
+    this.scene.fogDensity = radius > 150 ? 0.0009 : 0.0022;
+    cam.maxZ = Math.max(cam.maxZ, 2000);
+    cam.upperRadiusLimit = Math.max(cam.upperRadiusLimit ?? radius, radius + 10);
+    cam.lowerBetaLimit = 0.05;
+    cam.upperBetaLimit = Math.PI * 0.49;
+    cam.target.set(targetX, targetY, targetZ);
+    cam.alpha = alpha;
+    cam.beta = beta;
+    cam.radius = radius;
+    cam.getViewMatrix(true);
+    const city = this.worldManager.getCityBuilder();
+    city?.update(this.elapsedSeconds, cam.position.x, cam.position.z);
+  }
+
   public setTerrainDebugMode(mode: "off" | "height" | "material" | "lod"): void {
     this.worldManager.getTerrainBuilder()?.setDebugMode(mode);
   }
@@ -2064,6 +2131,13 @@ export class GameEngine {
 
   public setDebugFrozenSimulation(frozen: boolean): void {
     this.debugFrozenSimulation = frozen;
+    if (!frozen) {
+      this.debugCameraOverride = false;
+      if (this.savedDebugFogDensity !== null) {
+        this.scene.fogDensity = this.savedDebugFogDensity;
+        this.savedDebugFogDensity = null;
+      }
+    }
   }
 
   public getReconciliationDiagnostics(): Record<string, unknown> {
