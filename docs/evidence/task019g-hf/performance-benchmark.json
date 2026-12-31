@@ -1,0 +1,215 @@
+{
+  "timestamp": "2026-12-31T15:13:39.216Z",
+  "gpuRenderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "browser": "Google Chrome (ANGLE D3D11 WebGL2)",
+  "resolution": "1366x768",
+  "mode": "Strict 1P (Client B closed prior to benchmarks)",
+  "foliageStats": {
+    "foliageId": "foliage_floor_01_aethelgard",
+    "seed": 101907,
+    "chunkCount": 41,
+    "totalInstances": 2399,
+    "masterMeshCount": 452,
+    "materialCount": 19,
+    "textureCount": 13,
+    "colliderCount": 24,
+    "debugMode": "off",
+    "activeLodCounts": {
+      "lod0": 2,
+      "lod1": 16,
+      "culled": 23
+    },
+    "instancesByBiome": {
+      "SANCTUARY_CAPITAL": 570,
+      "EMERALD_OUTSKIRTS": 630,
+      "LUMINA_MYSTIC_FOREST": 830,
+      "ANCIENT_RUINS": 369
+    },
+    "speciesCount": 18
+  },
+  "physicsStats": {
+    "platformCount": 5,
+    "boxColliderCount": 149,
+    "cylinderColliderCount": 129
+  },
+  "benchmarks": [
+    {
+      "label": "Player Walking (1P Real WASD)",
+      "mode": "1P",
+      "frames": 120,
+      "fpsAvg": 85.6,
+      "fpsMin": 36.5,
+      "frameTimeMs": 11.68,
+      "meshes": 1184,
+      "activeMeshes": 277,
+      "materials": 200,
+      "textures": 65,
+      "heapMB": 268.83,
+      "foliageInstances": 2399,
+      "foliageLod": {
+        "lod0": 4,
+        "lod1": 16,
+        "culled": 21
+      }
+    },
+    {
+      "label": "City Plaza",
+      "mode": "1P",
+      "frames": 105,
+      "fpsAvg": 58.3,
+      "fpsMin": 44.1,
+      "frameTimeMs": 17.14,
+      "meshes": 1200,
+      "activeMeshes": 375,
+      "materials": 201,
+      "textures": 67,
+      "heapMB": 729.88,
+      "foliageInstances": 2399,
+      "foliageLod": {
+        "lod0": 4,
+        "lod1": 20,
+        "culled": 17
+      }
+    },
+    {
+      "label": "City Residential",
+      "mode": "1P",
+      "frames": 193,
+      "fpsAvg": 107.8,
+      "fpsMin": 74.1,
+      "frameTimeMs": 9.27,
+      "meshes": 1200,
+      "activeMeshes": 48,
+      "materials": 201,
+      "textures": 67,
+      "heapMB": 713.56,
+      "foliageInstances": 2399,
+      "foliageLod": {
+        "lod0": 2,
+        "lod1": 16,
+        "culled": 23
+      }
+    },
+    {
+      "label": "Emerald Outskirts",
+      "mode": "1P",
+      "frames": 142,
+      "fpsAvg": 79.7,
+      "fpsMin": 49.3,
+      "frameTimeMs": 12.55,
+      "meshes": 1200,
+      "activeMeshes": 296,
+      "materials": 201,
+      "textures": 67,
+      "heapMB": 723.49,
+      "foliageInstances": 2399,
+      "foliageLod": {
+        "lod0": 4,
+        "lod1": 17,
+        "culled": 20
+      }
+    },
+    {
+      "label": "Lumina Mystic Forest",
+      "mode": "1P",
+      "frames": 169,
+      "fpsAvg": 95.3,
+      "fpsMin": 58.1,
+      "frameTimeMs": 10.49,
+      "meshes": 1200,
+      "activeMeshes": 224,
+      "materials": 201,
+      "textures": 67,
+      "heapMB": 711.37,
+      "foliageInstances": 2399,
+      "foliageLod": {
+        "lod0": 2,
+        "lod1": 16,
+        "culled": 23
+      }
+    },
+    {
+      "label": "Ancient Ruins",
+      "mode": "1P",
+      "frames": 218,
+      "fpsAvg": 123.3,
+      "fpsMin": 54.3,
+      "frameTimeMs": 8.11,
+      "meshes": 1200,
+      "activeMeshes": 129,
+      "materials": 201,
+      "textures": 67,
+      "heapMB": 717.21,
+      "foliageInstances": 2399,
+      "foliageLod": {
+        "lod0": 2,
+        "lod1": 16,
+        "culled": 23
+      }
+    },
+    {
+      "label": "Full Floor 1",
+      "mode": "1P",
+      "frames": 156,
+      "fpsAvg": 88.4,
+      "fpsMin": 28.4,
+      "frameTimeMs": 11.31,
+      "meshes": 1184,
+      "activeMeshes": 392,
+      "materials": 200,
+      "textures": 65,
+      "heapMB": 197.06,
+      "foliageInstances": 2399,
+      "foliageLod": {
+        "lod0": 4,
+        "lod1": 22,
+        "culled": 15
+      }
+    },
+    {
+      "label": "Camera Flythrough",
+      "mode": "1P",
+      "frames": 100,
+      "fpsAvg": 98.5,
+      "fpsMin": 49.8,
+      "frameTimeMs": 10.15,
+      "meshes": 1184,
+      "activeMeshes": 133,
+      "materials": 200,
+      "textures": 65,
+      "heapMB": 217.6,
+      "foliageInstances": 2399,
+      "foliageLod": {
+        "lod0": 2,
+        "lod1": 16,
+        "culled": 23
+      }
+    }
+  ],
+  "results": [
+    {
+      "id": "GW01",
+      "name": "Full 4-Biome real WASD gameplay walkthrough (City -> Outskirts -> Forest -> Ruins) with synced camera & 0 snaps",
+      "pass": true,
+      "detail": "zones=SANCTUARY_CAPITAL:STARTING_CITY(z=19.0) -> EMERALD_OUTSKIRTS:OUTSKIRTS(z=45.0) -> LUMINA_MYSTIC_FOREST:MYSTIC_FOREST(z=85.6) -> ANCIENT_RUINS:DUNGEON_GATE(z=111.8), snaps=0, maxYErr=0.015"
+    },
+    {
+      "id": "GW02",
+      "name": "Shared hero boulder collider blocks player penetration in Emerald Outskirts; grass/clutter causes 0 snagging",
+      "pass": true,
+      "detail": "stopPos=(-14.97, 40.02), distFromBoulderCenter=1.41m (>=1.15m)"
+    },
+    {
+      "id": "GW03",
+      "name": "2-client authoritative WASD walkthrough through Emerald Outskirts & Lumina Forest (0 snaps, remote visible)",
+      "pass": true,
+      "detail": "A: z=81.6, snaps=0, maxYErr=0.000, remotes=1 | B: z=82.2, snaps=0, remotes=1"
+    },
+    {
+      "id": "GW04",
+      "name": "Zero console errors and zero uncaught page errors across 4-biome walkthrough & multiplayer",
+      "pass": true,
+      "detail": "errA=0/0, errB=0/0"
+    }
+  ]
+}

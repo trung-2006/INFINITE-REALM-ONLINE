@@ -55,11 +55,12 @@ Triển khai hệ thống **Foliage & Environment Details** module hóa, tái s�
 | **Lumina Mystic Forest** | **97.0** | 59.9 | 10.30 | 189 | 216.09 | mới đo |
 | **Ancient Ruins** | **115.0** | 80.6 | 8.70 | 124 | 218.19 | mới đo |
 | **Full Floor 1** | **55.4** | 35.1 | 18.04 | 412 | 233.30 | mới đo |
-| **Camera Flythrough** | **90.1** | 46.7 | 11.10 | 127 | 229.22 | 113.6 |
-| **Player Walking** | **58.7** | 22.6 | 17.03 | 424 | 231.22 | 36.6 (2P) |
+| **Camera Flythrough** | **90.1** | 46.7 | 11.10 | 127 | 229.22 | 113.6 (1P) |
+| **Player Walking (1P)** | **58.7** | 22.6 | 17.03 | 424 | 231.22 | *(019-F-HF chỉ đo 2P song song: 36.6 FPS — không so sánh trực tiếp 1P với 2P)* |
 
+- **Thông số đồng bộ từ `FoliageConfig.ts`:** `chunkSize = 128 m` (`41` chunks), `lod0 = 115 m`, `lod1 = 240 m`, `clutterCull = 145 m`, `treeCull = 380 m`, `19` PBR materials (`13` procedural textures), `18` species (`7` tree species), `452` chunk master meshes (chia sẻ GPU `Geometry` theo loài).
 - **Dynamic LOD (`FB03`):** `lod0: 4 chunks`, `lod1: 20 chunks`, `culled: 17 chunks` (ảnh `06_foliage_lod.png` hiển thị rõ vùng xanh LOD0 gần và vàng hổ phách LOD1 trung bình).
-- **20 chu kỳ Floor 1 ↔ Dungeon (`FB04`):** `meshes 1184 → 1184`, `materials 200 → 200`, `textures 64 → 64`, `cylinders 129 → 129` (**0 resource leaks**), `0` console/page errors.
+- **Memory & Lifecycle (`019-G-HF`):** Xem chi tiết kiểm chứng 20/50/100 chu kỳ có GC tại `docs/TASK_019G_HF_REPORT.md` & `docs/evidence/task019g-hf/heap-lifecycle.json`.
 
 ---
 

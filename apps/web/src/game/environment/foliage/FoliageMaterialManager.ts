@@ -99,11 +99,24 @@ export class FoliageMaterialManager {
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    for (const mat of this.materials.values()) mat.dispose(false, false);
+    for (const mat of this.materials.values()) {
+      mat.dispose(false, false);
+    }
     this.materials.clear();
-    for (const mat of this.lodDebugMaterials.values()) mat.dispose(false, false);
+    for (const mat of this.lodDebugMaterials.values()) {
+      mat.dispose(false, false);
+    }
     this.lodDebugMaterials.clear();
-    for (const tex of this.textures) tex.dispose();
+    for (const tex of this.textures) {
+      try {
+        const canvas = tex.getContext().canvas;
+        canvas.width = 0;
+        canvas.height = 0;
+      } catch {
+        // Ignore if context already lost
+      }
+      tex.dispose();
+    }
     this.textures.length = 0;
   }
 

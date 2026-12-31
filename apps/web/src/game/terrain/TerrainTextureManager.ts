@@ -86,6 +86,13 @@ export class TerrainTextureManager {
 
   public dispose(): void {
     for (const tex of this.textures.values()) {
+      try {
+        const canvas = tex.getContext().canvas;
+        canvas.width = 0;
+        canvas.height = 0;
+      } catch {
+        // Ignore if context lost
+      }
       tex.dispose();
     }
     this.textures.clear();

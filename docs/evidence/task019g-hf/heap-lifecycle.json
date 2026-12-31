@@ -1,0 +1,208 @@
+{
+  "timestamp": "2026-12-31T16:17:12.939Z",
+  "gcExposed": true,
+  "timingsMs": {
+    "cycles20": 79558,
+    "cyclesNext30": 119042,
+    "cyclesNext50": 162340
+  },
+  "snapshots": {
+    "beforeTest": {
+      "label": "before_test_post_gc",
+      "mapId": "floor_01_aethelgard",
+      "heapMB": 188.7,
+      "totalHeapMB": 191.96,
+      "gcExposed": true,
+      "meshes": 1184,
+      "geometries": 514,
+      "materials": 200,
+      "multiMaterials": 4,
+      "textures": 65,
+      "transformNodes": 566,
+      "lights": 2,
+      "beforeRenderObs": 0,
+      "afterRenderObs": 0,
+      "colliders": {
+        "platformCount": 5,
+        "boxColliderCount": 149,
+        "cylinderColliderCount": 129
+      }
+    },
+    "inDungeon": {
+      "label": "in_dungeon_post_gc",
+      "mapId": "dungeon_aethelgard_ruins",
+      "heapMB": 152.99,
+      "totalHeapMB": 155.28,
+      "gcExposed": true,
+      "meshes": 202,
+      "geometries": 181,
+      "materials": 144,
+      "multiMaterials": 0,
+      "textures": 25,
+      "transformNodes": 565,
+      "lights": 2,
+      "beforeRenderObs": 0,
+      "afterRenderObs": 0,
+      "colliders": {
+        "platformCount": 0,
+        "boxColliderCount": 20,
+        "cylinderColliderCount": 25
+      }
+    },
+    "afterWarmup": {
+      "label": "after_warmup_post_gc",
+      "mapId": "floor_01_aethelgard",
+      "heapMB": 188.29,
+      "totalHeapMB": 189.79,
+      "gcExposed": true,
+      "meshes": 1184,
+      "geometries": 514,
+      "materials": 200,
+      "multiMaterials": 4,
+      "textures": 65,
+      "transformNodes": 566,
+      "lights": 2,
+      "beforeRenderObs": 0,
+      "afterRenderObs": 0,
+      "colliders": {
+        "platformCount": 5,
+        "boxColliderCount": 149,
+        "cylinderColliderCount": 129
+      }
+    },
+    "after20PreGc": {
+      "label": "after_20_pre_gc",
+      "mapId": "floor_01_aethelgard",
+      "heapMB": 470.97,
+      "totalHeapMB": 518.47,
+      "gcExposed": true,
+      "meshes": 1184,
+      "geometries": 514,
+      "materials": 200,
+      "multiMaterials": 4,
+      "textures": 65,
+      "transformNodes": 566,
+      "lights": 2,
+      "beforeRenderObs": 0,
+      "afterRenderObs": 0,
+      "colliders": {
+        "platformCount": 5,
+        "boxColliderCount": 149,
+        "cylinderColliderCount": 129
+      }
+    },
+    "after20PostGc": {
+      "label": "after_20_post_gc",
+      "mapId": "floor_01_aethelgard",
+      "heapMB": 193.66,
+      "totalHeapMB": 196.13,
+      "gcExposed": true,
+      "meshes": 1184,
+      "geometries": 514,
+      "materials": 200,
+      "multiMaterials": 4,
+      "textures": 65,
+      "transformNodes": 566,
+      "lights": 2,
+      "beforeRenderObs": 0,
+      "afterRenderObs": 0,
+      "colliders": {
+        "platformCount": 5,
+        "boxColliderCount": 149,
+        "cylinderColliderCount": 129
+      }
+    },
+    "after50PreGc": {
+      "label": "after_50_pre_gc",
+      "mapId": "floor_01_aethelgard",
+      "heapMB": 364.93,
+      "totalHeapMB": 432.82,
+      "gcExposed": true,
+      "meshes": 1184,
+      "geometries": 514,
+      "materials": 200,
+      "multiMaterials": 4,
+      "textures": 65,
+      "transformNodes": 566,
+      "lights": 2,
+      "beforeRenderObs": 0,
+      "afterRenderObs": 0,
+      "colliders": {
+        "platformCount": 5,
+        "boxColliderCount": 149,
+        "cylinderColliderCount": 129
+      }
+    },
+    "after50PostGc": {
+      "label": "after_50_post_gc",
+      "mapId": "floor_01_aethelgard",
+      "heapMB": 194.71,
+      "totalHeapMB": 198.8,
+      "gcExposed": true,
+      "meshes": 1184,
+      "geometries": 514,
+      "materials": 200,
+      "multiMaterials": 4,
+      "textures": 65,
+      "transformNodes": 566,
+      "lights": 2,
+      "beforeRenderObs": 0,
+      "afterRenderObs": 0,
+      "colliders": {
+        "platformCount": 5,
+        "boxColliderCount": 149,
+        "cylinderColliderCount": 129
+      }
+    },
+    "after100PreGc": {
+      "label": "after_100_pre_gc",
+      "mapId": "floor_01_aethelgard",
+      "heapMB": 397.92,
+      "totalHeapMB": 457.13,
+      "gcExposed": true,
+      "meshes": 1184,
+      "geometries": 514,
+      "materials": 200,
+      "multiMaterials": 4,
+      "textures": 65,
+      "transformNodes": 566,
+      "lights": 2,
+      "beforeRenderObs": 0,
+      "afterRenderObs": 0,
+      "colliders": {
+        "platformCount": 5,
+        "boxColliderCount": 149,
+        "cylinderColliderCount": 129
+      }
+    },
+    "after100PostGc": {
+      "label": "after_100_post_gc",
+      "mapId": "floor_01_aethelgard",
+      "heapMB": 197.43,
+      "totalHeapMB": 199.53,
+      "gcExposed": true,
+      "meshes": 1184,
+      "geometries": 514,
+      "materials": 200,
+      "multiMaterials": 4,
+      "textures": 65,
+      "transformNodes": 566,
+      "lights": 2,
+      "beforeRenderObs": 0,
+      "afterRenderObs": 0,
+      "colliders": {
+        "platformCount": 5,
+        "boxColliderCount": 149,
+        "cylinderColliderCount": 129
+      }
+    }
+  },
+  "deltasMB": {
+    "warmupTo100PostGc": 9.14,
+    "cycles20To100PostGc": 3.77,
+    "cycles50To100PostGc": 2.72
+  },
+  "resourcesStable": true,
+  "heapPlateau": true,
+  "pass": true
+}

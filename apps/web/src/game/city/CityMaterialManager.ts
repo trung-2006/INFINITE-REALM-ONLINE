@@ -288,6 +288,13 @@ export class CityMaterialManager {
     }
     this.materials.clear();
     for (const tex of this.textures) {
+      try {
+        const canvas = tex.getContext().canvas;
+        canvas.width = 0;
+        canvas.height = 0;
+      } catch {
+        // Ignore if context lost
+      }
       tex.dispose();
     }
     this.textures.length = 0;

@@ -236,6 +236,24 @@ export class FoliageInstanceBuilder {
 
   public buildChunks(chunks: readonly FoliageChunkData[]): readonly BuiltFoliageChunk[] {
     const built: BuiltFoliageChunk[] = [];
+    // Build each species' sculpted LOD0/LOD1 master geometry ONCE per load and share it across chunks via clone().
+    const templateCache = new Map<string, Map<FoliageMaterialKey, Mesh>>();
+    const getTemplates = (species: FoliageSpeciesId, lod: 0 | 1): Map<FoliageMaterialKey, Mesh> => {
+      const key = `${species}_l${lod}`;
+      const cached = templateCache.get(key);
+      if (cached) return cached;
+      const builtMap = mergeByMat(
+        this.scene,
+        `fol_tpl_${key}`,
+        buildSpeciesParts(this.scene, species, lod),
+      );
+      for (const [matKey, m] of builtMap.entries()) {
+        m.material = this.materials.get(matKey);
+        m.setEnabled(false);
+      }
+      templateCache.set(key, builtMap);
+      return builtMap;
+    };
 
     for (const chunk of chunks) {
       const bySpecies = new Map<FoliageSpeciesId, FoliagePlacement[]>();
@@ -257,31 +275,31 @@ export class FoliageInstanceBuilder {
         const { matrices, colors } = this.packThinInstanceBuffers(list);
 
         if (TREE_SPECIES.has(species)) {
-          const lod0Map = mergeByMat(
-            this.scene,
-            `fol_${chunk.chunkId}_${species}_l0`,
-            buildSpeciesParts(this.scene, species, 0),
-          );
-          for (const [matKey, mesh] of lod0Map.entries()) {
+          const lod0Map = getTemplates(species, 0);
+          for (const [matKey, tpl] of lod0Map.entries()) {
+            const mesh = tpl.clone(`fol_${chunk.chunkId}_${species}_l0_${matKey}`, null, true, false);
+            mesh.setEnabled(true);
+            mesh.isPickable = false;
+            mesh.receiveShadows = false;
             this.attachBuffers(mesh, matKey, matrices, colors);
             treeLod0Meshes.push({ mesh, baseMat: matKey });
           }
-          const lod1Map = mergeByMat(
-            this.scene,
-            `fol_${chunk.chunkId}_${species}_l1`,
-            buildSpeciesParts(this.scene, species, 1),
-          );
-          for (const [matKey, mesh] of lod1Map.entries()) {
+          const lod1Map = getTemplates(species, 1);
+          for (const [matKey, tpl] of lod1Map.entries()) {
+            const mesh = tpl.clone(`fol_${chunk.chunkId}_${species}_l1_${matKey}`, null, true, false);
+            mesh.setEnabled(true);
+            mesh.isPickable = false;
+            mesh.receiveShadows = false;
             this.attachBuffers(mesh, matKey, matrices, colors);
             treeLod1Meshes.push({ mesh, baseMat: matKey });
           }
         } else {
-          const clutterMap = mergeByMat(
-            this.scene,
-            `fol_${chunk.chunkId}_${species}_cl`,
-            buildSpeciesParts(this.scene, species, 0),
-          );
-          for (const [matKey, mesh] of clutterMap.entries()) {
+          const clutterMap = getTemplates(species, 0);
+          for (const [matKey, tpl] of clutterMap.entries()) {
+            const mesh = tpl.clone(`fol_${chunk.chunkId}_${species}_cl_${matKey}`, null, true, false);
+            mesh.setEnabled(true);
+            mesh.isPickable = false;
+            mesh.receiveShadows = false;
             this.attachBuffers(mesh, matKey, matrices, colors);
             clutterMeshes.push({ mesh, baseMat: matKey });
           }
@@ -299,6 +317,14 @@ export class FoliageInstanceBuilder {
       });
     }
 
+    // Dispose temporary hidden template meshes (shared GPU Geometry stays alive on chunk clones until clones dispose)
+    for (const map of templateCache.values()) {
+      for (const tpl of map.values()) {
+        tpl.dispose(false, false);
+      }
+    }
+    templateCache.clear();
+
     return built;
   }
 
@@ -308,7 +334,9 @@ export class FoliageInstanceBuilder {
 
   public dispose(): void {
     for (const m of this.allMeshes) {
-      m.dispose();
+      m.thinInstanceSetBuffer("matrix", null);
+      m.thinInstanceSetBuffer("color", null);
+      m.dispose(false, false);
     }
     this.allMeshes.length = 0;
   }

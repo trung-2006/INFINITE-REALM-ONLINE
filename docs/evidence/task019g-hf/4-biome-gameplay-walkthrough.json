@@ -1,0 +1,154 @@
+{
+  "timestamp": "2026-12-31T15:13:39.213Z",
+  "method": "Real WASD keyboard input (zero teleportDebug, zero setDebugCameraLookAt)",
+  "boulderCollisionTest": {
+    "colliderId": "foliage_outskirts_rock_01",
+    "stopPos": {
+      "x": -14.971304924011461,
+      "y": 0,
+      "z": 40.01641607432142
+    },
+    "distFromCenter": 1.406,
+    "blocked": true
+  },
+  "waypoints": [
+    {
+      "biome": "SANCTUARY_CAPITAL",
+      "expectedZone": "STARTING_CITY",
+      "zoneId": "STARTING_CITY",
+      "player": {
+        "x": -0.3364791513743767,
+        "y": 0,
+        "z": 19.033358998454666
+      },
+      "cameraSynced": true,
+      "cameraTargetDist": 0.038,
+      "reconciliation": {
+        "snapCount": 0,
+        "lerpCount": 91,
+        "noneCount": 160,
+        "maxYError": 0,
+        "maxXZError": 0.826996351222613,
+        "maxServerTerrainYError": 0,
+        "lastServerPosition": {
+          "x": -0.33799999952316284,
+          "y": 0,
+          "z": 18.993000030517578
+        },
+        "localPosition": {
+          "x": -0.3364791513743767,
+          "y": 0,
+          "z": 19.033358998454666
+        }
+      },
+      "remoteCount": 0
+    },
+    {
+      "biome": "EMERALD_OUTSKIRTS",
+      "expectedZone": "OUTSKIRTS",
+      "zoneId": "OUTSKIRTS",
+      "player": {
+        "x": -0.3379999191540252,
+        "y": 0,
+        "z": 45.01511236616964
+      },
+      "cameraSynced": true,
+      "cameraTargetDist": 0.066,
+      "reconciliation": {
+        "snapCount": 0,
+        "lerpCount": 162,
+        "noneCount": 365,
+        "maxYError": 0,
+        "maxXZError": 0.826996351222613,
+        "maxServerTerrainYError": 0,
+        "lastServerPosition": {
+          "x": -0.33799999952316284,
+          "y": 0,
+          "z": 45.17499923706055
+        },
+        "localPosition": {
+          "x": -0.3379999191540252,
+          "y": 0,
+          "z": 45.01511236616964
+        }
+      },
+      "remoteCount": 0
+    },
+    {
+      "biome": "LUMINA_MYSTIC_FOREST",
+      "expectedZone": "MYSTIC_FOREST",
+      "zoneId": "MYSTIC_FOREST",
+      "player": {
+        "x": -0.19600036228431938,
+        "y": 0,
+        "z": 85.56685627381538
+      },
+      "cameraSynced": true,
+      "cameraTargetDist": 0.062,
+      "reconciliation": {
+        "snapCount": 0,
+        "lerpCount": 552,
+        "noneCount": 1042,
+        "maxYError": 0.014783148614524445,
+        "maxXZError": 2.2126576849614517,
+        "maxServerTerrainYError": 0.00039473693377851775,
+        "lastServerPosition": {
+          "x": -0.19599999487400055,
+          "y": 0,
+          "z": 85.72599792480469
+        },
+        "localPosition": {
+          "x": -0.19600036228431938,
+          "y": 0,
+          "z": 85.56685627381538
+        }
+      },
+      "remoteCount": 0
+    },
+    {
+      "biome": "ANCIENT_RUINS",
+      "expectedZone": "DUNGEON_GATE",
+      "zoneId": "DUNGEON_GATE",
+      "player": {
+        "x": -0.1959999949484058,
+        "y": 0,
+        "z": 111.76138578510518
+      },
+      "cameraSynced": true,
+      "cameraTargetDist": 0.063,
+      "reconciliation": {
+        "snapCount": 0,
+        "lerpCount": 638,
+        "noneCount": 1344,
+        "maxYError": 0.014783148614524445,
+        "maxXZError": 2.2126576849614517,
+        "maxServerTerrainYError": 0.00039473693377851775,
+        "lastServerPosition": {
+          "x": -0.19599999487400055,
+          "y": 0,
+          "z": 111.90899658203125
+        },
+        "localPosition": {
+          "x": -0.1959999949484058,
+          "y": 0,
+          "z": 111.76138578510518
+        }
+      },
+      "remoteCount": 0
+    }
+  ],
+  "results": [
+    {
+      "id": "GW01",
+      "name": "Full 4-Biome real WASD gameplay walkthrough (City -> Outskirts -> Forest -> Ruins) with synced camera & 0 snaps",
+      "pass": true,
+      "detail": "zones=SANCTUARY_CAPITAL:STARTING_CITY(z=19.0) -> EMERALD_OUTSKIRTS:OUTSKIRTS(z=45.0) -> LUMINA_MYSTIC_FOREST:MYSTIC_FOREST(z=85.6) -> ANCIENT_RUINS:DUNGEON_GATE(z=111.8), snaps=0, maxYErr=0.015"
+    },
+    {
+      "id": "GW02",
+      "name": "Shared hero boulder collider blocks player penetration in Emerald Outskirts; grass/clutter causes 0 snagging",
+      "pass": true,
+      "detail": "stopPos=(-14.97, 40.02), distFromBoulderCenter=1.41m (>=1.15m)"
+    }
+  ]
+}

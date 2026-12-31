@@ -64,7 +64,7 @@ export class FoliageWorldBuilder {
     this.colliderManager.register();
     this.disposalManager.register(() => this.colliderManager.dispose());
 
-    // 2. Generate deterministic terrain-grounded placements grouped by 64m spatial chunks
+    // 2. Generate deterministic terrain-grounded placements grouped by 128m spatial chunks
     const chunkData = generateFloor1FoliageChunks(this.definition, this.heightProvider);
     this.chunkCount = chunkData.length;
     const speciesSet = new Set<string>();
@@ -82,10 +82,10 @@ export class FoliageWorldBuilder {
     this.lodManager.registerChunks(builtChunks);
     this.lodManager.update(0, -7);
 
-    // 4. Register deterministic cleanup
-    this.disposalManager.register(() => this.lodManager.clear());
-    this.disposalManager.register(() => this.instanceBuilder.dispose());
+    // 4. Register deterministic cleanup (LIFO order: lod -> meshes -> materials)
     this.disposalManager.register(() => this.materials.dispose());
+    this.disposalManager.register(() => this.instanceBuilder.dispose());
+    this.disposalManager.register(() => this.lodManager.clear());
   }
 
   public update(cameraX?: number, cameraZ?: number): void {

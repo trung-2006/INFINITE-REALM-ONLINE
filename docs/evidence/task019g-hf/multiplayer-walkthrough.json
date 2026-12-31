@@ -1,0 +1,125 @@
+{
+  "timestamp": "2026-12-31T15:13:39.215Z",
+  "method": "2 live Chrome GPU clients walking simultaneously via real WASD",
+  "outskirts": {
+    "clientA": {
+      "zoneId": "OUTSKIRTS",
+      "player": {
+        "x": -2.431999923354893,
+        "y": 0,
+        "z": 43.08413310993716
+      },
+      "cameraSynced": true,
+      "cameraTargetDist": 0.044,
+      "reconciliation": {
+        "snapCount": 0,
+        "lerpCount": 132,
+        "noneCount": 209,
+        "maxYError": 0,
+        "maxXZError": 0.9574836710243118,
+        "maxServerTerrainYError": 0,
+        "lastServerPosition": {
+          "x": -2.431999921798706,
+          "y": 0,
+          "z": 43.125999450683594
+        },
+        "localPosition": {
+          "x": -2.431999923354893,
+          "y": 0,
+          "z": 43.08413310993716
+        }
+      },
+      "remoteCount": 1
+    },
+    "clientB": {
+      "zoneId": "OUTSKIRTS",
+      "player": {
+        "x": 2.3559998659902828,
+        "y": 0,
+        "z": 44.41823361847317
+      },
+      "cameraSynced": true,
+      "cameraTargetDist": 0.016,
+      "reconciliation": {
+        "snapCount": 0,
+        "lerpCount": 146,
+        "noneCount": 135,
+        "maxYError": 0,
+        "maxXZError": 0.9543085011687613,
+        "maxServerTerrainYError": 0,
+        "lastServerPosition": {
+          "x": 2.3559999465942383,
+          "y": 0,
+          "z": 44.59400177001953
+        },
+        "localPosition": {
+          "x": 2.3559998659902828,
+          "y": 0,
+          "z": 44.41823361847317
+        }
+      },
+      "remoteCount": 1
+    }
+  },
+  "forest": {
+    "clientA": {
+      "zoneId": "MYSTIC_FOREST",
+      "player": {
+        "x": -2.4319999217987065,
+        "y": 0,
+        "z": 81.60069027837868
+      },
+      "cameraSynced": true,
+      "cameraTargetDist": 0,
+      "reconciliation": {
+        "snapCount": 0,
+        "lerpCount": 192,
+        "noneCount": 397,
+        "maxYError": 0,
+        "maxXZError": 0.9574836710243118,
+        "maxServerTerrainYError": 0,
+        "lastServerPosition": {
+          "x": -2.431999921798706,
+          "y": 0,
+          "z": 81.77799987792969
+        },
+        "localPosition": {
+          "x": -2.4319999217987065,
+          "y": 0,
+          "z": 81.60069027837868
+        }
+      },
+      "remoteCount": 1
+    },
+    "clientB": {
+      "zoneId": "MYSTIC_FOREST",
+      "player": {
+        "x": 2.355999946594231,
+        "y": 0,
+        "z": 82.19723238732097
+      },
+      "cameraSynced": true,
+      "cameraTargetDist": 0,
+      "reconciliation": {
+        "snapCount": 0,
+        "lerpCount": 211,
+        "noneCount": 322,
+        "maxYError": 0,
+        "maxXZError": 0.9543085011687613,
+        "maxServerTerrainYError": 0,
+        "lastServerPosition": {
+          "x": 2.3559999465942383,
+          "y": 0,
+          "z": 82.38600158691406
+        },
+        "localPosition": {
+          "x": 2.355999946594231,
+          "y": 0,
+          "z": 82.19723238732097
+        }
+      },
+      "remoteCount": 1
+    }
+  },
+  "pass": true
+}
