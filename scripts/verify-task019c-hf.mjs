@@ -462,7 +462,7 @@ try {
   );
 
   // Walk to Blacksmith (13.4, -10.8) via genuine movement & check Aeliana returns to IDLE once out of range
-  await walkClientTo(browserA, 11.4, -10.8, 2.3, 14000);
+  await walkClientTo(browserA, 11.4, -10.8, 1.5, 14000);
   await sleep(300);
   const aelianaAway = await browserA.evalJS(
     `window.__IRO_ENGINE__.getEntityAssetDiagnostics().npcs.find((n) => n.id === "npc_aethelgard_guide_001")`,

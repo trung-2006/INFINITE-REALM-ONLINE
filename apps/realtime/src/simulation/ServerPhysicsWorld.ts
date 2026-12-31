@@ -2,6 +2,7 @@ import {
   constrainHorizontalStepToWalkableSlope,
   FLOOR_01_TERRAIN_MAX_SLOPE,
   FLOOR_01_TERRAIN_SEED,
+  getFloor1FoliageColliders,
   getFloor1TerrainHeightAt,
   getFloor1TerrainSlopeAt,
   getFloor1WaterBoundaryColliders,
@@ -60,11 +61,12 @@ export class ServerPhysicsWorld {
   }
 
   public static createOverworldFloor1(seed: number = FLOOR_01_TERRAIN_SEED): ServerPhysicsWorld {
-    const waterColliders: SimCylinderCollider[] = getFloor1WaterBoundaryColliders();
+    const waterColliders: readonly SimCylinderCollider[] = getFloor1WaterBoundaryColliders();
+    const foliageColliders: readonly SimCylinderCollider[] = getFloor1FoliageColliders();
     return new ServerPhysicsWorld(
       FLOOR_01_BOUNDS,
       FLOOR_01_BOX_COLLIDERS,
-      [...FLOOR_01_CYLINDER_COLLIDERS, ...waterColliders],
+      [...FLOOR_01_CYLINDER_COLLIDERS, ...waterColliders, ...foliageColliders],
       FLOOR_01_PLATFORMS,
       {
         getHeightAt: (x, z) => getFloor1TerrainHeightAt(x, z, seed),

@@ -1,4 +1,6 @@
 import type { Scene } from "@babylonjs/core";
+import { getFoliageDefinitionForMap } from "../environment/foliage/FoliageRegistry";
+import { FoliageWorldBuilder } from "../environment/foliage/FoliageWorldBuilder";
 import type { GroundPhysics } from "../physics/GroundPhysics";
 import { TerrainChunkManager } from "./TerrainChunkManager";
 import { TerrainColliderManager } from "./TerrainColliderManager";
@@ -31,6 +33,7 @@ export class TerrainWorldBuilder {
   public readonly waterManager: TerrainWaterManager;
   public readonly colliderManager: TerrainColliderManager;
   public readonly disposalManager: TerrainDisposalManager;
+  public readonly foliageBuilder: FoliageWorldBuilder | null;
 
   private readonly scene: Scene;
   private readonly physics: GroundPhysics;
@@ -62,6 +65,11 @@ export class TerrainWorldBuilder {
     this.colliderManager = new TerrainColliderManager(physics, definition);
     this.disposalManager = new TerrainDisposalManager();
 
+    const foliageDef = getFoliageDefinitionForMap(definition.mapId);
+    this.foliageBuilder = foliageDef
+      ? new FoliageWorldBuilder(scene, physics, this.heightProvider, foliageDef)
+      : null;
+
     this.physics.setTerrainHeightProvider(this.heightProvider);
   }
 
@@ -69,6 +77,7 @@ export class TerrainWorldBuilder {
     this.chunkManager.buildAll();
     this.waterManager.build();
     this.colliderManager.register();
+    this.foliageBuilder?.build();
     this.chunkManager.update(0, 0);
   }
 
@@ -76,6 +85,11 @@ export class TerrainWorldBuilder {
     if (this.disposed) return;
     this.chunkManager.update(cameraX, cameraZ);
     this.waterManager.update(elapsedSeconds);
+    this.foliageBuilder?.update(cameraX, cameraZ);
+  }
+
+  public getFoliageBuilder(): FoliageWorldBuilder | null {
+    return this.foliageBuilder;
   }
 
   public setDebugMode(mode: TerrainDebugMode): void {
@@ -102,6 +116,7 @@ export class TerrainWorldBuilder {
     if (this.disposed) return;
     this.disposed = true;
     this.physics.setTerrainHeightProvider(null);
+    this.foliageBuilder?.dispose();
     this.colliderManager.dispose();
     this.chunkManager.dispose();
     this.waterManager.dispose();

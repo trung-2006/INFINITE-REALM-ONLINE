@@ -1,0 +1,226 @@
+{
+  "timestamp": "2026-12-31T14:19:46.091Z",
+  "gpuRenderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "resolution": "1366x768",
+  "browser": "Google Chrome (ANGLE D3D11 WebGL2)",
+  "foliageStats": {
+    "foliageId": "foliage_floor_01_aethelgard",
+    "seed": 101907,
+    "chunkCount": 41,
+    "totalInstances": 2399,
+    "masterMeshCount": 452,
+    "materialCount": 19,
+    "textureCount": 13,
+    "colliderCount": 24,
+    "debugMode": "off",
+    "activeLodCounts": {
+      "lod0": 2,
+      "lod1": 16,
+      "culled": 23
+    },
+    "instancesByBiome": {
+      "SANCTUARY_CAPITAL": 570,
+      "EMERALD_OUTSKIRTS": 630,
+      "LUMINA_MYSTIC_FOREST": 830,
+      "ANCIENT_RUINS": 369
+    },
+    "speciesCount": 18
+  },
+  "physicsStats": {
+    "platformCount": 5,
+    "boxColliderCount": 149,
+    "cylinderColliderCount": 129
+  },
+  "leakResult": {
+    "beforeMeshes": 1184,
+    "afterMeshes": 1184,
+    "beforeMaterials": 200,
+    "afterMaterials": 200,
+    "beforeTextures": 64,
+    "afterTextures": 64,
+    "beforeColliders": {
+      "platformCount": 5,
+      "boxColliderCount": 149,
+      "cylinderColliderCount": 129
+    },
+    "afterColliders": {
+      "platformCount": 5,
+      "boxColliderCount": 149,
+      "cylinderColliderCount": 129
+    },
+    "beforeHeapMB": 342.99,
+    "afterHeapMB": 1758.44
+  },
+  "benchmarks": [
+    {
+      "label": "Player Walking",
+      "frames": 71,
+      "fpsAvg": 58.7,
+      "fpsMin": 22.6,
+      "frameTimeMs": 17.03,
+      "meshes": 1184,
+      "activeMeshes": 424,
+      "materials": 200,
+      "textures": 65,
+      "heapMB": 231.22,
+      "foliageInstances": 2399,
+      "foliageLod": {
+        "lod0": 2,
+        "lod1": 22,
+        "culled": 17
+      }
+    },
+    {
+      "label": "City Plaza",
+      "frames": 100,
+      "fpsAvg": 56.3,
+      "fpsMin": 37.2,
+      "frameTimeMs": 17.76,
+      "meshes": 1184,
+      "activeMeshes": 374,
+      "materials": 200,
+      "textures": 65,
+      "heapMB": 215.37,
+      "foliageInstances": 2399,
+      "foliageLod": {
+        "lod0": 4,
+        "lod1": 20,
+        "culled": 17
+      }
+    },
+    {
+      "label": "City Residential",
+      "frames": 186,
+      "fpsAvg": 106.7,
+      "fpsMin": 56.8,
+      "frameTimeMs": 9.37,
+      "meshes": 1184,
+      "activeMeshes": 48,
+      "materials": 200,
+      "textures": 65,
+      "heapMB": 217.62,
+      "foliageInstances": 2399,
+      "foliageLod": {
+        "lod0": 2,
+        "lod1": 16,
+        "culled": 23
+      }
+    },
+    {
+      "label": "Emerald Outskirts",
+      "frames": 135,
+      "fpsAvg": 75.4,
+      "fpsMin": 48.5,
+      "frameTimeMs": 13.27,
+      "meshes": 1184,
+      "activeMeshes": 261,
+      "materials": 200,
+      "textures": 65,
+      "heapMB": 227.33,
+      "foliageInstances": 2399,
+      "foliageLod": {
+        "lod0": 4,
+        "lod1": 17,
+        "culled": 20
+      }
+    },
+    {
+      "label": "Lumina Mystic Forest",
+      "frames": 174,
+      "fpsAvg": 97,
+      "fpsMin": 59.9,
+      "frameTimeMs": 10.3,
+      "meshes": 1184,
+      "activeMeshes": 189,
+      "materials": 200,
+      "textures": 65,
+      "heapMB": 216.09,
+      "foliageInstances": 2399,
+      "foliageLod": {
+        "lod0": 2,
+        "lod1": 16,
+        "culled": 23
+      }
+    },
+    {
+      "label": "Ancient Ruins",
+      "frames": 203,
+      "fpsAvg": 115,
+      "fpsMin": 80.6,
+      "frameTimeMs": 8.7,
+      "meshes": 1184,
+      "activeMeshes": 124,
+      "materials": 200,
+      "textures": 65,
+      "heapMB": 218.19,
+      "foliageInstances": 2399,
+      "foliageLod": {
+        "lod0": 2,
+        "lod1": 16,
+        "culled": 23
+      }
+    },
+    {
+      "label": "Full Floor 1",
+      "frames": 95,
+      "fpsAvg": 55.4,
+      "fpsMin": 35.1,
+      "frameTimeMs": 18.04,
+      "meshes": 1184,
+      "activeMeshes": 412,
+      "materials": 200,
+      "textures": 65,
+      "heapMB": 233.3,
+      "foliageInstances": 2399,
+      "foliageLod": {
+        "lod0": 4,
+        "lod1": 22,
+        "culled": 15
+      }
+    },
+    {
+      "label": "Camera Flythrough",
+      "frames": 100,
+      "fpsAvg": 90.1,
+      "fpsMin": 46.7,
+      "frameTimeMs": 11.1,
+      "meshes": 1184,
+      "activeMeshes": 127,
+      "materials": 200,
+      "textures": 65,
+      "heapMB": 229.22
+    }
+  ],
+  "results": [
+    {
+      "id": "FB01",
+      "name": "FoliageWorldBuilder active via TerrainWorldBuilder with 1200+ Thin Instances across 4 biomes",
+      "pass": true,
+      "detail": "instances=2399, chunks=41, masterMeshes=452, species=18, colliders=24"
+    },
+    {
+      "id": "FB02",
+      "name": "Player walks smoothly through city gardens without snagging or falling",
+      "pass": true,
+      "detail": "pos=(0.0, 0.00, -54.1)"
+    },
+    {
+      "id": "FB03",
+      "name": "Chunked Foliage LOD transitions dynamically (LOD0 near, LOD1 mid, culled far)",
+      "pass": true,
+      "detail": "lod={\"lod0\":4,\"lod1\":20,\"culled\":17}"
+    },
+    {
+      "id": "FB04",
+      "name": "20-cycle Floor 1 <-> Dungeon load/unload has 0 mesh/material/texture/collider leaks",
+      "pass": true,
+      "detail": "meshes=1184->1184, mats=200->200, tex=64->64, cyl=129->129"
+    },
+    {
+      "id": "FB05",
+      "name": "Zero console errors and zero uncaught page errors",
+      "pass": true,
+      "detail": "consoleErrors=0, pageErrors=0"
+    }
+  ]
+}

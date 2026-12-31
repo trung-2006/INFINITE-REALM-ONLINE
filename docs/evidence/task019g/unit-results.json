@@ -1,0 +1,54 @@
+{
+  "total": 8,
+  "passed": 8,
+  "results": [
+    {
+      "id": "FG01",
+      "name": "Deterministic seed generates 100% identical chunked foliage placements",
+      "pass": true,
+      "detail": "chunks=41, totalInstances=2399, identical=true"
+    },
+    {
+      "id": "FG02",
+      "name": "All 4 biomes populated with rich multi-species & multi-tree variation",
+      "pass": true,
+      "detail": "biomes={\"SANCTUARY_CAPITAL\":570,\"EMERALD_OUTSKIRTS\":630,\"LUMINA_MYSTIC_FOREST\":830,\"ANCIENT_RUINS\":369}, species=18, treeSpecies=7"
+    },
+    {
+      "id": "FG03",
+      "name": "All foliage grounded to TerrainHeightProvider, 0 underwater, 0 out-of-bounds",
+      "pass": true,
+      "detail": "maxHeightErr=0, underwater=0, outOfBounds=0"
+    },
+    {
+      "id": "FG04",
+      "name": "Shared foliage colliders (24 hero trunks/boulders) enforced identically on ServerPhysicsWorld with 0 duplicates",
+      "pass": true,
+      "detail": "sharedFoliageColliders=24, serverBlocked=24/24"
+    },
+    {
+      "id": "FG05",
+      "name": "Foliage colliders never block spawns, NPCs, roads, or Dungeon Gate",
+      "pass": true,
+      "detail": "checked=8, blocked=0"
+    },
+    {
+      "id": "FG06",
+      "name": "FoliageRegistry resolves Floor 1 map & floor IDs cleanly",
+      "pass": true,
+      "detail": "byMap=foliage_floor_01_aethelgard, dungeon=null"
+    },
+    {
+      "id": "FG07",
+      "name": "FoliageDisposalManager idempotent cleanup",
+      "pass": true,
+      "detail": "hits=2, disposed=true"
+    },
+    {
+      "id": "FG08",
+      "name": "Zero circular imports across foliage subsystem modules",
+      "pass": true,
+      "detail": "modules=10, hasCycle=false"
+    }
+  ]
+}

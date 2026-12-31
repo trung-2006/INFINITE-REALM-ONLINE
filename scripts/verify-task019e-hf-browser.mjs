@@ -511,7 +511,8 @@ try {
     s.stats.platformCount === 5 &&
     s.stats.boxColliderCount === lifecycle.floor1Initial.stats.boxColliderCount &&
     s.stats.boxColliderCount >= 17 &&
-    s.stats.cylinderColliderCount === 105 &&
+    s.stats.cylinderColliderCount === lifecycle.floor1Initial.stats.cylinderColliderCount &&
+    s.stats.cylinderColliderCount >= 105 &&
     s.npcCylinderIds.length === 3 &&
     s.terrainCylinderIds.length === 14 &&
     s.sortedCylinderSig === lifecycle.floor1Initial.sortedCylinderSig &&
@@ -526,7 +527,8 @@ try {
     lifecycle.beforeMap.stats.platformCount === 0 &&
     lifecycle.beforeMap.stats.boxColliderCount === 0 &&
     lifecycle.beforeMap.stats.cylinderColliderCount === 0 &&
-    lifecycle.floor1MapOnly.stats.cylinderColliderCount === 102 &&
+    lifecycle.floor1MapOnly.stats.cylinderColliderCount ===
+      lifecycle.floor1Initial.stats.cylinderColliderCount - 3 &&
     matchesFloor1(lifecycle.floor1WithNpcs) &&
     lifecycle.inDungeon.stats.platformCount === 0 &&
     lifecycle.inDungeon.stats.cylinderColliderCount === 22 &&

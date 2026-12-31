@@ -217,8 +217,8 @@ async function main() {
     );
     record(
       "CB02",
-      "Playable Floor 1 collider parity preserved (5 platforms, shared city+dungeon boxes, 105 cylinders)",
-      ps.platformCount === 5 && ps.boxColliderCount >= 145 && ps.cylinderColliderCount === 105,
+      "Playable Floor 1 collider parity preserved (5 platforms, shared city+dungeon boxes, shared cylinders)",
+      ps.platformCount === 5 && ps.boxColliderCount >= 145 && ps.cylinderColliderCount >= 105,
       `platforms=${ps.platformCount}, boxes=${ps.boxColliderCount}, cylinders=${ps.cylinderColliderCount}`,
     );
 

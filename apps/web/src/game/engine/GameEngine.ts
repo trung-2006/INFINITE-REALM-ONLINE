@@ -2100,6 +2100,22 @@ export class GameEngine {
     cam.getViewMatrix(true);
     const city = this.worldManager.getCityBuilder();
     city?.update(this.elapsedSeconds, cam.position.x, cam.position.z);
+    const foliage = this.worldManager.getTerrainBuilder()?.getFoliageBuilder();
+    foliage?.update(cam.position.x, cam.position.z);
+  }
+
+  public getFoliageDiagnostics(): Record<string, unknown> {
+    const terrain = this.worldManager.getTerrainBuilder();
+    const foliage = terrain?.getFoliageBuilder() ?? null;
+    const base = this.getCityDiagnostics();
+    return {
+      ...base,
+      foliageStats: foliage?.getStats() ?? null,
+    };
+  }
+
+  public setFoliageDebugMode(mode: "off" | "lod"): void {
+    this.worldManager.getTerrainBuilder()?.getFoliageBuilder()?.setDebugMode(mode);
   }
 
   public setTerrainDebugMode(mode: "off" | "height" | "material" | "lod"): void {
