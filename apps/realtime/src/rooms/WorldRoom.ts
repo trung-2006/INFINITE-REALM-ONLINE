@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { matchMaker, Room, type Client } from "colyseus";
 import { prisma } from "@infinite-realm/database";
 import {
@@ -29,6 +30,7 @@ import {
   createRealtimeTrustedContext,
   PermanentPersistenceError,
   type QuestTxUpdateResult,
+  type ReserveDungeonRunOutcome,
 } from "../persistence/AuthoritativeGameplaySink.js";
 import { AuthVerifier } from "../persistence/AuthVerifier.js";
 import { PersistenceQueue } from "../persistence/PersistenceQueue.js";
@@ -40,6 +42,7 @@ import {
   PlayerState,
   WorldState,
 } from "../schema/WorldState.js";
+import { DungeonSimulation } from "../simulation/DungeonSimulation.js";
 import { GameSimulation } from "../simulation/GameSimulation.js";
 import { SimulationClock } from "../simulation/SimulationClock.js";
 import { WorldInteractionSimulation } from "../simulation/WorldInteractionSimulation.js";
@@ -917,7 +920,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       });
     });
 
-    // 6. Server-authoritative Dungeon enter & exit (Task 020-C: PostgreSQL Dungeon Unlock enforced!)
+    // 6. Server-authoritative Dungeon enter & exit (Task 020-C / 020-C-HF: atomic PostgreSQL FOR UPDATE + unique ACTIVE index)
     this.onMessage(CLIENT_MESSAGE_TYPES.DUNGEON_ENTER, async (client, raw) => {
       this.messagesReceived += 1;
       if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.DUNGEON_ENTER)) {
@@ -935,6 +938,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         message: string,
         unlockStatus?: ServerDungeonEntryResultDTO["unlockStatus"],
       ) => {
+        const liveClient = this.clients.find((c) => c.sessionId === client.sessionId);
+        if (!liveClient) return;
         const resultDto: ServerDungeonEntryResultDTO = {
           ok: false,
           dungeonId,
@@ -944,10 +949,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           timestamp: Date.now(),
         };
         if (unlockStatus) {
-          client.send(SERVER_EVENT_TYPES.DUNGEON_UNLOCK_STATUS, unlockStatus);
+          liveClient.send(SERVER_EVENT_TYPES.DUNGEON_UNLOCK_STATUS, unlockStatus);
         }
-        client.send(SERVER_EVENT_TYPES.DUNGEON_ENTRY_RESULT, resultDto);
-        this.rejectClient(client, code, message);
+        liveClient.send(SERVER_EVENT_TYPES.DUNGEON_ENTRY_RESULT, resultDto);
+        this.rejectClient(liveClient, code, message);
       };
 
       const player = this.simulation.players.get(client.sessionId);
@@ -955,8 +960,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         sendEntryFailure("DUNGEON_AUTH_REQUIRED", "Cần đăng nhập nhân vật hợp lệ để vào Dungeon.");
         return;
       }
-      if (player.isDead) {
-        sendEntryFailure("PLAYER_DEAD", "Không thể vào Dungeon khi nhân vật đã tử trận.");
+      if (player.isDead || player.disconnected) {
+        sendEntryFailure("PLAYER_DEAD", "Không thể vào Dungeon khi nhân vật đã tử trận hoặc mất kết nối.");
         return;
       }
       if (player.dungeonInstanceId) {
@@ -971,29 +976,59 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         return;
       }
 
-      this.dungeonEntryInFlight.add(player.characterId);
+      const characterId = player.characterId;
+      const reservedInstanceId = `dng_srv_${crypto.randomBytes(12).toString("hex")}`;
+      this.dungeonEntryInFlight.add(characterId);
+      let dbReserved = false;
       try {
-        const dbCheck = await this.sink.verifyDungeonUnlockFromDb(player.characterId, dungeonId);
-        if (!dbCheck) {
-          sendEntryFailure("CHARACTER_NOT_FOUND", "Không tìm thấy dữ liệu nhân vật trên máy chủ.");
-          return;
-        }
-        if (dbCheck.unlockStatus.reasonCode === "DUNGEON_NOT_FOUND") {
-          sendEntryFailure("DUNGEON_NOT_FOUND", dbCheck.unlockStatus.message, dbCheck.unlockStatus);
-          return;
-        }
-        if (!dbCheck.unlockStatus.unlocked) {
-          sendEntryFailure("DUNGEON_LOCKED", dbCheck.unlockStatus.message, dbCheck.unlockStatus);
-          return;
-        }
+        // Atomic PostgreSQL transaction (FOR UPDATE + partial unique ACTIVE index), queued in per-character FIFO order
+        let reservedOutcome!: ReserveDungeonRunOutcome;
+        const reserveCtx = createRealtimeTrustedContext(
+          "COLYSEUS_DUNGEON_ROOM",
+          this.roomId,
+          `dres_${reservedInstanceId}`,
+        );
+        await this.persistenceQueue.enqueueAndWait(characterId, {
+          eventId: reserveCtx.eventId,
+          label: `RESERVE_DUNGEON_RUN(${reservedInstanceId})`,
+          execute: async () => {
+            reservedOutcome = await this.sink.reserveAndStartAuthoritativeDungeonRun(reserveCtx, {
+              characterId,
+              dungeonId,
+              instanceId: reservedInstanceId,
+            });
+          },
+        });
 
-        // Re-check live session after async PostgreSQL verification (prevents race/disconnect)
+        if (!reservedOutcome.ok) {
+          sendEntryFailure(
+            reservedOutcome.code,
+            reservedOutcome.message,
+            reservedOutcome.unlockStatus,
+          );
+          return;
+        }
+        dbReserved = true;
+
+        // Post-await re-verification: abort & rollback DB row if player disconnected, died, or entered another run
+        const liveClient = this.clients.find((c) => c.sessionId === client.sessionId);
         const livePlayer = this.simulation.players.get(client.sessionId);
-        if (!livePlayer || livePlayer.characterId !== player.characterId || livePlayer.isDead) {
+        if (
+          !liveClient ||
+          !livePlayer ||
+          !livePlayer.authenticated ||
+          livePlayer.characterId !== characterId ||
+          livePlayer.isDead ||
+          livePlayer.disconnected
+        ) {
+          await this.rollbackReservedDungeonRunQueued(characterId, reservedInstanceId);
+          dbReserved = false;
           sendEntryFailure("CANNOT_ENTER_DUNGEON", "Không thể vào Dungeon lúc này.");
           return;
         }
         if (livePlayer.dungeonInstanceId) {
+          await this.rollbackReservedDungeonRunQueued(characterId, reservedInstanceId);
+          dbReserved = false;
           sendEntryFailure("ALREADY_IN_DUNGEON", "Bạn đang ở trong một phiên Dungeon khác.");
           return;
         }
@@ -1002,11 +1037,17 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         if (releasedNode) {
           this.broadcast(SERVER_EVENT_TYPES.WORLD_INTERACTABLE_STATE, { nodes: [releasedNode] });
         }
-        const res = this.simulation.handleDungeonEnter(client.sessionId, dungeonId);
+        const res = this.simulation.handleDungeonEnter(client.sessionId, dungeonId, {
+          instanceId: reservedInstanceId,
+          wavesCleared: 0,
+        });
         if (!res.ok) {
-          sendEntryFailure(res.code, res.message, dbCheck.unlockStatus);
+          await this.rollbackReservedDungeonRunQueued(characterId, reservedInstanceId);
+          dbReserved = false;
+          sendEntryFailure(res.code, res.message, reservedOutcome.unlockStatus);
           return;
         }
+        dbReserved = false; // Ownership transferred to live DungeonSimulation instance
 
         this.syncWorldStateToSchema();
         const gameplayState = deriveAuthoritativeGameplayState({
@@ -1015,8 +1056,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           dungeonId,
           characterLoaded: true,
           worldEntered: true,
-          quests: dbCheck.quests,
-          dungeonProgress: dbCheck.dungeonProgress,
+          quests: reservedOutcome.quests,
+          dungeonProgress: reservedOutcome.dungeonProgress,
           activeDungeonInstanceId: res.instance.instanceId,
           bossDefeatedInActiveRun: false,
         });
@@ -1026,26 +1067,28 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           instanceId: res.instance.instanceId,
           code: "OK",
           message: "Đã xác thực điều kiện mở khóa và vào Dungeon thành công.",
-          unlockStatus: dbCheck.unlockStatus,
+          unlockStatus: reservedOutcome.unlockStatus,
           gameplayState,
           timestamp: Date.now(),
         };
-        const liveClient = this.clients.find((c) => c.sessionId === client.sessionId);
-        liveClient?.send(SERVER_EVENT_TYPES.DUNGEON_UNLOCK_STATUS, dbCheck.unlockStatus);
-        liveClient?.send(SERVER_EVENT_TYPES.DUNGEON_ENTRY_RESULT, entrySuccess);
-        liveClient?.send(SERVER_EVENT_TYPES.GAMEPLAY_STATE_SYNC, {
+        liveClient.send(SERVER_EVENT_TYPES.DUNGEON_UNLOCK_STATUS, reservedOutcome.unlockStatus);
+        liveClient.send(SERVER_EVENT_TYPES.DUNGEON_ENTRY_RESULT, entrySuccess);
+        liveClient.send(SERVER_EVENT_TYPES.GAMEPLAY_STATE_SYNC, {
           gameplayState,
           reason: "DUNGEON_ENTERED",
           timestamp: Date.now(),
         } satisfies ServerGameplayStateSyncDTO);
       } catch (err) {
+        if (dbReserved) {
+          await this.rollbackReservedDungeonRunQueued(characterId, reservedInstanceId).catch(() => {});
+        }
         console.warn(
-          `[realtime] Dungeon unlock verification failed (char=${player.characterId.slice(0, 8)}):`,
+          `[realtime] Dungeon unlock/reservation failed (char=${characterId.slice(0, 8)}):`,
           err instanceof Error ? err.message : String(err),
         );
         sendEntryFailure("DUNGEON_VERIFY_ERROR", "Không thể xác minh điều kiện vào Dungeon lúc này.");
       } finally {
-        this.dungeonEntryInFlight.delete(player.characterId);
+        this.dungeonEntryInFlight.delete(characterId);
       }
     });
 
@@ -1371,74 +1414,250 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         return;
       }
       const dungeonId = parsed.data.dungeonId;
+      const sendPartyStartFailure = (
+        code: string,
+        message: string,
+        unlockStatus?: ServerDungeonEntryResultDTO["unlockStatus"],
+      ) => {
+        const liveClient = this.clients.find((c) => c.sessionId === client.sessionId);
+        if (!liveClient) return;
+        if (unlockStatus) {
+          liveClient.send(SERVER_EVENT_TYPES.DUNGEON_UNLOCK_STATUS, unlockStatus);
+        }
+        liveClient.send(SERVER_EVENT_TYPES.DUNGEON_ENTRY_RESULT, {
+          ok: false,
+          dungeonId,
+          code,
+          message,
+          ...(unlockStatus ? { unlockStatus } : {}),
+          timestamp: Date.now(),
+        } satisfies ServerDungeonEntryResultDTO);
+        this.rejectClient(liveClient, code, message);
+      };
+
       const actor = this.simulation.players.get(client.sessionId);
       if (!actor || !actor.authenticated || !actor.characterId) {
-        this.rejectClient(client, "PARTY_AUTH_REQUIRED", "Cần đăng nhập hợp lệ.");
+        sendPartyStartFailure("PARTY_AUTH_REQUIRED", "Cần đăng nhập hợp lệ.");
+        return;
+      }
+      if (actor.isDead || actor.disconnected) {
+        sendPartyStartFailure(
+          "CANNOT_ENTER_DUNGEON",
+          "Trưởng nhóm không thể khởi tạo Party Dungeon khi đã tử trận hoặc mất kết nối.",
+        );
+        return;
+      }
+      if (actor.dungeonInstanceId) {
+        sendPartyStartFailure("ALREADY_IN_DUNGEON", "Trưởng nhóm đang ở trong một Dungeon khác.");
         return;
       }
       const party = this.partyManager.getPartyForCharacter(actor.characterId);
       if (!party) {
-        this.rejectClient(client, "NOT_IN_PARTY", "Bạn cần thuộc một Party để mở Party Dungeon.");
+        sendPartyStartFailure("NOT_IN_PARTY", "Bạn cần thuộc một Party để mở Party Dungeon.");
         return;
       }
       if (party.state.leaderId !== actor.characterId) {
-        this.rejectClient(client, "NOT_PARTY_LEADER", "Chỉ Trưởng nhóm mới được mở Party Dungeon.");
+        sendPartyStartFailure("NOT_PARTY_LEADER", "Chỉ Trưởng nhóm mới được mở Party Dungeon.");
+        return;
+      }
+      if (party.state.activeDungeonInstanceId) {
+        sendPartyStartFailure(
+          "PARTY_DUNGEON_ALREADY_ACTIVE",
+          "Party hiện đã có một Dungeon đang hoạt động.",
+        );
         return;
       }
       if (this.dungeonEntryInFlight.has(actor.characterId)) {
-        this.rejectClient(client, "DUNGEON_ENTRY_IN_PROGRESS", "Yêu cầu mở Party Dungeon đang được xử lý.");
+        sendPartyStartFailure(
+          "DUNGEON_ENTRY_IN_PROGRESS",
+          "Yêu cầu mở Party Dungeon đang được xử lý.",
+        );
         return;
       }
 
-      this.dungeonEntryInFlight.add(actor.characterId);
+      const characterId = actor.characterId;
+      const expectedPartyId = party.partyId;
+      const partyInstanceId = `dng_pty_${crypto.randomBytes(10).toString("hex")}`;
+      const leaderDbInstanceId = DungeonSimulation.buildParticipantDbInstanceId(
+        partyInstanceId,
+        characterId,
+        true,
+      );
+
+      this.dungeonEntryInFlight.add(characterId);
+      let dbReserved = false;
       try {
-        const dbCheck = await this.sink.verifyDungeonUnlockFromDb(actor.characterId, dungeonId);
-        if (!dbCheck || !dbCheck.unlockStatus.unlocked) {
-          const code = dbCheck?.unlockStatus.reasonCode === "DUNGEON_NOT_FOUND" ? "DUNGEON_NOT_FOUND" : "DUNGEON_LOCKED";
-          const msg = dbCheck?.unlockStatus.message ?? "Chưa đủ điều kiện mở khóa Dungeon.";
-          if (dbCheck?.unlockStatus) {
-            client.send(SERVER_EVENT_TYPES.DUNGEON_UNLOCK_STATUS, dbCheck.unlockStatus);
-          }
-          client.send(SERVER_EVENT_TYPES.DUNGEON_ENTRY_RESULT, {
-            ok: false,
-            dungeonId,
-            code,
-            message: msg,
-            ...(dbCheck?.unlockStatus ? { unlockStatus: dbCheck.unlockStatus } : {}),
-            timestamp: Date.now(),
-          } satisfies ServerDungeonEntryResultDTO);
-          this.rejectClient(client, code, msg);
+        // Atomic PostgreSQL transaction: verify leader unlock + reserve ACTIVE run under FOR UPDATE + unique index
+        let reservedOutcome!: ReserveDungeonRunOutcome;
+        const reserveCtx = createRealtimeTrustedContext(
+          "COLYSEUS_DUNGEON_ROOM",
+          this.roomId,
+          `dres_${leaderDbInstanceId}`,
+        );
+        await this.persistenceQueue.enqueueAndWait(characterId, {
+          eventId: reserveCtx.eventId,
+          label: `RESERVE_PARTY_DUNGEON_START(${leaderDbInstanceId})`,
+          execute: async () => {
+            reservedOutcome = await this.sink.reserveAndStartAuthoritativeDungeonRun(reserveCtx, {
+              characterId,
+              dungeonId,
+              instanceId: leaderDbInstanceId,
+            });
+          },
+        });
+
+        if (!reservedOutcome.ok) {
+          sendPartyStartFailure(
+            reservedOutcome.code,
+            reservedOutcome.message,
+            reservedOutcome.unlockStatus,
+          );
+          return;
+        }
+        dbReserved = true;
+
+        // Post-await Party & session re-verification:
+        // Never create a Dungeon Instance if leader disconnected, died, left/disbanded Party,
+        // transferred leadership, or another Party Dungeon started during PostgreSQL verification!
+        const liveClient = this.clients.find((c) => c.sessionId === client.sessionId);
+        const liveActor = this.simulation.players.get(client.sessionId);
+        if (
+          !liveClient ||
+          !liveActor ||
+          !liveActor.authenticated ||
+          liveActor.characterId !== characterId ||
+          liveActor.isDead ||
+          liveActor.disconnected
+        ) {
+          await this.rollbackReservedDungeonRunQueued(characterId, leaderDbInstanceId);
+          dbReserved = false;
+          sendPartyStartFailure(
+            "CANNOT_ENTER_DUNGEON",
+            "Trạng thái nhân vật thay đổi trong lúc xác minh mở Party Dungeon.",
+          );
+          return;
+        }
+        if (liveActor.dungeonInstanceId) {
+          await this.rollbackReservedDungeonRunQueued(characterId, leaderDbInstanceId);
+          dbReserved = false;
+          sendPartyStartFailure("ALREADY_IN_DUNGEON", "Trưởng nhóm đang ở trong một Dungeon khác.");
           return;
         }
 
-        const memberIds = this.partyManager.getMemberCharacterIds(party.partyId);
+        const liveParty = this.partyManager.getPartyForCharacter(characterId);
+        if (!liveParty) {
+          await this.rollbackReservedDungeonRunQueued(characterId, leaderDbInstanceId);
+          dbReserved = false;
+          sendPartyStartFailure(
+            "PARTY_INVALID_DURING_VERIFY",
+            "Party không còn tồn tại trong lúc xác minh điều kiện Dungeon.",
+          );
+          return;
+        }
+        if (liveParty.partyId !== expectedPartyId || !liveParty.state.members.has(characterId)) {
+          await this.rollbackReservedDungeonRunQueued(characterId, leaderDbInstanceId);
+          dbReserved = false;
+          sendPartyStartFailure(
+            "PARTY_CHANGED_DURING_VERIFY",
+            "Trạng thái thành viên Party đã thay đổi trong lúc xác minh Dungeon.",
+          );
+          return;
+        }
+        if (liveParty.state.leaderId !== characterId) {
+          await this.rollbackReservedDungeonRunQueued(characterId, leaderDbInstanceId);
+          dbReserved = false;
+          sendPartyStartFailure(
+            "NOT_PARTY_LEADER",
+            "Quyền Trưởng nhóm đã thay đổi trong lúc xác minh mở Party Dungeon.",
+          );
+          return;
+        }
+        if (liveParty.state.activeDungeonInstanceId) {
+          await this.rollbackReservedDungeonRunQueued(characterId, leaderDbInstanceId);
+          dbReserved = false;
+          sendPartyStartFailure(
+            "PARTY_DUNGEON_ALREADY_ACTIVE",
+            "Party đã mở một Dungeon khác trong lúc xác minh.",
+          );
+          return;
+        }
+
+        const releasedNode = this.worldInteractionSim.removeSession(client.sessionId);
+        if (releasedNode) {
+          this.broadcast(SERVER_EVENT_TYPES.WORLD_INTERACTABLE_STATE, { nodes: [releasedNode] });
+        }
+        const memberIds = this.partyManager.getMemberCharacterIds(liveParty.partyId);
         const res = this.simulation.handlePartyDungeonStart(
           client.sessionId,
           dungeonId,
-          party.partyId,
+          liveParty.partyId,
           memberIds,
+          partyInstanceId,
         );
         if (!res.ok) {
-          this.rejectClient(client, res.code, res.message);
+          await this.rollbackReservedDungeonRunQueued(characterId, leaderDbInstanceId);
+          dbReserved = false;
+          sendPartyStartFailure(res.code, res.message, reservedOutcome.unlockStatus);
           return;
         }
+        dbReserved = false; // Ownership transferred to live DungeonSimulation instance
+
         this.partyManager.setPartyDungeonState(
-          party.partyId,
+          liveParty.partyId,
           res.instance.instanceId,
           res.instance.dungeonId,
           res.instance.joinLocked,
         );
         this.syncWorldStateToSchema();
         this.syncPartyStatesFromSimulation();
-        this.sendPartyStateToMembers(party);
-        this.sendPartyNotificationToMembers(party, {
+        this.sendPartyStateToMembers(liveParty);
+        this.sendPartyNotificationToMembers(liveParty, {
           kind: "SUCCESS",
-          message: `${actor.name} đã mở Party Dungeon! Các thành viên hãy nhấn tham gia trước khi giao tranh.`,
+          message: `${liveActor.name} đã mở Party Dungeon! Các thành viên hãy nhấn tham gia trước khi giao tranh.`,
           timestamp: Date.now(),
         });
-        void this.emitGameplayStateFromDb(actor.characterId, "DUNGEON_ENTERED");
+
+        const gameplayState = deriveAuthoritativeGameplayState({
+          characterId,
+          floorId: "floor_01",
+          dungeonId,
+          characterLoaded: true,
+          worldEntered: true,
+          quests: reservedOutcome.quests,
+          dungeonProgress: reservedOutcome.dungeonProgress,
+          activeDungeonInstanceId: res.instance.instanceId,
+          bossDefeatedInActiveRun: false,
+        });
+        liveClient.send(SERVER_EVENT_TYPES.DUNGEON_UNLOCK_STATUS, reservedOutcome.unlockStatus);
+        liveClient.send(SERVER_EVENT_TYPES.DUNGEON_ENTRY_RESULT, {
+          ok: true,
+          dungeonId,
+          instanceId: res.instance.instanceId,
+          code: "OK",
+          message: "Đã xác thực điều kiện mở khóa và khởi tạo Party Dungeon thành công.",
+          unlockStatus: reservedOutcome.unlockStatus,
+          gameplayState,
+          timestamp: Date.now(),
+        } satisfies ServerDungeonEntryResultDTO);
+        liveClient.send(SERVER_EVENT_TYPES.GAMEPLAY_STATE_SYNC, {
+          gameplayState,
+          reason: "DUNGEON_ENTERED",
+          timestamp: Date.now(),
+        } satisfies ServerGameplayStateSyncDTO);
+      } catch (err) {
+        if (dbReserved) {
+          await this.rollbackReservedDungeonRunQueued(characterId, leaderDbInstanceId).catch(() => {});
+        }
+        console.warn(
+          `[realtime] Party dungeon start verification failed (char=${characterId.slice(0, 8)}):`,
+          err instanceof Error ? err.message : String(err),
+        );
+        sendPartyStartFailure(
+          "DUNGEON_VERIFY_ERROR",
+          "Không thể xác minh điều kiện khởi tạo Party Dungeon lúc này.",
+        );
       } finally {
-        this.dungeonEntryInFlight.delete(actor.characterId);
+        this.dungeonEntryInFlight.delete(characterId);
       }
     });
 
@@ -1453,64 +1672,279 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         this.rejectClient(client, parsed.code, parsed.message);
         return;
       }
+      const targetInstanceId = parsed.data.instanceId;
+      const sendPartyJoinFailure = (
+        dungeonId: string,
+        code: string,
+        message: string,
+        unlockStatus?: ServerDungeonEntryResultDTO["unlockStatus"],
+      ) => {
+        const liveClient = this.clients.find((c) => c.sessionId === client.sessionId);
+        if (!liveClient) return;
+        if (unlockStatus) {
+          liveClient.send(SERVER_EVENT_TYPES.DUNGEON_UNLOCK_STATUS, unlockStatus);
+        }
+        liveClient.send(SERVER_EVENT_TYPES.DUNGEON_ENTRY_RESULT, {
+          ok: false,
+          dungeonId,
+          code,
+          message,
+          ...(unlockStatus ? { unlockStatus } : {}),
+          timestamp: Date.now(),
+        } satisfies ServerDungeonEntryResultDTO);
+        this.rejectClient(liveClient, code, message);
+      };
+
       const actor = this.simulation.players.get(client.sessionId);
       if (!actor || !actor.authenticated || !actor.characterId) {
-        this.rejectClient(client, "PARTY_AUTH_REQUIRED", "Cần đăng nhập hợp lệ.");
+        sendPartyJoinFailure("dungeon_aethelgard_ancient_ruins", "PARTY_AUTH_REQUIRED", "Cần đăng nhập hợp lệ.");
         return;
       }
-      const inst = this.simulation.dungeonSim.getInstance(parsed.data.instanceId);
+      if (actor.isDead || actor.disconnected) {
+        sendPartyJoinFailure(
+          "dungeon_aethelgard_ancient_ruins",
+          "PLAYER_DEAD",
+          "Không thể tham gia Dungeon khi nhân vật đã tử trận hoặc mất kết nối.",
+        );
+        return;
+      }
+      if (actor.dungeonInstanceId) {
+        sendPartyJoinFailure(
+          "dungeon_aethelgard_ancient_ruins",
+          "ALREADY_IN_DUNGEON",
+          "Bạn đang ở trong một phiên Dungeon khác.",
+        );
+        return;
+      }
+      const inst = this.simulation.dungeonSim.getInstance(targetInstanceId);
       if (!inst || inst.state !== "ACTIVE") {
-        this.rejectClient(client, "DUNGEON_INSTANCE_NOT_FOUND", "Party Dungeon không tồn tại hoặc đã kết thúc.");
+        sendPartyJoinFailure(
+          "dungeon_aethelgard_ancient_ruins",
+          "DUNGEON_INSTANCE_NOT_FOUND",
+          "Party Dungeon không tồn tại hoặc đã kết thúc.",
+        );
+        return;
+      }
+      const dungeonId = inst.dungeonId;
+      const party = this.partyManager.getPartyForCharacter(actor.characterId);
+      if (!party || !inst.partyId || inst.partyId !== party.partyId || !party.state.members.has(actor.characterId)) {
+        sendPartyJoinFailure(
+          dungeonId,
+          "DUNGEON_NOT_IN_PARTY",
+          "Người ngoài Party không được phép tham gia Dungeon instance này.",
+        );
+        return;
+      }
+      if (!inst.allowedCharacterIds.has(actor.characterId)) {
+        sendPartyJoinFailure(
+          dungeonId,
+          "DUNGEON_NOT_ALLOWED_MEMBER",
+          "Bạn không nằm trong danh sách thành viên được phép vào Party Dungeon này.",
+        );
+        return;
+      }
+      if (inst.joinLocked) {
+        sendPartyJoinFailure(
+          dungeonId,
+          "DUNGEON_LATE_JOIN_FORBIDDEN",
+          "Dungeon đã bắt đầu giao tranh và không hỗ trợ vào muộn (late join).",
+        );
         return;
       }
       if (this.dungeonEntryInFlight.has(actor.characterId)) {
-        this.rejectClient(client, "DUNGEON_ENTRY_IN_PROGRESS", "Yêu cầu tham gia Dungeon đang được xử lý.");
+        sendPartyJoinFailure(
+          dungeonId,
+          "DUNGEON_ENTRY_IN_PROGRESS",
+          "Yêu cầu tham gia Dungeon đang được xử lý.",
+        );
         return;
       }
 
-      this.dungeonEntryInFlight.add(actor.characterId);
+      const characterId = actor.characterId;
+      const expectedPartyId = party.partyId;
+      const memberDbInstanceId = DungeonSimulation.buildParticipantDbInstanceId(
+        inst.instanceId,
+        characterId,
+        true,
+      );
+
+      this.dungeonEntryInFlight.add(characterId);
+      let dbReserved = false;
       try {
-        const dbCheck = await this.sink.verifyDungeonUnlockFromDb(actor.characterId, inst.dungeonId);
-        if (!dbCheck || !dbCheck.unlockStatus.unlocked) {
-          const msg = dbCheck?.unlockStatus.message ?? "Bạn chưa mở khóa Dungeon này nên không thể tham gia Party Dungeon.";
-          if (dbCheck?.unlockStatus) {
-            client.send(SERVER_EVENT_TYPES.DUNGEON_UNLOCK_STATUS, dbCheck.unlockStatus);
-          }
-          client.send(SERVER_EVENT_TYPES.DUNGEON_ENTRY_RESULT, {
-            ok: false,
-            dungeonId: inst.dungeonId,
-            code: "DUNGEON_LOCKED",
-            message: msg,
-            ...(dbCheck?.unlockStatus ? { unlockStatus: dbCheck.unlockStatus } : {}),
-            timestamp: Date.now(),
-          } satisfies ServerDungeonEntryResultDTO);
-          this.rejectClient(client, "DUNGEON_LOCKED", msg);
+        // Atomic PostgreSQL transaction: verify THIS member's own unlock prerequisites + reserve ACTIVE run
+        let reservedOutcome!: ReserveDungeonRunOutcome;
+        const reserveCtx = createRealtimeTrustedContext(
+          "COLYSEUS_DUNGEON_ROOM",
+          this.roomId,
+          `dres_${memberDbInstanceId}`,
+        );
+        await this.persistenceQueue.enqueueAndWait(characterId, {
+          eventId: reserveCtx.eventId,
+          label: `RESERVE_PARTY_DUNGEON_JOIN(${memberDbInstanceId})`,
+          execute: async () => {
+            reservedOutcome = await this.sink.reserveAndStartAuthoritativeDungeonRun(reserveCtx, {
+              characterId,
+              dungeonId,
+              instanceId: memberDbInstanceId,
+            });
+          },
+        });
+
+        if (!reservedOutcome.ok) {
+          sendPartyJoinFailure(
+            dungeonId,
+            reservedOutcome.code,
+            reservedOutcome.message,
+            reservedOutcome.unlockStatus,
+          );
+          return;
+        }
+        dbReserved = true;
+
+        // Post-await Party, member, & instance re-verification (handles kick, leave, disband, disconnect, late-join lock!)
+        const liveClient = this.clients.find((c) => c.sessionId === client.sessionId);
+        const liveActor = this.simulation.players.get(client.sessionId);
+        if (
+          !liveClient ||
+          !liveActor ||
+          !liveActor.authenticated ||
+          liveActor.characterId !== characterId ||
+          liveActor.isDead ||
+          liveActor.disconnected
+        ) {
+          await this.rollbackReservedDungeonRunQueued(characterId, memberDbInstanceId);
+          dbReserved = false;
+          sendPartyJoinFailure(
+            dungeonId,
+            "CANNOT_ENTER_DUNGEON",
+            "Trạng thái nhân vật thay đổi trong lúc xác minh tham gia Party Dungeon.",
+          );
+          return;
+        }
+        if (liveActor.dungeonInstanceId) {
+          await this.rollbackReservedDungeonRunQueued(characterId, memberDbInstanceId);
+          dbReserved = false;
+          sendPartyJoinFailure(dungeonId, "ALREADY_IN_DUNGEON", "Bạn đang ở trong một phiên Dungeon khác.");
           return;
         }
 
-        const party = this.partyManager.getPartyForCharacter(actor.characterId);
-        const res = this.simulation.handlePartyDungeonJoin(
-          client.sessionId,
-          parsed.data.instanceId,
-          party?.partyId ?? null,
-        );
-        if (!res.ok) {
-          this.rejectClient(client, res.code, res.message);
+        const liveInst = this.simulation.dungeonSim.getInstance(targetInstanceId);
+        if (!liveInst || liveInst.state !== "ACTIVE") {
+          await this.rollbackReservedDungeonRunQueued(characterId, memberDbInstanceId);
+          dbReserved = false;
+          sendPartyJoinFailure(
+            dungeonId,
+            "DUNGEON_INSTANCE_NOT_FOUND",
+            "Party Dungeon đã kết thúc trong lúc xác minh.",
+          );
           return;
         }
+        if (liveInst.joinLocked) {
+          await this.rollbackReservedDungeonRunQueued(characterId, memberDbInstanceId);
+          dbReserved = false;
+          sendPartyJoinFailure(
+            dungeonId,
+            "DUNGEON_LATE_JOIN_FORBIDDEN",
+            "Dungeon đã khóa vào muộn trong lúc xác minh.",
+          );
+          return;
+        }
+
+        const liveParty = this.partyManager.getPartyForCharacter(characterId);
+        if (
+          !liveParty ||
+          liveParty.partyId !== expectedPartyId ||
+          liveInst.partyId !== liveParty.partyId ||
+          !liveParty.state.members.has(characterId)
+        ) {
+          await this.rollbackReservedDungeonRunQueued(characterId, memberDbInstanceId);
+          dbReserved = false;
+          sendPartyJoinFailure(
+            dungeonId,
+            "DUNGEON_NOT_IN_PARTY",
+            "Bạn không còn là thành viên hợp lệ của Party này trong lúc xác minh.",
+          );
+          return;
+        }
+        if (!liveInst.allowedCharacterIds.has(characterId)) {
+          await this.rollbackReservedDungeonRunQueued(characterId, memberDbInstanceId);
+          dbReserved = false;
+          sendPartyJoinFailure(
+            dungeonId,
+            "DUNGEON_NOT_ALLOWED_MEMBER",
+            "Bạn không nằm trong danh sách thành viên được phép vào Party Dungeon này.",
+          );
+          return;
+        }
+
+        const releasedNode = this.worldInteractionSim.removeSession(client.sessionId);
+        if (releasedNode) {
+          this.broadcast(SERVER_EVENT_TYPES.WORLD_INTERACTABLE_STATE, { nodes: [releasedNode] });
+        }
+        const res = this.simulation.handlePartyDungeonJoin(
+          client.sessionId,
+          targetInstanceId,
+          liveParty.partyId,
+        );
+        if (!res.ok) {
+          await this.rollbackReservedDungeonRunQueued(characterId, memberDbInstanceId);
+          dbReserved = false;
+          sendPartyJoinFailure(dungeonId, res.code, res.message, reservedOutcome.unlockStatus);
+          return;
+        }
+        dbReserved = false; // Ownership transferred to live DungeonSimulation instance
+
         this.syncWorldStateToSchema();
         this.syncPartyStatesFromSimulation();
-        if (party) {
-          this.sendPartyStateToMembers(party);
-          this.sendPartyNotificationToMembers(party, {
-            kind: "INFO",
-            message: `${actor.name} đã vào Party Dungeon!`,
-            timestamp: Date.now(),
-          });
+        this.sendPartyStateToMembers(liveParty);
+        this.sendPartyNotificationToMembers(liveParty, {
+          kind: "INFO",
+          message: `${liveActor.name} đã vào Party Dungeon!`,
+          timestamp: Date.now(),
+        });
+
+        const gameplayState = deriveAuthoritativeGameplayState({
+          characterId,
+          floorId: "floor_01",
+          dungeonId,
+          characterLoaded: true,
+          worldEntered: true,
+          quests: reservedOutcome.quests,
+          dungeonProgress: reservedOutcome.dungeonProgress,
+          activeDungeonInstanceId: res.instance.instanceId,
+          bossDefeatedInActiveRun: false,
+        });
+        liveClient.send(SERVER_EVENT_TYPES.DUNGEON_UNLOCK_STATUS, reservedOutcome.unlockStatus);
+        liveClient.send(SERVER_EVENT_TYPES.DUNGEON_ENTRY_RESULT, {
+          ok: true,
+          dungeonId,
+          instanceId: res.instance.instanceId,
+          code: "OK",
+          message: "Đã xác thực điều kiện mở khóa và tham gia Party Dungeon thành công.",
+          unlockStatus: reservedOutcome.unlockStatus,
+          gameplayState,
+          timestamp: Date.now(),
+        } satisfies ServerDungeonEntryResultDTO);
+        liveClient.send(SERVER_EVENT_TYPES.GAMEPLAY_STATE_SYNC, {
+          gameplayState,
+          reason: "DUNGEON_ENTERED",
+          timestamp: Date.now(),
+        } satisfies ServerGameplayStateSyncDTO);
+      } catch (err) {
+        if (dbReserved) {
+          await this.rollbackReservedDungeonRunQueued(characterId, memberDbInstanceId).catch(() => {});
         }
-        void this.emitGameplayStateFromDb(actor.characterId, "DUNGEON_ENTERED");
+        console.warn(
+          `[realtime] Party dungeon join verification failed (char=${characterId.slice(0, 8)}):`,
+          err instanceof Error ? err.message : String(err),
+        );
+        sendPartyJoinFailure(
+          dungeonId,
+          "DUNGEON_VERIFY_ERROR",
+          "Không thể xác minh điều kiện tham gia Party Dungeon lúc này.",
+        );
       } finally {
-        this.dungeonEntryInFlight.delete(actor.characterId);
+        this.dungeonEntryInFlight.delete(characterId);
       }
     });
 
@@ -2094,6 +2528,26 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         this.broadcast(SERVER_EVENT_TYPES.PROGRESSION_SYNC, ev);
         break;
     }
+  }
+
+  private async rollbackReservedDungeonRunQueued(
+    characterId: string,
+    dbInstanceId: string,
+  ): Promise<void> {
+    const rbCtx = createRealtimeTrustedContext(
+      "COLYSEUS_DUNGEON_ROOM",
+      this.roomId,
+      `drb_${dbInstanceId}_${crypto.randomBytes(4).toString("hex")}`,
+    );
+    await this.persistenceQueue.enqueueAndWait(characterId, {
+      eventId: rbCtx.eventId,
+      label: `ROLLBACK_DUNGEON_RESERVATION(${dbInstanceId})`,
+      execute: () =>
+        this.sink.rollbackReservedDungeonRun(rbCtx, {
+          characterId,
+          instanceId: dbInstanceId,
+        }),
+    });
   }
 
   private broadcastToInstance(dungeonInstanceId: string, type: string, payload: unknown): void {

@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { DungeonRunState, prisma } from "@infinite-realm/database";
+import { DungeonRunState, Prisma, prisma } from "@infinite-realm/database";
 import {
   evaluateDungeonUnlockStatus,
   type QuestStateDTO,
@@ -21,11 +21,21 @@ export interface ServerDungeonRuntimeState {
   bossDefeated: boolean;
 }
 
+export interface PersistedDungeonRunSnapshot {
+  readonly instanceId: string;
+  readonly characterId: string;
+  readonly dungeonId: string;
+  readonly state: DungeonRunState;
+  readonly wavesCleared: number;
+  readonly bossDefeated: boolean;
+}
+
 /**
- * Server-owned authoritative Dungeon wave & boss combat state tracker.
+ * Server-owned authoritative Dungeon wave & boss combat state tracker (Task 014-A / 020-C-HF).
  * Prevents clients from forging wave-clear or completion proofs without verified kills.
- * NOTE: Until Colyseus authoritative combat drives ServerGameplayAuthorityService in real time,
- * this registry enforces strict server-side wave state verification for all trusted server events.
+ * Reconciles deterministically against PostgreSQL `dungeon_completions` via `syncFromDb()` /
+ * `hydrateFromPersistedRun()` so server restarts recover wave/boss/instanceId state and stale
+ * in-memory entries can NEVER diverge from PostgreSQL.
  */
 class ServerDungeonStateRegistry {
   private readonly instances = new Map<string, ServerDungeonRuntimeState>();
@@ -57,8 +67,100 @@ class ServerDungeonStateRegistry {
     });
   }
 
+  /**
+   * Reconstructs or reconciles an in-memory runtime state directly from a persisted
+   * PostgreSQL `dungeon_completions` row (Task 020-C-HF restart recovery & drift prevention).
+   */
+  public hydrateFromPersistedRun(
+    run: PersistedDungeonRunSnapshot,
+  ): ServerDungeonRuntimeState | null {
+    if (run.state !== DungeonRunState.ACTIVE) {
+      this.instances.delete(run.instanceId);
+      return null;
+    }
+    const spec = SERVER_DUNGEON_CATALOG[run.dungeonId];
+    if (!spec || spec.waves.length === 0) {
+      this.instances.delete(run.instanceId);
+      return null;
+    }
+
+    const clampedWaves = Math.max(0, Math.min(spec.totalWaves, run.wavesCleared));
+    const persistedBossDefeated = clampedWaves >= spec.totalWaves && Boolean(run.bossDefeated);
+
+    // If an in-memory entry already matches the persisted milestone, preserve intra-wave progress
+    const existing = this.instances.get(run.instanceId);
+    if (
+      existing &&
+      existing.characterId === run.characterId &&
+      existing.dungeonId === run.dungeonId &&
+      existing.wavesVerifiedCount === clampedWaves &&
+      existing.bossDefeated === persistedBossDefeated
+    ) {
+      return existing;
+    }
+
+    // Evict any stale instances for this character before rebuilding from PostgreSQL truth
+    for (const [id, st] of this.instances.entries()) {
+      if (st.characterId === run.characterId) {
+        this.instances.delete(id);
+      }
+    }
+
+    const nextWave =
+      clampedWaves < spec.totalWaves
+        ? spec.waves.find((w) => w.waveNumber === clampedWaves + 1)
+        : undefined;
+
+    const hydrated: ServerDungeonRuntimeState = {
+      instanceId: run.instanceId,
+      characterId: run.characterId,
+      dungeonId: run.dungeonId,
+      currentWaveNumber: nextWave ? nextWave.waveNumber : spec.totalWaves,
+      remainingByPreset: nextWave ? { ...nextWave.enemies } : {},
+      wavesVerifiedCount: clampedWaves,
+      bossRemaining: persistedBossDefeated ? 0 : 1,
+      bossDefeated: persistedBossDefeated,
+    };
+
+    this.instances.set(run.instanceId, hydrated);
+    return hydrated;
+  }
+
+  /**
+   * Authoritatively syncs `instanceId` against PostgreSQL.
+   * - If the run is missing, belongs to another character, or is no longer ACTIVE in DB,
+   *   evicts any stale in-memory entry and returns `null`.
+   * - If RAM was wiped by a server restart or drifted behind DB, reconstructs deterministically.
+   */
+  public async syncFromDb(
+    instanceId: string,
+    characterId: string,
+    db: DbClient = prisma,
+  ): Promise<ServerDungeonRuntimeState | null> {
+    const run = await db.dungeonCompletion.findUnique({
+      where: { instanceId },
+      select: {
+        instanceId: true,
+        characterId: true,
+        dungeonId: true,
+        state: true,
+        wavesCleared: true,
+        bossDefeated: true,
+      },
+    });
+    if (!run || run.characterId !== characterId || run.state !== DungeonRunState.ACTIVE) {
+      this.instances.delete(instanceId);
+      return null;
+    }
+    return this.hydrateFromPersistedRun(run);
+  }
+
   public get(instanceId: string): ServerDungeonRuntimeState | undefined {
     return this.instances.get(instanceId);
+  }
+
+  public clearAllForTest(): void {
+    this.instances.clear();
   }
 
   public recordVerifiedKill(
@@ -150,69 +252,131 @@ export class DungeonRepository {
   }
 
   /**
-   * Server-issued dungeon run start (Task 014-A / Task 020-C):
+   * Server-issued dungeon run start (Task 014-A / Task 020-C / Task 020-C-HF):
+   * - Executes atomically inside a PostgreSQL transaction with row-level `FOR UPDATE` lock on `characters`.
    * - Strictly verifies Dungeon Unlock prerequisites directly from PostgreSQL (Q1 complete + Q6 active/complete/claimed).
-   * - Rejects duplicate active entry (409 DUNGEON_ALREADY_ACTIVE).
+   * - Enforces at most ONE ACTIVE run per character via both locked check AND PostgreSQL partial unique index
+   *   (`dungeon_completions_character_id_active_unique`, mapping P2002 -> 409 DUNGEON_ALREADY_ACTIVE).
    * - Creates/upserts DungeonProgress and creates an authoritative ACTIVE DungeonCompletion.
    */
   public async startRun(
     characterId: string,
     dungeonId: string,
-    db: DbClient = prisma,
+    db?: DbClient,
   ): Promise<{ readonly instanceId: string; readonly dungeonId: string }> {
     const spec = SERVER_DUNGEON_CATALOG[dungeonId];
     if (!spec) {
       throw new AppError(404, "DUNGEON_NOT_FOUND", `Dungeon "${dungeonId}" không tồn tại.`);
     }
 
-    // 1. Server-authoritative Dungeon Unlock gate strictly from PostgreSQL (never trusts client)
-    await this.questRepo.ensureCatalogQuestsForCharacter(characterId, db);
-    const questRows = await db.characterQuest.findMany({
-      where: { characterId },
-      select: { questId: true, state: true },
-    });
-    const unlock = evaluateDungeonUnlockStatus(
-      dungeonId,
-      questRows.map((q) => ({ questId: q.questId, state: q.state as QuestStateDTO })),
-    );
-    if (!unlock.unlocked) {
-      throw new AppError(403, "DUNGEON_LOCKED", unlock.message);
-    }
+    const executeInTx = async (
+      tx: DbClient,
+    ): Promise<{ readonly instanceId: string; readonly dungeonId: string }> => {
+      // 0. Always acquire PostgreSQL row-level lock on character row (safe/re-entrant if caller already locked)
+      const lockedRows = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM characters
+        WHERE id = ${characterId}::uuid AND deleted_at IS NULL
+        FOR UPDATE
+      `;
+      if (lockedRows.length === 0) {
+        throw new AppError(404, "CHARACTER_NOT_FOUND", "Nhân vật không tồn tại.");
+      }
 
-    // 2. Reject entering the dungeon twice in the same active run
-    const existingActive = await db.dungeonCompletion.findFirst({
-      where: { characterId, state: DungeonRunState.ACTIVE },
-    });
-    if (existingActive) {
+      // 1. Server-authoritative Dungeon Unlock gate strictly from PostgreSQL (never trusts client)
+      await this.questRepo.ensureCatalogQuestsForCharacter(characterId, tx);
+      const questRows = await tx.characterQuest.findMany({
+        where: { characterId },
+        select: { questId: true, state: true },
+      });
+      const unlock = evaluateDungeonUnlockStatus(
+        dungeonId,
+        questRows.map((q) => ({ questId: q.questId, state: q.state as QuestStateDTO })),
+      );
+      if (!unlock.unlocked) {
+        throw new AppError(403, "DUNGEON_LOCKED", unlock.message);
+      }
+
+      // 2. Reject entering the dungeon twice in the same active run (under row lock + DB partial unique index)
+      const existingActive = await tx.dungeonCompletion.findFirst({
+        where: { characterId, state: DungeonRunState.ACTIVE },
+      });
+      if (existingActive) {
+        throw new AppError(
+          409,
+          "DUNGEON_ALREADY_ACTIVE",
+          "Bạn đang ở trong một phiên Dungeon chưa kết thúc. Không thể vào Dungeon hai lần cùng một lượt.",
+        );
+      }
+
+      const progress = await tx.dungeonProgress.upsert({
+        where: { characterId_dungeonId: { characterId, dungeonId } },
+        update: {},
+        create: { characterId, dungeonId, completionCount: 0 },
+      });
+
+      const instanceId = `dng_srv_${crypto.randomBytes(12).toString("hex")}`;
+      try {
+        await tx.dungeonCompletion.create({
+          data: {
+            dungeonProgressId: progress.id,
+            characterId,
+            instanceId,
+            dungeonId,
+            state: DungeonRunState.ACTIVE,
+            wavesCleared: 0,
+            bossDefeated: false,
+          },
+        });
+      } catch (err) {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+          throw new AppError(
+            409,
+            "DUNGEON_ALREADY_ACTIVE",
+            "Bạn đang ở trong một phiên Dungeon chưa kết thúc. Không thể vào Dungeon hai lần cùng một lượt.",
+          );
+        }
+        throw err;
+      }
+
+      serverDungeonStateRegistry.initialize(instanceId, characterId, dungeonId);
+
+      return { instanceId, dungeonId };
+    };
+
+    if (db) {
+      return executeInTx(db);
+    }
+    return prisma.$transaction((tx) => executeInTx(tx));
+  }
+
+  /**
+   * Persists server-verified Boss defeat inside PostgreSQL while the run is still ACTIVE,
+   * ensuring restart recovery between Boss kill and `completeRun()` preserves exact Boss state.
+   */
+  public async recordBossDefeat(
+    characterId: string,
+    instanceId: string,
+    db: DbClient = prisma,
+  ): Promise<void> {
+    const run = await db.dungeonCompletion.findUnique({ where: { instanceId } });
+    if (!run || run.characterId !== characterId || run.state !== DungeonRunState.ACTIVE) {
+      throw new AppError(403, "INVALID_DUNGEON_RUN", "Phiên Dungeon không hợp lệ hoặc không thuộc nhân vật này.");
+    }
+    const spec = SERVER_DUNGEON_CATALOG[run.dungeonId];
+    if (!spec || run.wavesCleared < spec.totalWaves) {
       throw new AppError(
         409,
-        "DUNGEON_ALREADY_ACTIVE",
-        "Bạn đang ở trong một phiên Dungeon chưa kết thúc. Không thể vào Dungeon hai lần cùng một lượt.",
+        "WAVES_INCOMPLETE",
+        `Không thể xác nhận hạ gục Boss khi mới xong ${run.wavesCleared}/${spec?.totalWaves ?? 3} đợt quái.`,
       );
     }
-
-    const progress = await db.dungeonProgress.upsert({
-      where: { characterId_dungeonId: { characterId, dungeonId } },
-      update: {},
-      create: { characterId, dungeonId, completionCount: 0 },
+    if (run.bossDefeated) {
+      return;
+    }
+    await db.dungeonCompletion.update({
+      where: { id: run.id },
+      data: { bossDefeated: true },
     });
-
-    const instanceId = `dng_srv_${crypto.randomBytes(12).toString("hex")}`;
-    await db.dungeonCompletion.create({
-      data: {
-        dungeonProgressId: progress.id,
-        characterId,
-        instanceId,
-        dungeonId,
-        state: DungeonRunState.ACTIVE,
-        wavesCleared: 0,
-        bossDefeated: false,
-      },
-    });
-
-    serverDungeonStateRegistry.initialize(instanceId, characterId, dungeonId);
-
-    return { instanceId, dungeonId };
   }
 
   /**

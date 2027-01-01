@@ -114,6 +114,27 @@ export interface DungeonUnlockDbVerificationResult {
   } | null;
 }
 
+export type ReserveDungeonRunOutcome =
+  | {
+      readonly ok: true;
+      readonly instanceId: string;
+      readonly dungeonId: string;
+      readonly unlockStatus: DungeonUnlockStatusDTO;
+      readonly quests: readonly PersistedQuestDTO[];
+      readonly dungeonProgress: readonly PersistedDungeonProgressDTO[];
+    }
+  | {
+      readonly ok: false;
+      readonly code:
+        | "CHARACTER_NOT_FOUND"
+        | "DUNGEON_NOT_FOUND"
+        | "DUNGEON_LOCKED"
+        | "DUNGEON_ALREADY_ACTIVE";
+      readonly message: string;
+      readonly unlockStatus?: DungeonUnlockStatusDTO;
+      readonly existingActiveInstanceId?: string;
+    };
+
 interface QuestEventInTx {
   readonly type: SharedQuestObjectiveType;
   readonly targetId: string;
@@ -340,6 +361,159 @@ export class AuthoritativeGameplaySink {
     });
   }
 
+  /**
+   * Task 020-C-HF: Atomic PostgreSQL Dungeon unlock check + ACTIVE run reservation.
+   * Executes inside a single `prisma.$transaction` with `FOR UPDATE` row lock on `characters`
+   * AND is backed by PostgreSQL partial unique index `dungeon_completions_character_id_active_unique`
+   * (`WHERE state = 'ACTIVE'`), guaranteeing at most ONE ACTIVE run per character across
+   * concurrent API + multi-room Realtime requests.
+   */
+  public async reserveAndStartAuthoritativeDungeonRun(
+    ctx: RealtimeTrustedContext,
+    input: {
+      readonly characterId: string;
+      readonly dungeonId: string;
+      readonly instanceId: string;
+    },
+  ): Promise<ReserveDungeonRunOutcome> {
+    assertRealtimeTrustedContext(ctx);
+    try {
+      return await prisma.$transaction(async (tx) => {
+        const locked = await this.lockCharacter(input.characterId, tx);
+        if (!locked) {
+          return {
+            ok: false as const,
+            code: "CHARACTER_NOT_FOUND" as const,
+            message: "Không tìm thấy dữ liệu nhân vật trên máy chủ.",
+          };
+        }
+        await this.ensureCatalogQuestsInTx(input.characterId, tx);
+
+        const [questRows, progRows, existingActive] = await Promise.all([
+          tx.characterQuest.findMany({
+            where: { characterId: input.characterId },
+            include: { objectives: true },
+          }),
+          tx.dungeonProgress.findMany({
+            where: { characterId: input.characterId },
+          }),
+          tx.dungeonCompletion.findFirst({
+            where: { characterId: input.characterId, state: DungeonRunState.ACTIVE },
+            orderBy: { startedAt: "desc" },
+            select: { instanceId: true, dungeonId: true, wavesCleared: true },
+          }),
+        ]);
+
+        const quests = mapQuestRowsToDTO(questRows);
+        const dungeonProgress: PersistedDungeonProgressDTO[] = progRows.map((dp) => ({
+          dungeonId: dp.dungeonId,
+          completionCount: dp.completionCount,
+          bestTimeSeconds: dp.bestTimeSeconds,
+          lastCompletedAt: dp.lastCompletedAt ? dp.lastCompletedAt.toISOString() : null,
+        }));
+        const unlockStatus = evaluateDungeonUnlockStatus(input.dungeonId, quests);
+
+        if (unlockStatus.reasonCode === "DUNGEON_NOT_FOUND") {
+          return {
+            ok: false as const,
+            code: "DUNGEON_NOT_FOUND" as const,
+            message: unlockStatus.message,
+            unlockStatus,
+          };
+        }
+        if (!unlockStatus.unlocked) {
+          return {
+            ok: false as const,
+            code: "DUNGEON_LOCKED" as const,
+            message: unlockStatus.message,
+            unlockStatus,
+          };
+        }
+        if (existingActive) {
+          return {
+            ok: false as const,
+            code: "DUNGEON_ALREADY_ACTIVE" as const,
+            message:
+              "Bạn đang ở trong một phiên Dungeon chưa kết thúc. Không thể vào Dungeon hai lần cùng một lượt.",
+            unlockStatus,
+            existingActiveInstanceId: existingActive.instanceId,
+          };
+        }
+
+        const progress = await tx.dungeonProgress.upsert({
+          where: {
+            characterId_dungeonId: {
+              characterId: input.characterId,
+              dungeonId: input.dungeonId,
+            },
+          },
+          update: {},
+          create: {
+            characterId: input.characterId,
+            dungeonId: input.dungeonId,
+            completionCount: 0,
+          },
+        });
+
+        await tx.dungeonCompletion.create({
+          data: {
+            dungeonProgressId: progress.id,
+            characterId: input.characterId,
+            instanceId: input.instanceId,
+            dungeonId: input.dungeonId,
+            state: DungeonRunState.ACTIVE,
+            wavesCleared: 0,
+            bossDefeated: false,
+          },
+        });
+
+        return {
+          ok: true as const,
+          instanceId: input.instanceId,
+          dungeonId: input.dungeonId,
+          unlockStatus,
+          quests,
+          dungeonProgress,
+        };
+      });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+        return {
+          ok: false as const,
+          code: "DUNGEON_ALREADY_ACTIVE" as const,
+          message:
+            "Bạn đang ở trong một phiên Dungeon chưa kết thúc. Không thể vào Dungeon hai lần cùng một lượt.",
+        };
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Task 020-C-HF: Cleanly removes an unstarted 0-wave reserved DungeonCompletion row if
+   * post-await session/Party validation aborts before entering the simulation instance.
+   * Guarantees zero orphan ACTIVE rows in PostgreSQL.
+   */
+  public async rollbackReservedDungeonRun(
+    ctx: RealtimeTrustedContext,
+    input: { readonly characterId: string; readonly instanceId: string },
+  ): Promise<void> {
+    assertRealtimeTrustedContext(ctx);
+    await prisma.$transaction(async (tx) => {
+      const locked = await this.lockCharacter(input.characterId, tx);
+      if (!locked) return;
+      await tx.dungeonCompletion.deleteMany({
+        where: {
+          characterId: input.characterId,
+          instanceId: input.instanceId,
+          state: DungeonRunState.ACTIVE,
+          wavesCleared: 0,
+          bossDefeated: false,
+        },
+      });
+    });
+  }
+
   public async failUnauthorizedActiveDungeonRun(
     characterId: string,
     instanceId: string,
@@ -529,47 +703,64 @@ export class AuthoritativeGameplaySink {
     assertRealtimeTrustedContext(ctx);
     if (this.processedEventIds.has(ctx.eventId)) return;
 
-    await prisma.$transaction(async (tx) => {
-      const locked = await this.lockCharacter(input.characterId, tx);
-      if (!locked) return;
+    try {
+      await prisma.$transaction(async (tx) => {
+        const locked = await this.lockCharacter(input.characterId, tx);
+        if (!locked) return;
 
-      const existing = await tx.dungeonCompletion.findUnique({
-        where: { instanceId: input.instanceId },
-      });
-      if (existing) return;
+        // Idempotent no-op when already reserved by reserveAndStartAuthoritativeDungeonRun()
+        const existing = await tx.dungeonCompletion.findUnique({
+          where: { instanceId: input.instanceId },
+        });
+        if (existing) return;
 
-      const progress = await tx.dungeonProgress.upsert({
-        where: {
-          characterId_dungeonId: {
+        // Never silently overwrite another ACTIVE dungeon run!
+        const existingActive = await tx.dungeonCompletion.findFirst({
+          where: { characterId: input.characterId, state: DungeonRunState.ACTIVE },
+        });
+        if (existingActive) {
+          throw new PermanentPersistenceError(
+            "DUNGEON_ALREADY_ACTIVE",
+            `Nhân vật đã có phiên Dungeon ACTIVE (${existingActive.instanceId}).`,
+          );
+        }
+
+        const progress = await tx.dungeonProgress.upsert({
+          where: {
+            characterId_dungeonId: {
+              characterId: input.characterId,
+              dungeonId: input.dungeonId,
+            },
+          },
+          update: {},
+          create: {
             characterId: input.characterId,
             dungeonId: input.dungeonId,
+            completionCount: 0,
           },
-        },
-        update: {},
-        create: {
-          characterId: input.characterId,
-          dungeonId: input.dungeonId,
-          completionCount: 0,
-        },
-      });
+        });
 
-      await tx.dungeonCompletion.updateMany({
-        where: { characterId: input.characterId, state: DungeonRunState.ACTIVE },
-        data: { state: DungeonRunState.FAILED, completedAt: new Date() },
+        await tx.dungeonCompletion.create({
+          data: {
+            dungeonProgressId: progress.id,
+            characterId: input.characterId,
+            instanceId: input.instanceId,
+            dungeonId: input.dungeonId,
+            state: DungeonRunState.ACTIVE,
+            wavesCleared: 0,
+            bossDefeated: false,
+          },
+        });
       });
-
-      await tx.dungeonCompletion.create({
-        data: {
-          dungeonProgressId: progress.id,
-          characterId: input.characterId,
-          instanceId: input.instanceId,
-          dungeonId: input.dungeonId,
-          state: DungeonRunState.ACTIVE,
-          wavesCleared: 0,
-          bossDefeated: false,
-        },
-      });
-    });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+        throw new PermanentPersistenceError(
+          "DUNGEON_ALREADY_ACTIVE",
+          "PostgreSQL unique constraint chặn tạo hai phiên Dungeon ACTIVE cùng lúc.",
+        );
+      }
+      throw err;
+    }
 
     this.markProcessed(ctx.eventId);
   }

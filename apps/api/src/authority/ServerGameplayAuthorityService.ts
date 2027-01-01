@@ -134,11 +134,24 @@ export class ServerGameplayAuthorityService implements IAuthoritativeGameplaySin
         }
       }
 
-      // 4. If inside a server-managed Dungeon instance, advance server-verified wave / boss state
+      // 4. If inside a server-managed Dungeon instance, reconcile registry against PostgreSQL first
+      //    (recovers across API restarts & evicts stale entries), then advance wave / boss state.
       let dungeonWaveCleared: number | undefined;
       let dungeonBossDefeated: boolean | undefined;
 
       if (input.dungeonInstanceId) {
+        const synced = await serverDungeonStateRegistry.syncFromDb(
+          input.dungeonInstanceId,
+          input.characterId,
+          tx,
+        );
+        if (!synced) {
+          throw new AppError(
+            403,
+            "INVALID_DUNGEON_INSTANCE",
+            "Phiên Dungeon không hoạt động trên server hoặc database.",
+          );
+        }
         const outcome = serverDungeonStateRegistry.recordVerifiedKill(
           input.dungeonInstanceId,
           input.characterId,
@@ -154,6 +167,11 @@ export class ServerGameplayAuthorityService implements IAuthoritativeGameplaySin
           dungeonWaveCleared = outcome.waveCleared;
         }
         if (outcome.bossDefeated) {
+          await this.dungeonRepo.recordBossDefeat(
+            input.characterId,
+            input.dungeonInstanceId,
+            tx,
+          );
           dungeonBossDefeated = true;
         }
       }
@@ -280,20 +298,6 @@ export class ServerGameplayAuthorityService implements IAuthoritativeGameplaySin
   ): Promise<{ readonly instanceId: string; readonly wavesCleared: number }> {
     assertTrustedServerContext(ctx);
 
-    if (
-      !serverDungeonStateRegistry.isWaveVerifiedCleared(
-        input.instanceId,
-        input.characterId,
-        input.waveNumber,
-      )
-    ) {
-      throw new AppError(
-        409,
-        "WAVE_NOT_VERIFIED_CLEARED",
-        `Server xác minh đợt ${input.waveNumber} chưa tiêu diệt hết quái.`,
-      );
-    }
-
     return prisma.$transaction(async (tx) => {
       const locked = await this.characterRepo.lockCharacterRow(input.characterId, tx);
       if (!locked) {
@@ -302,8 +306,19 @@ export class ServerGameplayAuthorityService implements IAuthoritativeGameplaySin
 
       const run = await tx.dungeonCompletion.findUnique({ where: { instanceId: input.instanceId } });
       if (!run || run.characterId !== input.characterId || run.state !== DungeonRunState.ACTIVE) {
+        serverDungeonStateRegistry.remove(input.instanceId);
         throw new AppError(403, "INVALID_DUNGEON_RUN", "Phiên Dungeon không hợp lệ.");
       }
+
+      const synced = serverDungeonStateRegistry.hydrateFromPersistedRun(run);
+      if (!synced || synced.wavesVerifiedCount < input.waveNumber) {
+        throw new AppError(
+          409,
+          "WAVE_NOT_VERIFIED_CLEARED",
+          `Server xác minh đợt ${input.waveNumber} chưa tiêu diệt hết quái.`,
+        );
+      }
+
       if (run.wavesCleared >= input.waveNumber) {
         return { instanceId: input.instanceId, wavesCleared: run.wavesCleared };
       }
@@ -329,14 +344,6 @@ export class ServerGameplayAuthorityService implements IAuthoritativeGameplaySin
   }> {
     assertTrustedServerContext(ctx);
 
-    if (!serverDungeonStateRegistry.isBossVerifiedDefeated(input.instanceId, input.characterId)) {
-      throw new AppError(
-        409,
-        "BOSS_NOT_VERIFIED_DEFEATED",
-        "Server chưa xác nhận tiêu diệt đủ 3 đợt quái và hạ gục Boss của phiên Dungeon này.",
-      );
-    }
-
     return prisma.$transaction(async (tx) => {
       const locked = await this.characterRepo.lockCharacterRow(input.characterId, tx);
       if (!locked) {
@@ -345,10 +352,25 @@ export class ServerGameplayAuthorityService implements IAuthoritativeGameplaySin
 
       const run = await tx.dungeonCompletion.findUnique({ where: { instanceId: input.instanceId } });
       if (!run || run.characterId !== input.characterId) {
+        serverDungeonStateRegistry.remove(input.instanceId);
         throw new AppError(403, "INVALID_DUNGEON_RUN", "Không tìm thấy phiên Dungeon hợp lệ.");
       }
+      if (run.state !== DungeonRunState.ACTIVE) {
+        serverDungeonStateRegistry.remove(input.instanceId);
+        throw new AppError(409, "DUNGEON_NOT_ACTIVE", `Phiên Dungeon đã ở trạng thái ${run.state}.`);
+      }
+
+      // Reconcile in-memory registry directly with PostgreSQL truth (recovers after API restart!)
+      const synced = serverDungeonStateRegistry.hydrateFromPersistedRun(run);
       const spec = SERVER_DUNGEON_CATALOG[run.dungeonId];
-      if (!spec || run.wavesCleared < spec.totalWaves) {
+      if (!spec || !synced || !synced.bossDefeated || !run.bossDefeated) {
+        throw new AppError(
+          409,
+          "BOSS_NOT_VERIFIED_DEFEATED",
+          "Server chưa xác nhận tiêu diệt đủ 3 đợt quái và hạ gục Boss của phiên Dungeon này.",
+        );
+      }
+      if (run.wavesCleared < spec.totalWaves) {
         throw new AppError(409, "WAVES_INCOMPLETE", "Chưa hoàn tất toàn bộ đợt quái trên database.");
       }
 

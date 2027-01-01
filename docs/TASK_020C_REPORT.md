@@ -1,9 +1,9 @@
 # TASK 020-C REPORT — DUNGEON UNLOCK & AUTHORITATIVE GAMEPLAY STATE MACHINE
 
 - **Dự án:** INFINITE REALM ONLINE
-- **Task:** Task 020-C — Dungeon Unlock & Authoritative Gameplay State Machine
+- **Task:** Task 020-C + Task 020-C-HF — Dungeon Unlock, Authoritative Gameplay State Machine, Concurrency & Party Authority Hardening
 - **Trạng thái:** **Chờ Game Director nghiệm thu** *(không tự đánh dấu Accepted)*
-- **Baseline commit:** `772e55ecf44f4f3c05cca1c89d501dae5f5976d8` (Task 020-B — Accepted)
+- **Baseline commit:** `772e55ecf44f4f3c05cca1c89d501dae5f5976d8` (Task 020-B — Accepted) → `2c58aab9f0b2e90fac906eab0beac37a4672b647` (Task 020-C) → **Task 020-C-HF**
 - **Phạm vi kiểm soát:** Chỉ triển khai State Machine 10 trạng thái, cổng Server-Authoritative Dungeon Unlock Floor 1 trên toàn bộ điểm truy cập, và đồng bộ Realtime point-to-point. **Không** triển khai Guided HUD (`020-D`), **không** triển khai Full Vertical Slice E2E mở rộng (`020-E`), **không** xây Enhancement/Shop/Floor 2–100/Redis.
 
 ---
@@ -125,9 +125,89 @@ Evidence: `docs/evidence/task020c/performance-summary.json`
 
 ---
 
-## 10. Các giới hạn còn tồn tại (Đúng phạm vi Task 020-C)
+## 10. Các giới hạn còn tồn tại (Đúng phạm vi Task 020-C / 020-C-HF)
 
 1. **Chưa có Guided HUD / Tutorial UI hiển thị trực quan các bước 1–18 và điều kiện mở khóa trên giao diện màn hình chính** — thuộc **Task 020-D**.
 2. **Chưa chạy Full Vertical Slice 18-step E2E mở rộng** — thuộc **Task 020-E**.
 3. **Chưa triển khai Enhancement `+1..+15`, Shop/Trading, Floor 2–100 hoặc Redis multi-node.**
-4. *Lưu ý kỹ thuật nhỏ về regression test cũ:* 3 script test viết trước khi có Dungeon Unlock (`verify-task014a-security.mjs`, `verify-task015a-worldstate.mjs`, `verify-task017-world.mjs`) đã được cập nhật phần thiết lập fixture (hoàn thành Q1 + nhận Q6 hợp lệ trước khi thử vào Dungeon) để phản ánh đúng cổng bảo mật bắt buộc mới mà **không** tắt kiểm tra trên production và **không** hạ bất kỳ tiêu chuẩn kiểm thử nào.
+4. **Giới hạn độ mịn khôi phục sau restart giữa đợt quái (intra-wave granularity):** PostgreSQL `dungeon_completions` lưu mốc theo cấp độ đợt (`wavesCleared`, `bossDefeated`, `state`, `instanceId`), không lưu snapshot HP từng con quái lẻ trong đợt đang đánh dở. Nếu `apps/api` hoặc `apps/realtime` restart giữa chừng Wave 2 (ví dụ mới giết 1/4 quái của Wave 2), cơ chế khôi phục sẽ giữ chính xác `instanceId`, `wavesCleared = 1` và tái tạo lại từ đầu Wave 2; các đợt đã hoàn tất (`wavesCleared`) và trạng thái hạ Boss (`bossDefeated = true`) được bảo toàn 100% qua restart.
+5. **Phạm vi khôi phục Party Dungeon sau restart tiến trình Realtime:** `WorldRoom.onJoin` khôi phục tự động solo `ACTIVE` run (không chứa dấu `:` trong `instanceId`); Party Dungeon instance dạng ephemeral (`dng_pty_*:${charId8}`) gắn với phiên `PartyManager` in-memory hiện chưa tái tạo lại tổ đội sau khi toàn bộ tiến trình `apps/realtime` sập (thuộc kiến trúc multi-node / Redis tương lai).
+6. *Lưu ý kỹ thuật nhỏ về regression test cũ:* 3 script test viết trước khi có Dungeon Unlock (`verify-task014a-security.mjs`, `verify-task015a-worldstate.mjs`, `verify-task017-world.mjs`) đã được cập nhật phần thiết lập fixture (hoàn thành Q1 + nhận Q6 hợp lệ trước khi thử vào Dungeon) để phản ánh đúng cổng bảo mật bắt buộc mới mà **không** tắt kiểm tra trên production và **không** hạ bất kỳ tiêu chuẩn kiểm thử nào.
+
+---
+
+## 11. TASK 020-C-HF — Dungeon Concurrency, Party Authority & Restart Recovery Hardening
+
+Triển khai trực tiếp trên nền `2c58aab9f0b2e90fac906eab0beac37a4672b647` nhằm đóng triệt để 3 nhóm rủi ro thực tế trước khi nghiệm thu Task 020-C (không viết lại Dungeon, Quest hoặc State Machine).
+
+### 11.1. Dungeon Entry Concurrency (PostgreSQL Row Lock + Partial Unique Index + Cross-Channel Reservation)
+
+- **PostgreSQL Partial Unique Index:** Bổ sung migration không phá hủy `packages/database/prisma/migrations/20270101153000_unique_active_dungeon_run/migration.sql` (đã deploy trên PostgreSQL 17.12):
+  ```sql
+  CREATE UNIQUE INDEX IF NOT EXISTS "dungeon_completions_character_id_active_unique"
+  ON "dungeon_completions" ("character_id")
+  WHERE "state" = 'ACTIVE';
+  ```
+  Bảo đảm ở tầng nhân cơ sở dữ liệu rằng **không thể tồn tại quá 1 bản ghi `ACTIVE` cho cùng một `character_id`**, kể cả khi nhiều request đánh đồng thời xuyên API và nhiều phòng Realtime khác nhau.
+- **API `DungeonRepository.startRun()` (`apps/api/src/repositories/DungeonRepository.ts`):**
+  - Tự bảo đảm thực thi trong `prisma.$transaction(...)` nếu caller không truyền `tx`, luôn khóa hàng nhân vật bằng `SELECT id FROM characters WHERE id = $1::uuid AND deleted_at IS NULL FOR UPDATE`, xác minh điều kiện mở khóa + kiểm tra `ACTIVE` run nguyên tử trong cùng transaction, và bắt `Prisma P2002` ánh xạ chuẩn sang `AppError(409, "DUNGEON_ALREADY_ACTIVE")`.
+- **Realtime `AuthoritativeGameplaySink` + `WorldRoom` (`apps/realtime/src/persistence/AuthoritativeGameplaySink.ts`, `apps/realtime/src/rooms/WorldRoom.ts`):**
+  - Không còn phụ thuộc vào đọc `verifyDungeonUnlockFromDb()` rời rạc hay chỉ dựa vào `dungeonEntryInFlight` trong bộ nhớ của một `WorldRoom`.
+  - Bổ sung `reserveAndStartAuthoritativeDungeonRun()` chạy trong một `prisma.$transaction` duy nhất (`FOR UPDATE` + kiểm tra Q1/Q6 + tạo bản ghi `ACTIVE` có partial unique index bảo vệ + bắt `P2002` → `DUNGEON_ALREADY_ACTIVE`), thực thi qua `persistenceQueue.enqueueAndWait()` **trước** khi khởi tạo `DungeonSimulation` instance.
+  - Bổ sung `rollbackReservedDungeonRun()` xóa sạch bản ghi dự phòng 0-wave nếu kiểm tra hậu-`await` thất bại (ngắt kết nối, tử trận, thay đổi Party), bảo đảm **0 bản ghi mồ côi**.
+  - Siết chặt `persistDungeonStart()`: giữ idempotent cho đúng `instanceId` đã reserve, loại bỏ hành vi âm thầm đánh `FAILED` bản ghi `ACTIVE` khác; từ chối bằng `PermanentPersistenceError("DUNGEON_ALREADY_ACTIVE")` nếu đã có phiên khác đang chạy.
+
+### 11.2. Party Dungeon Authority Hardening (`PARTY_DUNGEON_START` & `PARTY_DUNGEON_JOIN`)
+
+- **`PARTY_DUNGEON_START`:**
+  - Chặn giả mạo `characterId`/`partyId`/`leaderId`/`unlocked` tại `InputValidator` (`FORBIDDEN_CLIENT_FIELD`); chỉ tin `actor.characterId` gắn với phiên JWT đã xác thực.
+  - Xác minh điều kiện mở khóa + reserve `ACTIVE` run của Trưởng nhóm nguyên tử từ PostgreSQL.
+  - **Tái xác minh toàn diện sau `await`:** kiểm tra lại kết nối còn sống, nhân vật còn sống & chưa ở trong Dungeon khác, Party vẫn tồn tại đúng `expectedPartyId`, vẫn còn là thành viên, vẫn giữ đúng quyền `leaderId === characterId`, và `party.state.activeDungeonInstanceId === ""`. Nếu bất kỳ điều kiện nào thay đổi trong lúc chờ DB (chuyển quyền Trưởng nhóm, rời/giải tán Party, disconnect) → lập tức rollback bản ghi DB dự phòng (`delta = 0`), **không tạo Dungeon Instance**.
+- **`PARTY_DUNGEON_JOIN`:**
+  - Xác minh **riêng từng thành viên** trực tiếp từ PostgreSQL (không thể đi ké Trưởng nhóm đã mở khóa).
+  - Kiểm tra cả trước và sau `await`: thành viên còn online/sống/chưa vào Dungeon khác, Instance vẫn `ACTIVE` và `!joinLocked`, Party vẫn hợp lệ & trùng `inst.partyId`, thành viên vẫn nằm trong `party.state.members` và `inst.allowedCharacterIds`. Nếu bị kick/rời Party hoặc Instance khóa late-join trong lúc `await` → rollback bản ghi DB dự phòng, **không thêm vào Instance**, **0 bản ghi mồ côi**.
+
+### 11.3. Persistence & Server Restart Recovery (`ServerDungeonStateRegistry`)
+
+- **`apps/api/src/repositories/DungeonRepository.ts`:** Bổ sung `hydrateFromPersistedRun()` và `syncFromDb(instanceId, characterId, db)` trên `ServerDungeonStateRegistry`:
+  - Tự động tái tạo chính xác `instanceId`, `wavesVerifiedCount`, `currentWaveNumber`, `remainingByPreset`, `bossRemaining`, `bossDefeated` từ bảng `dungeon_completions` khi bộ nhớ RAM bị xóa do restart `apps/api`.
+  - Nếu bản ghi trong PostgreSQL đã bị đổi trạng thái (`FAILED`/`COMPLETED`) hoặc không khớp chủ sở hữu, `syncFromDb()` lập tức **xóa bỏ (evict)** entry cũ trong RAM để ngăn tuyệt đối tình trạng registry lệch với DB.
+  - Bổ sung `DungeonRepository.recordBossDefeat()` ghi `bossDefeated = true` ngay trong cùng transaction khi Boss chết (giữ `state = ACTIVE` tới lúc `completeRun()`), bảo đảm kể cả khi `apps/api` restart giữa thời điểm hạ Boss và gọi `completeVerifiedDungeonRun()` vẫn khôi phục hoàn chỉnh.
+- **`apps/api/src/authority/ServerGameplayAuthorityService.ts`:** Cả `recordVerifiedEnemyKill()`, `recordVerifiedDungeonWaveClear()` và `completeVerifiedDungeonRun()` đều đối soát `syncFromDb()` / `hydrateFromPersistedRun()` bên trong transaction `FOR UPDATE` trước khi phê duyệt tiến trình.
+
+### 11.4. Kết quả Kiểm thử Chuyên biệt Task 020-C-HF (`scripts/verify-task020c-hf.mjs`) — **13/13 PASS**
+
+Evidence: `docs/evidence/task020c/hf-hardening-results.json`
+
+| Mã test | Nhóm | Kết quả | Bằng chứng thực thi |
+| --- | --- | --- | --- |
+| `HF01` | Concurrency / DB | **PASS** | `pg_indexes` xác nhận `dungeon_completions_character_id_active_unique`; chèn trực tiếp bản ghi `ACTIVE` thứ 2 bị PostgreSQL chặn bằng `P2002`. |
+| `HF02` | Concurrency / API | **PASS** | **10 request đồng thời** `POST /api/characters/:id/dungeon/start`: đúng **1/10** thành công (`201`), **9/10** bị chặn (`409 DUNGEON_ALREADY_ACTIVE`), DB `delta = +1 ACTIVE`, **0 orphan**. |
+| `HF03` | Concurrency / Realtime | **PASS** | **10 lời gọi đồng thời** `reserveAndStartAuthoritativeDungeonRun` từ 10 ngữ cảnh room độc lập (bỏ qua khóa RAM 1 phòng): đúng **1/10** thành công, **9/10** `DUNGEON_ALREADY_ACTIVE`, **0 orphan**. |
+| `HF04` | Concurrency / Mixed | **PASS** | **10 request hỗn hợp đồng thời** (5 API + 4 Colyseus `DUNGEON_ENTER` + 1 cross-room sink) trên cùng 1 nhân vật: đúng **1** người thắng toàn cục, DB `ACTIVE = 1`, **0 orphan**, **0 trùng instance**. |
+| `HF05` | Party Authority | **PASS** | Trưởng nhóm chưa mở khóa bị chặn `PARTY_DUNGEON_START` (`DUNGEON_LOCKED`, `0` instance, `0` dòng DB). |
+| `HF06` | Party Authority | **PASS** | Thành viên chưa mở khóa **không thể đi ké** Trưởng nhóm đã mở khóa (`PARTY_DUNGEON_JOIN` → `DUNGEON_LOCKED`, `0` dòng DB, không vào `participantCharacterIds`). |
+| `HF07` | Party Authority | **PASS** | Thành viên đã mở khóa tham gia hợp lệ (`2/2` participants trong cùng `dng_pty_*`, mỗi người đúng `1` dòng `ACTIVE`). |
+| `HF08` | Party Security | **PASS** | Giả mạo `characterId` trong start/join bị chặn `FORBIDDEN_CLIENT_FIELD`; thành viên không phải Trưởng nhóm gọi start bị chặn `NOT_PARTY_LEADER`; người ngoài Party (dù đã mở khóa) gọi join bị chặn `DUNGEON_NOT_IN_PARTY` (`0` dòng DB). |
+| `HF09` | Party Race | **PASS** | Chuyển quyền Trưởng nhóm giữa lúc đang chờ xác minh DB `PARTY_DUNGEON_START` → hủy `NOT_PARTY_LEADER`, **`0` instance được tạo**, rollback xóa sạch bản ghi dự phòng (`delta = 0`). |
+| `HF10` | Party Race | **PASS** | Kick thành viên giữa lúc đang chờ xác minh DB `PARTY_DUNGEON_JOIN` → hủy `DUNGEON_NOT_IN_PARTY`, không thêm vào instance, rollback xóa sạch bản ghi dự phòng (`delta = 0`). |
+| `HF11` | Restart Recovery (API) | **PASS** | Xóa trắng `serverDungeonStateRegistry` (mô phỏng restart `apps/api`) lần #1 sau Wave 2 và lần #2 sau khi hạ Boss (trước `completeVerifiedDungeonRun`): cả 2 lần đều tự tái tạo chính xác từ PostgreSQL → hoàn tất Dungeon (`COMPLETED`), cập nhật Q6 (`COMPLETED`), claim thưởng đúng 1 lần (`200` → `409`). |
+| `HF12` | Drift Prevention | **PASS** | Khi dòng DB đổi sang `FAILED` ngoài luồng, `syncFromDb()` tự động evict entry cũ trong `serverDungeonStateRegistry` và từ chối kill (`403 INVALID_DUNGEON_INSTANCE`) & complete (`409 DUNGEON_NOT_ACTIVE`). |
+| `HF13` | Restart Recovery (RT) | **PASS** | Reconnect phiên Realtime mới khôi phục chính xác `instanceId`, `wavesCleared = 2`, `currentWave = 3`, `gateSanctuaryOpen = true` từ PostgreSQL. |
+
+### 11.5. Kết quả Regression Toàn phần sau Hardening (**160/160 PASS**)
+
+| Suite | Kết quả |
+| --- | --- |
+| Task 012 / 012-A & 013 (`verify-task012-013-regression.mjs`) | **6/6 PASS** |
+| Task 014-A Security & Authority (`verify-task014a-security.mjs`) | **14/14 PASS** |
+| Task 015-A WorldState & 20x Reconnect (`verify-task015a-worldstate.mjs`) | **9/9 PASS** |
+| Task 017 World Expansion & Zone Transfer (`verify-task017-world.mjs`) | **23/23 PASS** (Chrome GPU `39 FPS`, `0` console errors) |
+| Task 018 Persistent Guild (`verify-task018-guild.mjs`) | **35/35 PASS** |
+| Task 019-I-HF World Interaction Hardening (`verify-task019i-hf-unit.mjs`) | **15/15 PASS** |
+| Task 020-B Shared Catalog & Quest Wiring (`verify-task020b-unit-db-realtime.mjs`) | **19/19 PASS** |
+| Task 020-C Unit + DB + Realtime + Recovery (`verify-task020c-unit-db-realtime.mjs`) | **20/20 PASS** |
+| Task 020-C Chrome GPU 2-Client Browser E2E (`verify-task020c-browser.mjs`) | **6/6 PASS** (`0` leak, `0` console/page errors, Intel UHD Graphics) |
+| **Task 020-C-HF Concurrency, Party & Recovery (`verify-task020c-hf.mjs`)** | **13/13 PASS** |
+| **`npm run typecheck` & `npm run build`** | **5/5 PASS** (`@infinite-realm/shared`, `database`, `api`, `realtime`, `web`, Vite `3,613` modules in `1.75s`) |
+| **Graphify (`--update --code-only`)** | `5,521` nodes, `14,485` edges, **`0` import cycles**, **`0` `apps/web/src` → server boundary violations** |

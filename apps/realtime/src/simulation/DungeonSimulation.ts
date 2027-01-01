@@ -76,7 +76,7 @@ export class DungeonSimulation {
     );
     const participantCharacterIds = new Set<string>();
     const participantCompletionIds = new Map<string, string>();
-    const ownerDbInstanceId = this.buildParticipantDbInstanceId(
+    const ownerDbInstanceId = DungeonSimulation.buildParticipantDbInstanceId(
       instanceId,
       input.player.characterId,
       isPartyRun,
@@ -199,7 +199,7 @@ export class DungeonSimulation {
     const slotOffset = instance.participantSessionIds.size;
     instance.participantSessionIds.add(input.player.sessionId);
     instance.participantCharacterIds.add(input.player.characterId);
-    const dbInstanceId = this.buildParticipantDbInstanceId(
+    const dbInstanceId = DungeonSimulation.buildParticipantDbInstanceId(
       instance.instanceId,
       input.player.characterId,
       true,
@@ -237,7 +237,7 @@ export class DungeonSimulation {
     return instance.participantCompletionIds.get(characterId) ?? null;
   }
 
-  private buildParticipantDbInstanceId(
+  public static buildParticipantDbInstanceId(
     instanceId: string,
     characterId: string,
     isPartyRun: boolean,

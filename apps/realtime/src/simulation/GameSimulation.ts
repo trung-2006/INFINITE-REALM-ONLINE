@@ -494,6 +494,7 @@ export class GameSimulation {
     dungeonId: string,
     partyId: string,
     partyMemberCharacterIds: readonly string[],
+    reservedInstanceId?: string,
   ): { readonly ok: true; readonly instance: SimDungeonInstance } | { readonly ok: false; readonly code: string; readonly message: string } {
     const leader = this.players.get(leaderSessionId);
     if (!leader || leader.isDead || !leader.authenticated) {
@@ -513,6 +514,7 @@ export class GameSimulation {
       player: leader,
       dungeonId,
       enemies: this.enemies,
+      recoveredInstanceId: reservedInstanceId,
       partyId,
       allowedPartyCharacterIds: partyMemberCharacterIds,
     });

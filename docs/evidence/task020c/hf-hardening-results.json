@@ -1,0 +1,100 @@
+{
+  "task": "020-C-HF",
+  "timestamp": "2027-01-01T08:36:53.019Z",
+  "passed": 13,
+  "failed": 0,
+  "total": 13,
+  "results": [
+    {
+      "id": "HF01",
+      "name": "PostgreSQL partial unique index exists & blocks raw concurrent duplicate ACTIVE insert (P2002)",
+      "status": "PASS",
+      "ms": 19,
+      "detail": "pg_indexes verified + duplicate ACTIVE insert blocked with P2002"
+    },
+    {
+      "id": "HF02",
+      "name": "10 concurrent REST API POST /dungeon/start -> strictly 1 created (201), 9 rejected (409), 0 orphans",
+      "status": "PASS",
+      "ms": 188,
+      "detail": "1/10 succeeded (201), 9/10 rejected (409 DUNGEON_ALREADY_ACTIVE), DB delta=+1 ACTIVE (0 orphans)"
+    },
+    {
+      "id": "HF03",
+      "name": "10 concurrent Realtime sink reserveAndStartAuthoritativeDungeonRun (multi-room/node race) -> strictly 1 ACTIVE",
+      "status": "PASS",
+      "ms": 73,
+      "detail": "1/10 reserved, 9/10 DUNGEON_ALREADY_ACTIVE across independent room contexts, 0 orphans"
+    },
+    {
+      "id": "HF04",
+      "name": "10 concurrent MIXED REST API + Realtime DUNGEON_ENTER race on same character -> strictly 1 ACTIVE run",
+      "status": "PASS",
+      "ms": 870,
+      "detail": "10 mixed requests (5 API + 4 RT + 1 cross-room) -> totalWins=1 (API=0, RT=0, Sink=1), PG ACTIVE=1, 0 orphans"
+    },
+    {
+      "id": "HF05",
+      "name": "Locked Party Leader blocked from PARTY_DUNGEON_START (DUNGEON_LOCKED, 0 instance, 0 DB row)",
+      "status": "PASS",
+      "ms": 264,
+      "detail": "DUNGEON_LOCKED returned, 0 instances, 0 DB rows"
+    },
+    {
+      "id": "HF06",
+      "name": "Locked Member cannot piggyback on Unlocked Leader via PARTY_DUNGEON_JOIN (DUNGEON_LOCKED, 0 DB row)",
+      "status": "PASS",
+      "ms": 214,
+      "detail": "leader started dng_pty_df81d066853e4b81575f; locked member blocked DUNGEON_LOCKED (0 DB rows, not in participants)"
+    },
+    {
+      "id": "HF08",
+      "name": "Client characterId/partyId/leaderId forgery blocked, non-leader & outsider blocked",
+      "status": "PASS",
+      "ms": 2,
+      "detail": "spoofStart=FORBIDDEN_CLIENT_FIELD, spoofJoin=FORBIDDEN_CLIENT_FIELD, nonLeader=NOT_PARTY_LEADER, outsider=DUNGEON_NOT_IN_PARTY (0 DB rows)"
+    },
+    {
+      "id": "HF07",
+      "name": "Unlocked Party Member joins legitimately -> 2/2 participants & 1 ACTIVE DB row each",
+      "status": "PASS",
+      "ms": 362,
+      "detail": "2/2 participants inside dng_pty_df81d066853e4b81575f, PG ACTIVE=1 each"
+    },
+    {
+      "id": "HF09",
+      "name": "Mid-verification Leader leadership transfer aborts PARTY_DUNGEON_START + rolls back DB row (0 orphans, 0 instance)",
+      "status": "PASS",
+      "ms": 300,
+      "detail": "NOT_PARTY_LEADER mid-flight, 0 instances created, DB reservation rolled back cleanly (delta=0)"
+    },
+    {
+      "id": "HF10",
+      "name": "Mid-verification Member kick aborts PARTY_DUNGEON_JOIN + rolls back DB row (0 orphans)",
+      "status": "PASS",
+      "ms": 583,
+      "detail": "kicked mid-flight -> DUNGEON_NOT_IN_PARTY, not added to instance, DB reservation rolled back (delta=0)"
+    },
+    {
+      "id": "HF11",
+      "name": "Server restart recovery (#1 after Wave 2, #2 after Boss kill) via ServerDungeonStateRegistry.syncFromDb()",
+      "status": "PASS",
+      "ms": 133,
+      "detail": "Restart #1 (after W2) & Restart #2 (after Boss kill) both recovered from PG -> COMPLETED, Q6=COMPLETED, single reward claim"
+    },
+    {
+      "id": "HF12",
+      "name": "Stale in-memory ServerDungeonStateRegistry evicted when PostgreSQL row transitions to FAILED (zero drift)",
+      "status": "PASS",
+      "ms": 27,
+      "detail": "stale RAM entry evicted on DB FAILED mismatch; kill=403 INVALID_DUNGEON_INSTANCE, complete=409 DUNGEON_NOT_ACTIVE"
+    },
+    {
+      "id": "HF13",
+      "name": "Realtime reconnect recovers exact persisted instanceId & wavesCleared from PostgreSQL",
+      "status": "PASS",
+      "ms": 526,
+      "detail": "Recovered exact instanceId=dng_rt_recov_mycqobmf, wavesCleared=2, currentWave=3, gateSanctuaryOpen=true"
+    }
+  ]
+}
