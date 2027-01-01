@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type {
   ClientAttackIntentPayload,
+  ClientCharacterStateSyncRequestPayload,
   ClientDungeonEnterPayload,
   ClientGuildChatSendPayload,
   ClientGuildSyncRequestPayload,
@@ -175,6 +176,14 @@ const worldInteractCompleteSchema = z
 const worldDiscoverySyncRequestSchema = z
   .object({
     floorId: z.string().min(1).max(32).optional(),
+  })
+  .strict();
+
+const characterStateSyncRequestSchema = z
+  .object({
+    reason: z
+      .enum(["QUEST_ACCEPTED", "QUEST_CLAIMED", "MANUAL_REFRESH", "RECONNECT"])
+      .optional(),
   })
   .strict();
 
@@ -642,6 +651,29 @@ export class InputValidator {
     const parsed = worldDiscoverySyncRequestSchema.safeParse(normalized);
     if (!parsed.success) {
       return { ok: false, code: "INVALID_DISCOVERY_SYNC", message: "Yêu cầu đồng bộ khám phá không hợp lệ." };
+    }
+    return { ok: true, data: parsed.data };
+  }
+
+  public validateCharacterStateSyncRequest(
+    raw: unknown,
+  ): ValidationResult<ClientCharacterStateSyncRequestPayload> {
+    const normalized = raw === undefined || raw === null ? {} : raw;
+    const forbidden = detectForbiddenPayloadKey(normalized);
+    if (forbidden) {
+      return {
+        ok: false,
+        code: "FORBIDDEN_CLIENT_FIELD",
+        message: `Client không được giả mạo trường "${forbidden}" trong character_state_sync_request.`,
+      };
+    }
+    const parsed = characterStateSyncRequestSchema.safeParse(normalized);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        code: "INVALID_CHARACTER_STATE_SYNC",
+        message: "Yêu cầu đồng bộ trạng thái nhân vật không hợp lệ.",
+      };
     }
     return { ok: true, data: parsed.data };
   }

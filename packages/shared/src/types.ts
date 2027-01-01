@@ -686,3 +686,37 @@ export interface WorldDiscoveryProgressDTO {
   readonly discoveredCount: number;
   readonly completionPercent: number;
 }
+
+// ==========================================
+// Task 020-B — Authoritative Realtime Quest Progress Sync DTOs
+// ==========================================
+
+export type CharacterStateSyncReasonDTO =
+  | "QUEST_ACCEPTED"
+  | "QUEST_CLAIMED"
+  | "MANUAL_REFRESH"
+  | "RECONNECT";
+
+export interface ClientCharacterStateSyncRequestPayload {
+  readonly reason?: CharacterStateSyncReasonDTO;
+}
+
+export type QuestProgressSyncReasonDTO =
+  | "ENEMY_KILLED"
+  | "BOSS_DEFEATED"
+  | "LOOT_CLAIMED"
+  | "NPC_INTERACT"
+  | "WORLD_INTERACT"
+  | "DUNGEON_COMPLETED"
+  | "CHARACTER_STATE_SYNC"
+  | "RECONNECT_HYDRATE";
+
+export interface ServerQuestProgressSyncDTO {
+  readonly characterId: string;
+  readonly quests: readonly PersistedQuestDTO[];
+  readonly updatedQuestIds: readonly string[];
+  readonly completedQuestIds: readonly string[];
+  readonly sourceEventId?: string;
+  readonly reason: QuestProgressSyncReasonDTO;
+  readonly timestamp: number;
+}

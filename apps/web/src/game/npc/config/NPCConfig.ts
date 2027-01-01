@@ -1,3 +1,4 @@
+import { FLOOR_01_SHARED_NPCS } from "@infinite-realm/shared";
 import type { DialogueDefinition, NPCConfig } from "../types/NPC.types";
 
 /**
@@ -149,71 +150,24 @@ export function getDialogueById(dialogueId: string): DialogueDefinition | null {
 
 /**
  * Data-driven NPC registry for Floor 1 — Aethelgard.
- * Primary Guide NPC: Aeliana (`npc_aethelgard_guide_001`) at Sanctuary Plaza,
- * accompanied by Blacksmith and Scholar to validate multi-NPC architecture.
+ * Consumes Single Source of Truth from `@infinite-realm/shared` (Task 020-B)
+ * guaranteeing 100% identity & coordinate parity between Client, API, and Realtime.
  */
-export const FLOOR_01_NPCS: readonly NPCConfig[] = [
-  {
-    id: "npc_aethelgard_guide_001",
-    mapId: "floor_01_aethelgard",
-    zoneId: "STARTING_CITY",
-    name: "Aeliana",
-    title: "Người Dẫn Đường Aethelgard",
-    description: "Người dẫn đường tại Sanctuary Plaza, chào đón và định hướng cho các nhà thám hiểm mới.",
-    type: "GUIDE",
-    position: { x: 3.4, y: 0, z: -4.2 },
-    rotationY: -2.26, // Faces Southwest toward player spawn (0, 0, -7)
-    interactionRadius: 3.6,
-    colliderRadius: 0.42,
-    dialogueId: "dlg_aeliana_intro",
-    visual: {
-      preset: "aeliana_guide",
-      accentColor: "#7ad3ff",
-      icon: "✦",
-      nameplateHeight: 2.68,
-    },
-  },
-  {
-    id: "npc_blacksmith",
-    mapId: "floor_01_aethelgard",
-    zoneId: "STARTING_CITY",
-    name: "Blacksmith",
-    title: "Thợ Rèn Lò Aether",
-    description: "Nghệ nhân rèn vũ khí đứng trước xưởng rèn phía Đông Nam Sanctuary Plaza.",
-    type: "BLACKSMITH",
-    position: { x: 13.4, y: 0, z: -10.8 },
-    rotationY: -Math.PI / 2,
-    interactionRadius: 3.6,
-    colliderRadius: 0.44,
-    dialogueId: "dlg_blacksmith_intro",
-    visual: {
-      preset: "blacksmith",
-      accentColor: "#f59e0b",
-      icon: "⚒",
-      nameplateHeight: 2.7,
-    },
-  },
-  {
-    id: "npc_scholar",
-    mapId: "floor_01_aethelgard",
-    zoneId: "STARTING_CITY",
-    name: "Scholar",
-    title: "Học Giả Thư Viện Ma Thuật",
-    description: "Nhà nghiên cứu cổ sử đứng trước Thư Viện Ma Thuật phía Tây Sanctuary Plaza.",
-    type: "SCHOLAR",
-    position: { x: -17.4, y: 0, z: 3.4 },
-    rotationY: Math.PI / 2 + 0.16,
-    interactionRadius: 3.6,
-    colliderRadius: 0.42,
-    dialogueId: "dlg_scholar_intro",
-    visual: {
-      preset: "scholar",
-      accentColor: "#c084fc",
-      icon: "◈",
-      nameplateHeight: 2.95,
-    },
-  },
-];
+export const FLOOR_01_NPCS: readonly NPCConfig[] = FLOOR_01_SHARED_NPCS.map((npc) => ({
+  id: npc.id,
+  mapId: npc.mapId,
+  zoneId: npc.zoneId as NPCConfig["zoneId"],
+  name: npc.name,
+  title: npc.title,
+  description: npc.description,
+  type: npc.type,
+  position: { ...npc.position },
+  rotationY: npc.rotationY,
+  interactionRadius: npc.interactionRadius,
+  colliderRadius: npc.colliderRadius,
+  dialogueId: npc.dialogueId,
+  visual: { ...npc.visual },
+}));
 
 export const NPC_CONFIG_BY_MAP: Readonly<Record<string, readonly NPCConfig[]>> = {
   floor_01_aethelgard: FLOOR_01_NPCS,

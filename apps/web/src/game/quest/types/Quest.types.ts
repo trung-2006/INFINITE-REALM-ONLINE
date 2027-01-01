@@ -1,9 +1,6 @@
-export type QuestObjectiveType =
-  | "TALK_TO_NPC"
-  | "KILL_ENEMY"
-  | "COLLECT_ITEM"
-  | "REACH_ZONE"
-  | "COMPLETE_QUEST";
+import type { SharedQuestObjectiveType } from "@infinite-realm/shared";
+
+export type QuestObjectiveType = SharedQuestObjectiveType | "REACH_ZONE";
 
 export type QuestStatus = "LOCKED" | "AVAILABLE" | "ACTIVE" | "COMPLETED" | "CLAIMED";
 
@@ -115,10 +112,14 @@ export type QuestEvent =
       readonly enemyPreset: string;
       readonly enemyName: string;
       readonly deathCycleId: number;
+      readonly isBoss?: boolean;
     }
   | { readonly type: "ITEM_COLLECTED"; readonly itemId: string; readonly quantityAdded: number }
   | { readonly type: "ZONE_ENTERED"; readonly zoneId: string }
-  | { readonly type: "QUEST_COMPLETED"; readonly questId: string };
+  | { readonly type: "QUEST_COMPLETED"; readonly questId: string }
+  | { readonly type: "RESOURCE_GATHERED"; readonly interactableId: string; readonly kind: string }
+  | { readonly type: "LOCATION_DISCOVERED"; readonly interactableId: string; readonly kind: string }
+  | { readonly type: "DUNGEON_CLEARED"; readonly dungeonId: string };
 
 /**
  * Future seam for server-authoritative quest state sync & database persistence.

@@ -38,6 +38,8 @@ export const DEFAULT_MESSAGE_RATE_LIMITS: Readonly<Record<string, RateLimitRule>
   world_interact_start: { maxRequests: 8, windowMs: 5000 },
   world_interact_complete: { maxRequests: 8, windowMs: 5000 },
   world_discovery_sync_request: { maxRequests: 6, windowMs: 5000 },
+  // Task 020-B — Dedicated Character/Quest State Sync rate limit
+  character_state_sync_request: { maxRequests: 10, windowMs: 5000 },
   default: { maxRequests: 25, windowMs: 1000 },
 };
 

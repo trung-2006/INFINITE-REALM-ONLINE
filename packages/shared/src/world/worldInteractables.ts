@@ -481,3 +481,12 @@ export function getWorldInteractableById(id: string): WorldInteractableDefinitio
 export function isOneTimeWorldInteractable(kind: WorldInteractableKind): boolean {
   return kind === "EXPLORATION_POINT" || kind === "TREASURE_CHEST";
 }
+
+export function isResourceWorldInteractable(kind: WorldInteractableKind): boolean {
+  return (
+    kind === "RESOURCE_TREE" ||
+    kind === "RESOURCE_ORE" ||
+    kind === "RESOURCE_HERB" ||
+    kind === "RESOURCE_RELIC"
+  );
+}

@@ -16,6 +16,7 @@ import {
   type DbClient,
   type FullCharacterRecord,
 } from "../repositories/CharacterRepository.js";
+import { QuestRepository } from "../repositories/QuestRepository.js";
 import { AppError } from "../utils/errors.js";
 
 /**
@@ -25,6 +26,7 @@ import { AppError } from "../utils/errors.js";
  */
 export class PlayerLoadService {
   private readonly characterRepo = new CharacterRepository();
+  private readonly questRepo = new QuestRepository();
 
   public async listCharactersForUser(userId: string): Promise<CharacterSummaryDTO[]> {
     const rows = await this.characterRepo.listSummariesByUser(userId);
@@ -54,6 +56,7 @@ export class PlayerLoadService {
       throw new AppError(403, "FORBIDDEN", "Bạn không có quyền truy cập nhân vật của tài khoản khác.");
     }
 
+    await this.questRepo.ensureCatalogQuestsForCharacter(characterId, db);
     const record = await this.characterRepo.findOwnedFullById(characterId, userId, db);
     if (!record) {
       throw new AppError(404, "CHARACTER_NOT_FOUND", "Không thể tải dữ liệu nhân vật.");

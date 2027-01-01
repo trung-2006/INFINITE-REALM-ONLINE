@@ -441,7 +441,7 @@ export class GameSimulation {
       return { ok: false, code: "NPC_NOT_FOUND", message: "NPC không tồn tại." };
     }
     const dist = Math.hypot(player.x - npc.x, player.z - npc.z);
-    if (dist > PROGRESSION_RULES.npcInteractRange) {
+    if (dist > (npc.interactRange ?? PROGRESSION_RULES.npcInteractRange)) {
       return { ok: false, code: "NPC_OUT_OF_RANGE", message: "Bạn đứng quá xa NPC." };
     }
     if (!this.overworldPhysics.hasLineOfSightXZ(player.x, player.z, npc.x, npc.z)) {

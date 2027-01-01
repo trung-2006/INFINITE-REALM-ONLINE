@@ -89,12 +89,19 @@ export class ServerGameplayAuthorityService implements IAuthoritativeGameplaySin
         },
       });
 
-      // 2. Advance active KILL_ENEMY quest objectives strictly from server event
+      // 2. Advance active KILL_ENEMY (and DEFEAT_BOSS when boss) quest objectives strictly from server event
       await this.questRepo.applyVerifiedGameplayEvent(
         input.characterId,
         { type: "KILL_ENEMY", enemyPreset: input.enemyPreset, count: 1 },
         tx,
       );
+      if (input.enemyPreset === "ancient_ruin_guardian_boss") {
+        await this.questRepo.applyVerifiedGameplayEvent(
+          input.characterId,
+          { type: "DEFEAT_BOSS", bossPreset: input.enemyPreset, count: 1 },
+          tx,
+        );
+      }
 
       // 3. Roll server-defined loot table & add into inventory inside the SAME transaction
       //    If inventory is full for a particular drop, record it as dropped rather than rolling back EXP.
@@ -346,6 +353,11 @@ export class ServerGameplayAuthorityService implements IAuthoritativeGameplaySin
       }
 
       const done = await this.dungeonRepo.completeRun(input.characterId, input.instanceId, tx);
+      await this.questRepo.applyVerifiedGameplayEvent(
+        input.characterId,
+        { type: "CLEAR_DUNGEON", dungeonId: run.dungeonId, count: 1 },
+        tx,
+      );
       serverDungeonStateRegistry.remove(input.instanceId);
 
       const record = await this.characterRepo.findFullByIdInternal(input.characterId, tx);

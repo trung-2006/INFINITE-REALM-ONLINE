@@ -511,6 +511,11 @@ export class GameEngine {
         if (this.isDisposed) return;
         this.worldInteractionService?.handleServerNodeStates(nodes);
       },
+      onQuestProgressSync: (sync) => {
+        if (this.isDisposed) return;
+        this.questManager.applyAuthoritativeSync(sync);
+        this.callbacks.onQuestChange?.(this.questManager.getHUDState());
+      },
     });
 
     this.inventoryManager = new InventoryManager();
@@ -1397,7 +1402,18 @@ export class GameEngine {
       this.combatManager.pushSystemEvent(result.message);
       this.callbacks.onCombatChange?.(this.combatManager.getHUDState(this.character.getPosition()));
       if (this.authToken && this.persistedCharacterId) {
-        void playerApi.acceptQuest(this.authToken, this.persistedCharacterId, questId).catch(() => {});
+        void playerApi
+          .acceptQuest(this.authToken, this.persistedCharacterId, questId)
+          .then((res) => {
+            if (this.isDisposed) return;
+            if (res?.character) {
+              this.hydrateFromAuthoritativeCharacter(res.character);
+            }
+            this.realtimeClient.requestCharacterStateSync("QUEST_ACCEPTED");
+          })
+          .catch(() => {
+            this.scheduleAuthoritativeBackendRefresh();
+          });
       }
     }
     this.callbacks.onQuestChange?.(this.questManager.getHUDState());
@@ -1414,7 +1430,16 @@ export class GameEngine {
       if (this.authToken && this.persistedCharacterId) {
         void playerApi
           .claimQuestReward(this.authToken, this.persistedCharacterId, questId)
-          .catch(() => {});
+          .then((res) => {
+            if (this.isDisposed) return;
+            if (res?.character) {
+              this.hydrateFromAuthoritativeCharacter(res.character);
+            }
+            this.realtimeClient.requestCharacterStateSync("QUEST_CLAIMED");
+          })
+          .catch(() => {
+            this.scheduleAuthoritativeBackendRefresh();
+          });
       }
     }
     this.callbacks.onQuestChange?.(this.questManager.getHUDState());
@@ -1876,7 +1901,9 @@ export class GameEngine {
               this.realtimeClient.sendEquipmentSyncRequest();
             }
           })
-          .catch(() => {});
+          .catch(() => {
+            this.scheduleAuthoritativeBackendRefresh();
+          });
       }
     }
     this.emitEquipmentAndCombatSnapshots();
@@ -1898,7 +1925,9 @@ export class GameEngine {
               this.realtimeClient.sendEquipmentSyncRequest();
             }
           })
-          .catch(() => {});
+          .catch(() => {
+            this.scheduleAuthoritativeBackendRefresh();
+          });
       }
     }
     this.emitEquipmentAndCombatSnapshots();
@@ -1920,7 +1949,9 @@ export class GameEngine {
               this.realtimeClient.sendEquipmentSyncRequest();
             }
           })
-          .catch(() => {});
+          .catch(() => {
+            this.scheduleAuthoritativeBackendRefresh();
+          });
       }
     }
     this.emitEquipmentAndCombatSnapshots();
@@ -1945,7 +1976,9 @@ export class GameEngine {
       if (this.authToken && this.persistedCharacterId) {
         void playerApi
           .useInventoryItem(this.authToken, this.persistedCharacterId, slotIndex)
-          .catch(() => {});
+          .catch(() => {
+            this.scheduleAuthoritativeBackendRefresh();
+          });
       }
     }
     const charPos = this.character.getPosition();
@@ -1966,7 +1999,9 @@ export class GameEngine {
       if (this.authToken && this.persistedCharacterId) {
         void playerApi
           .removeInventoryItem(this.authToken, this.persistedCharacterId, slotIndex, quantity)
-          .catch(() => {});
+          .catch(() => {
+            this.scheduleAuthoritativeBackendRefresh();
+          });
       }
     }
     this.callbacks.onInventoryChange?.(this.inventoryManager.getInventorySnapshot());

@@ -3,9 +3,15 @@ import {
   FLOOR_01_CITY_CYLINDER_COLLIDERS,
   FLOOR_01_CITY_PLATFORMS,
   FLOOR_01_PLAYABLE_BOUNDS,
+  FLOOR_01_SHARED_ENEMY_LOOT_TABLES,
+  FLOOR_01_SHARED_QUESTS,
+  SHARED_EQUIPMENT_ITEMS,
+  SHARED_ITEM_BY_ID,
+  SHARED_NPC_LOOKUP_WITH_ALIASES,
   type ComputedFinalStatsDTO,
   type EquipmentSlotDTO,
   type PersistedBaseStatsDTO,
+  type SharedQuestObjectiveType,
 } from "@infinite-realm/shared";
 
 export interface SimWorldBounds {
@@ -463,96 +469,108 @@ export interface SimEquipmentBonusSpec {
   readonly critBonus: number;
 }
 
-export const SIM_EQUIPMENT_BONUSES: Readonly<Record<string, SimEquipmentBonusSpec>> = {
-  equip_apprentice_sword: { slot: "WEAPON", str: 3, vit: 0, agi: 0, dex: 0, attackBonus: 5, defenseBonus: 0, hpBonus: 0, critBonus: 0 },
-  equip_novice_helmet: { slot: "HELMET", str: 0, vit: 2, agi: 0, dex: 0, attackBonus: 0, defenseBonus: 0, hpBonus: 10, critBonus: 0 },
-  equip_novice_armor: { slot: "CHEST", str: 0, vit: 3, agi: 0, dex: 0, attackBonus: 0, defenseBonus: 5, hpBonus: 0, critBonus: 0 },
-  equip_leather_gloves: { slot: "GLOVES", str: 0, vit: 0, agi: 2, dex: 0, attackBonus: 0, defenseBonus: 0, hpBonus: 0, critBonus: 0 },
-  equip_traveler_boots: { slot: "BOOTS", str: 0, vit: 0, agi: 2, dex: 1, attackBonus: 0, defenseBonus: 0, hpBonus: 0, critBonus: 0 },
-  equip_wolf_fang_necklace: { slot: "ACCESSORY", str: 2, vit: 0, agi: 0, dex: 2, attackBonus: 0, defenseBonus: 0, hpBonus: 0, critBonus: 0 },
-};
+/**
+ * Derived strictly from `@infinite-realm/shared` Single Source of Truth (Task 020-B).
+ */
+export const SIM_EQUIPMENT_BONUSES: Readonly<Record<string, SimEquipmentBonusSpec>> =
+  Object.fromEntries(
+    SHARED_EQUIPMENT_ITEMS.map((item) => [
+      item.id,
+      {
+        slot: item.equipment.slot,
+        str: item.equipment.str,
+        vit: item.equipment.vit,
+        agi: item.equipment.agi,
+        dex: item.equipment.dex,
+        attackBonus: item.equipment.attackBonus,
+        defenseBonus: item.equipment.defenseBonus,
+        hpBonus: item.equipment.hpBonus,
+        critBonus: item.equipment.critBonus,
+      },
+    ]),
+  );
 
-export const SIM_ITEM_STACK_RULES: Readonly<Record<string, { readonly name: string; readonly stackable: boolean; readonly maxStack: number }>> = {
-  item_minor_health_potion: { name: "Minor Health Potion", stackable: true, maxStack: 20 },
-  item_minor_mana_potion: { name: "Minor Mana Potion", stackable: true, maxStack: 20 },
-  item_wolf_fang: { name: "Wolf Fang", stackable: true, maxStack: 99 },
-  item_wolf_pelt: { name: "Wolf Pelt", stackable: true, maxStack: 99 },
-  item_ancient_guardian_core: { name: "Ancient Guardian Core", stackable: true, maxStack: 20 },
-  item_ancient_fragment: { name: "Ancient Fragment", stackable: true, maxStack: 99 },
-  item_guardian_armor_fragment: { name: "Guardian Armor Fragment", stackable: true, maxStack: 20 },
-  item_aethelgard_timber: { name: "Aethelgard Timber", stackable: true, maxStack: 99 },
-  item_silver_ore: { name: "Silverbrook Ore", stackable: true, maxStack: 99 },
-  item_lumina_herb: { name: "Lumina Glow Herb", stackable: true, maxStack: 99 },
-  item_runestone_shard: { name: "Ancient Runestone Shard", stackable: true, maxStack: 99 },
-  equip_apprentice_sword: { name: "Apprentice Sword", stackable: false, maxStack: 1 },
-  equip_novice_helmet: { name: "Novice Helmet", stackable: false, maxStack: 1 },
-  equip_novice_armor: { name: "Novice Armor", stackable: false, maxStack: 1 },
-  equip_leather_gloves: { name: "Leather Gloves", stackable: false, maxStack: 1 },
-  equip_traveler_boots: { name: "Traveler Boots", stackable: false, maxStack: 1 },
-  equip_wolf_fang_necklace: { name: "Wolf Fang Necklace", stackable: false, maxStack: 1 },
-};
+export const SIM_ITEM_STACK_RULES: Readonly<
+  Record<string, { readonly name: string; readonly stackable: boolean; readonly maxStack: number }>
+> = Object.fromEntries(
+  Object.values(SHARED_ITEM_BY_ID).map((item) => [
+    item.id,
+    { name: item.name, stackable: item.stackable, maxStack: item.maxStack },
+  ]),
+);
 
 export const SIM_LOOT_TABLE: Readonly<
-  Record<string, readonly { readonly itemId: string; readonly chance: number; readonly minQty: number; readonly maxQty: number }[]>
-> = {
-  forest_wolf: [
-    { itemId: "item_wolf_fang", chance: 0.6, minQty: 1, maxQty: 2 },
-    { itemId: "item_wolf_pelt", chance: 0.25, minQty: 1, maxQty: 1 },
-  ],
-  dungeon_wolf: [
-    { itemId: "item_wolf_fang", chance: 0.5, minQty: 1, maxQty: 1 },
-    { itemId: "item_ancient_fragment", chance: 0.35, minQty: 1, maxQty: 1 },
-  ],
-  skeleton_guard: [{ itemId: "item_ancient_fragment", chance: 0.55, minQty: 1, maxQty: 2 }],
-  ancient_guardian_elite: [
-    { itemId: "item_ancient_fragment", chance: 0.8, minQty: 1, maxQty: 2 },
-    { itemId: "item_guardian_armor_fragment", chance: 0.45, minQty: 1, maxQty: 1 },
-  ],
-  ancient_ruin_guardian_boss: [{ itemId: "item_ancient_guardian_core", chance: 1.0, minQty: 1, maxQty: 1 }],
-};
+  Record<
+    string,
+    readonly {
+      readonly itemId: string;
+      readonly chance: number;
+      readonly minQty: number;
+      readonly maxQty: number;
+    }[]
+  >
+> = Object.fromEntries(
+  Object.entries(FLOOR_01_SHARED_ENEMY_LOOT_TABLES).map(([preset, table]) => [
+    preset,
+    table.entries.map((entry) => ({
+      itemId: entry.itemId,
+      chance: entry.dropChance,
+      minQty: entry.minQuantity,
+      maxQty: entry.maxQuantity,
+    })),
+  ]),
+);
 
-export const SIM_NPC_LOCATIONS: Readonly<Record<string, { readonly id: string; readonly x: number; readonly z: number }>> = {
-  npc_aethelgard_guide_001: { id: "npc_aethelgard_guide_001", x: 0, z: -2.2 },
-  npc_blacksmith_001: { id: "npc_blacksmith_001", x: 13.5, z: -6.5 },
-  npc_scholar_001: { id: "npc_scholar_001", x: -13.5, z: 3.5 },
-};
+/**
+ * Authoritative NPC positions derived strictly from `@infinite-realm/shared` (Task 020-B).
+ * Guarantees 0.000m coordinate drift between Client 3D models and Realtime interaction validation.
+ * Supports canonical IDs (`npc_aethelgard_guide_001`, `npc_blacksmith`, `npc_scholar`) and legacy aliases.
+ */
+export const SIM_NPC_LOCATIONS: Readonly<
+  Record<
+    string,
+    {
+      readonly id: string;
+      readonly x: number;
+      readonly y: number;
+      readonly z: number;
+      readonly interactRange: number;
+    }
+  >
+> = Object.fromEntries(
+  Object.entries(SHARED_NPC_LOOKUP_WITH_ALIASES).map(([lookupKey, npc]) => [
+    lookupKey,
+    {
+      id: npc.id,
+      x: npc.position.x,
+      y: npc.position.y,
+      z: npc.position.z,
+      interactRange: npc.serverInteractRange,
+    },
+  ]),
+);
 
 export const SIM_QUEST_SPECS: readonly {
   readonly id: string;
+  readonly floorId: string;
   readonly prerequisiteQuestIds: readonly string[];
   readonly objectives: readonly {
     readonly id: string;
-    readonly type: "TALK_TO_NPC" | "KILL_ENEMY" | "COLLECT_ITEM" | "COMPLETE_QUEST";
+    readonly type: SharedQuestObjectiveType;
     readonly targetId: string;
     readonly requiredCount: number;
   }[];
-}[] = [
-  {
-    id: "quest_welcome_aethelgard",
-    prerequisiteQuestIds: [],
-    objectives: [{ id: "obj_talk_aeliana", type: "TALK_TO_NPC", targetId: "npc_aethelgard_guide_001", requiredCount: 1 }],
-  },
-  {
-    id: "quest_first_hunt",
-    prerequisiteQuestIds: [],
-    objectives: [{ id: "obj_kill_forest_wolf", type: "KILL_ENEMY", targetId: "forest_wolf", requiredCount: 3 }],
-  },
-  {
-    id: "quest_wolf_hunter",
-    prerequisiteQuestIds: [],
-    objectives: [{ id: "obj_collect_wolf_fang", type: "COLLECT_ITEM", targetId: "item_wolf_fang", requiredCount: 3 }],
-  },
-  {
-    id: "quest_new_beginning",
-    prerequisiteQuestIds: ["quest_welcome_aethelgard", "quest_first_hunt", "quest_wolf_hunter"],
-    objectives: [
-      { id: "obj_done_q1", type: "COMPLETE_QUEST", targetId: "quest_welcome_aethelgard", requiredCount: 1 },
-      { id: "obj_done_q2", type: "COMPLETE_QUEST", targetId: "quest_first_hunt", requiredCount: 1 },
-      { id: "obj_done_q3", type: "COMPLETE_QUEST", targetId: "quest_wolf_hunter", requiredCount: 1 },
-      { id: "obj_report_aeliana", type: "TALK_TO_NPC", targetId: "npc_aethelgard_guide_001", requiredCount: 1 },
-    ],
-  },
-];
+}[] = FLOOR_01_SHARED_QUESTS.map((q) => ({
+  id: q.id,
+  floorId: q.floorId,
+  prerequisiteQuestIds: [...q.prerequisiteQuestIds],
+  objectives: q.objectives.map((o) => ({
+    id: o.id,
+    type: o.type,
+    targetId: o.targetId,
+    requiredCount: o.requiredCount,
+  })),
+}));
 
 export function computeSimFinalStats(
   baseStats: Pick<PersistedBaseStatsDTO, "str" | "vit" | "agi" | "dex">,

@@ -1,0 +1,45 @@
+{
+  "task": "020-B",
+  "suite": "browser-e2e",
+  "timestamp": "2027-01-01T05:29:13.099Z",
+  "gpu": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "fpsBefore": 46,
+  "fpsAfter": 29,
+  "passed": 5,
+  "total": 5,
+  "allPassed": true,
+  "results": [
+    {
+      "id": "BR01",
+      "name": "NPC interaction -> Q1 completes & claims -> Q6 unlocks live on HUD without reload",
+      "pass": true,
+      "detail": "q1LiveDone=true q6UnlockedLive=true"
+    },
+    {
+      "id": "BR02",
+      "name": "Gather resource + Discover location -> Q5 completes live on HUD without reload",
+      "pass": true,
+      "detail": "q5DiscLive=true q5CompleteLive=true"
+    },
+    {
+      "id": "BR03",
+      "name": "Combat kill Forest Wolf updates Q2 (KILL_ENEMY) live on HUD without reload",
+      "pass": true,
+      "detail": "q2_wolfKills_live=1/3"
+    },
+    {
+      "id": "BR04",
+      "name": "Dungeon clear + Boss defeat updates Q6 (CLEAR_DUNGEON + DEFEAT_BOSS) live on HUD without reload",
+      "pass": true,
+      "detail": "clearObj=1/1 bossObj=1/1 completed=true"
+    },
+    {
+      "id": "BR05",
+      "name": "2-Client Quest sync isolation + 0 console/page errors + GPU FPS verified",
+      "pass": true,
+      "detail": "leakedToClientB=0 consoleErr=0 pageErr=0 gpu=\"ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)\" fps=46/29"
+    }
+  ],
+  "consoleErrors": [],
+  "pageErrors": []
+}

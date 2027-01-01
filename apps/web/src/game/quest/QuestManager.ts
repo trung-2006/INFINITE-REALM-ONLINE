@@ -1,3 +1,4 @@
+import type { ServerQuestProgressSyncDTO } from "@infinite-realm/shared";
 import type { EquipmentManager } from "../equipment/EquipmentManager";
 import type { InventoryManager } from "../inventory/InventoryManager";
 import type { ProgressionManager } from "../progression/ProgressionManager";
@@ -143,6 +144,57 @@ export class QuestManager {
     }
     const firstActive = persistedQuests.find((q) => q.state === "ACTIVE" || q.state === "COMPLETED");
     this.trackedQuestId = firstActive?.questId ?? null;
+    this.emitChange();
+  }
+
+  /**
+   * Task 020-B: Applies a point-to-point server-authoritative QUEST_PROGRESS_SYNC payload
+   * directly to QuestManager & HUD with live toast notifications (zero page reload).
+   */
+  public applyAuthoritativeSync(sync: ServerQuestProgressSyncDTO): void {
+    if (this.disposed) return;
+
+    const prevStatuses = new Map(this.statuses);
+    for (const pq of sync.quests) {
+      const def = this.questDb.getQuest(pq.questId);
+      if (!def) continue;
+      this.statuses.set(def.id, pq.state);
+      for (const obj of pq.objectives) {
+        this.tracker.setObjectiveCount(def, obj.objectiveId, obj.currentCount);
+      }
+    }
+
+    if (sync.completedQuestIds.length > 0) {
+      const completedDef = this.questDb.getQuest(sync.completedQuestIds[0]!);
+      if (completedDef && prevStatuses.get(completedDef.id) !== "COMPLETED") {
+        this.pushNotification(
+          "COMPLETED",
+          "Hoàn thành nhiệm vụ!",
+          `"${completedDef.name}" đã xong — gặp Aeliana hoặc mở [J] để nhận thưởng.`,
+        );
+      }
+    } else if (sync.updatedQuestIds.length > 0) {
+      const updatedDef = this.questDb.getQuest(sync.updatedQuestIds[0]!);
+      if (updatedDef && this.statuses.get(updatedDef.id) === "ACTIVE") {
+        const objSnap = this.tracker.getObjectiveSnapshots(updatedDef);
+        const summary = objSnap.map((o) => `${o.currentCount}/${o.requiredCount}`).join(", ");
+        this.pushNotification("PROGRESS", updatedDef.name, `Tiến độ cập nhật (${summary})`);
+      }
+    }
+
+    // Keep current tracked quest if still ACTIVE/COMPLETED; otherwise track newly updated or first active
+    const curTrackedStatus = this.trackedQuestId ? this.statuses.get(this.trackedQuestId) : null;
+    if (curTrackedStatus !== "ACTIVE" && curTrackedStatus !== "COMPLETED") {
+      const nextTracked =
+        sync.updatedQuestIds.find((id) => {
+          const st = this.statuses.get(id);
+          return st === "ACTIVE" || st === "COMPLETED";
+        }) ??
+        sync.quests.find((q) => q.state === "ACTIVE" || q.state === "COMPLETED")?.questId ??
+        null;
+      this.trackedQuestId = nextTracked;
+    }
+
     this.emitChange();
   }
 

@@ -6,3 +6,4 @@ export * from "./terrain/floor1TerrainData.js";
 export * from "./city/floor1CityPhysics.js";
 export * from "./environment/floor1FoliageData.js";
 export * from "./world/worldInteractables.js";
+export * from "./catalog/index.js";

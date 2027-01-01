@@ -9,8 +9,10 @@ import {
   SERVER_EVENT_TYPES,
   TRANSITION_CONSTANTS,
   type CanonicalFloor1ZoneKey,
+  type QuestProgressSyncReasonDTO,
   type ServerMapTransferCompleteDTO,
   type ServerMapTransferFailedDTO,
+  type ServerQuestProgressSyncDTO,
   type ServerRejectEventDTO,
   type WorldRoomOptions,
 } from "@infinite-realm/shared";
@@ -21,6 +23,7 @@ import {
   AuthoritativeGameplaySink,
   createRealtimeTrustedContext,
   PermanentPersistenceError,
+  type QuestTxUpdateResult,
 } from "../persistence/AuthoritativeGameplaySink.js";
 import { AuthVerifier } from "../persistence/AuthVerifier.js";
 import { PersistenceQueue } from "../persistence/PersistenceQueue.js";
@@ -386,6 +389,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       // Task 019-I / 019-I-HF: Mark discovery pending and hydrate strictly from PostgreSQL with bounded retry
       this.worldInteractionSim.markCharacterHydrationPending(simPlayer.characterId);
       void this.hydratePlayerDiscoveriesWithRetry(client, simPlayer.characterId, 3);
+
+      // Task 020-B: Hydrate authoritative Quest state strictly from PostgreSQL on join/reconnect (point-to-point only)
+      void this.syncCharacterQuestStateFromDb(simPlayer.characterId, "RECONNECT_HYDRATE");
 
       console.log(
         `[realtime] Authenticated player joined: ${simPlayer.name} (char=${simPlayer.characterId.slice(0, 8)}, instance=${this.instanceKey}, transfer=${Boolean(consumedTransfer)})`,
@@ -761,6 +767,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       }
 
       const prepared = prep.prepared;
+      let worldQuestUpdate: QuestTxUpdateResult | null = null;
 
       // Authenticated path: commit strictly AFTER PostgreSQL transaction succeeds!
       if (player.authenticated && player.characterId) {
@@ -773,8 +780,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           await this.persistenceQueue.enqueueAndWait(player.characterId, {
             eventId: ctx.eventId,
             label: `WORLD_INTERACT:${prepared.definition.id}`,
-            execute: () =>
-              this.sink.persistWorldInteractionReward(ctx, {
+            execute: async () => {
+              worldQuestUpdate = await this.sink.persistWorldInteractionReward(ctx, {
                 characterId: player.characterId,
                 floorId: prepared.definition.floorId,
                 mapId: prepared.definition.mapId,
@@ -788,7 +795,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
                   itemId: it.itemId,
                   quantity: it.quantity,
                 })),
-              }),
+              });
+            },
           });
         } catch (err) {
           const rolledBack = this.worldInteractionSim.rollbackPreparedInteraction(prepared);
@@ -833,6 +841,14 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         SERVER_EVENT_TYPES.WORLD_DISCOVERY_SYNC,
         this.worldInteractionSim.getDiscoveryProgress(charKey),
       );
+      if (player.authenticated && player.characterId && worldQuestUpdate) {
+        this.emitQuestProgressSync(
+          player.characterId,
+          worldQuestUpdate,
+          "WORLD_INTERACT",
+          prepared.result.eventId,
+        );
+      }
       if (committed.changedNodes.length > 0) {
         this.broadcast(SERVER_EVENT_TYPES.WORLD_INTERACTABLE_STATE, {
           nodes: committed.changedNodes,
@@ -1581,6 +1597,32 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         });
     });
 
+    // Task 020-B — Authoritative Character/Quest State Sync (reads strictly from PostgreSQL)
+    this.onMessage(CLIENT_MESSAGE_TYPES.CHARACTER_STATE_SYNC_REQUEST, (client, raw) => {
+      this.messagesReceived += 1;
+      if (
+        !this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.CHARACTER_STATE_SYNC_REQUEST)
+      ) {
+        this.rejectClient(client, "RATE_LIMITED", "Yêu cầu đồng bộ trạng thái nhân vật quá nhanh.");
+        return;
+      }
+      const parsed = this.validator.validateCharacterStateSyncRequest(raw);
+      if (!parsed.ok) {
+        this.rejectClient(client, parsed.code, parsed.message);
+        return;
+      }
+      const actor = this.simulation.players.get(client.sessionId);
+      if (!actor || !actor.authenticated || !actor.characterId) {
+        this.rejectClient(
+          client,
+          "CHARACTER_SYNC_AUTH_REQUIRED",
+          "Cần đăng nhập nhân vật hợp lệ để đồng bộ trạng thái.",
+        );
+        return;
+      }
+      void this.syncCharacterQuestStateFromDb(actor.characterId, "CHARACTER_STATE_SYNC");
+    });
+
     this.onMessage(CLIENT_MESSAGE_TYPES.PING, (client, payload: { clientTime?: number }) => {
       client.send(SERVER_EVENT_TYPES.PONG, {
         clientTime: typeof payload?.clientTime === "number" ? payload.clientTime : Date.now(),
@@ -1646,12 +1688,22 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           this.persistenceQueue.enqueue(ev.killerCharacterId, {
             eventId: ev.eventId,
             label: `ENEMY_KILLED(${ev.enemyPreset})`,
-            execute: () =>
-              this.sink.persistEnemyKill(ctx, {
+            execute: async () => {
+              const questUpdate = await this.sink.persistEnemyKill(ctx, {
                 characterId: ev.killerCharacterId,
                 enemyPreset: ev.enemyPreset,
                 expReward: ev.expReward,
-              }),
+                isBoss: ev.isBoss,
+              });
+              if (questUpdate) {
+                this.emitQuestProgressSync(
+                  ev.killerCharacterId,
+                  questUpdate,
+                  ev.isBoss ? "BOSS_DEFEATED" : "ENEMY_KILLED",
+                  ev.eventId,
+                );
+              }
+            },
           });
         }
         break;
@@ -1668,13 +1720,22 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           this.persistenceQueue.enqueue(ev.claimerCharacterId, {
             eventId: ev.eventId,
             label: `LOOT_CLAIMED(${ev.itemId}x${ev.quantity})`,
-            execute: () =>
-              this.sink.persistLootClaim(ctx, {
+            execute: async () => {
+              const questUpdate = await this.sink.persistLootClaim(ctx, {
                 characterId: ev.claimerCharacterId,
                 itemId: ev.itemId,
                 quantity: ev.quantity,
                 dropId: ev.dropId,
-              }),
+              });
+              if (questUpdate) {
+                this.emitQuestProgressSync(
+                  ev.claimerCharacterId,
+                  questUpdate,
+                  "LOOT_CLAIMED",
+                  ev.eventId,
+                );
+              }
+            },
           });
         }
         break;
@@ -1686,11 +1747,20 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           this.persistenceQueue.enqueue(ev.characterId, {
             eventId: ev.eventId,
             label: `NPC_INTERACT(${ev.npcId})`,
-            execute: () =>
-              this.sink.persistNpcInteract(ctx, {
+            execute: async () => {
+              const questUpdate = await this.sink.persistNpcInteract(ctx, {
                 characterId: ev.characterId,
                 npcId: ev.npcId,
-              }),
+              });
+              if (questUpdate) {
+                this.emitQuestProgressSync(
+                  ev.characterId,
+                  questUpdate,
+                  "NPC_INTERACT",
+                  ev.eventId,
+                );
+              }
+            },
           });
         }
         break;
@@ -1751,13 +1821,22 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           this.persistenceQueue.enqueue(ev.characterId, {
             eventId: ev.eventId,
             label: `DUNGEON_COMPLETED(${ev.instanceId})`,
-            execute: () =>
-              this.sink.persistDungeonCompleted(ctx, {
+            execute: async () => {
+              const questUpdate = await this.sink.persistDungeonCompleted(ctx, {
                 characterId: ev.characterId,
                 instanceId: ev.instanceId,
                 dungeonId: ev.dungeonId,
                 completionTimeSeconds: ev.completionTimeSeconds,
-              }),
+              });
+              if (questUpdate) {
+                this.emitQuestProgressSync(
+                  ev.characterId,
+                  questUpdate,
+                  "DUNGEON_COMPLETED",
+                  ev.eventId,
+                );
+              }
+            },
           });
         }
         break;
@@ -1819,6 +1898,62 @@ export class WorldRoom extends Room<{ state: WorldState }> {
 
   private sendToCharacter(characterId: string, type: string, payload: unknown): void {
     sharedNodeCoordinator.sendToCharacter(characterId, type, payload);
+  }
+
+  /**
+   * Task 020-B: Strictly point-to-point authoritative Quest Progress Sync.
+   * NEVER broadcasts private quest progress to other players in the room.
+   * Only invoked AFTER PostgreSQL transaction commits successfully.
+   */
+  private emitQuestProgressSync(
+    characterId: string,
+    update: QuestTxUpdateResult,
+    reason: QuestProgressSyncReasonDTO,
+    sourceEventId?: string,
+  ): void {
+    const dto: ServerQuestProgressSyncDTO = {
+      characterId,
+      quests: update.quests,
+      updatedQuestIds: update.updatedQuestIds,
+      completedQuestIds: update.completedQuestIds,
+      ...(sourceEventId ? { sourceEventId } : {}),
+      reason,
+      timestamp: Date.now(),
+    };
+    this.sendToCharacter(characterId, SERVER_EVENT_TYPES.QUEST_PROGRESS_SYNC, dto);
+  }
+
+  private async syncCharacterQuestStateFromDb(
+    characterId: string,
+    reason: "CHARACTER_STATE_SYNC" | "RECONNECT_HYDRATE",
+  ): Promise<void> {
+    try {
+      const snap = await this.sink.loadCharacterQuestAndProgression(characterId);
+      if (!snap) return;
+      const sid = this.characterToSession.get(characterId);
+      const live = sid ? this.simulation.players.get(sid) : undefined;
+      if (live && live.characterId === characterId) {
+        live.level = snap.level;
+        live.exp = snap.exp;
+        live.attributePoints = snap.attributePoints;
+        live.gold = snap.gold;
+        this.syncWorldStateToSchema();
+      }
+      const dto: ServerQuestProgressSyncDTO = {
+        characterId,
+        quests: snap.quests,
+        updatedQuestIds: [],
+        completedQuestIds: [],
+        reason,
+        timestamp: Date.now(),
+      };
+      this.sendToCharacter(characterId, SERVER_EVENT_TYPES.QUEST_PROGRESS_SYNC, dto);
+    } catch (err) {
+      console.warn(
+        `[realtime] Character quest sync DB read failed (room=${this.roomId}, char=${characterId.slice(0, 8)}):`,
+        err instanceof Error ? err.message : String(err),
+      );
+    }
   }
 
   private sendPartyMessageToMembers(party: InternalParty, type: string, payload: unknown): void {

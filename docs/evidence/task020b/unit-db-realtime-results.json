@@ -1,0 +1,143 @@
+{
+  "task": "020-B",
+  "suite": "unit-db-realtime",
+  "timestamp": "2027-01-01T05:21:11.719Z",
+  "passed": 19,
+  "total": 19,
+  "allPassed": true,
+  "results": [
+    {
+      "id": "UT01",
+      "group": "UNIT",
+      "name": "NPC catalog identity parity & legacy alias resolution",
+      "pass": true,
+      "detail": "canonical=[npc_aethelgard_guide_001,npc_blacksmith,npc_scholar] aliases=(npc_blacksmith_001->npc_blacksmith, npc_scholar_001->npc_scholar)"
+    },
+    {
+      "id": "UT02",
+      "group": "UNIT",
+      "name": "NPC coordinate parity (0.000m drift across Client/API/Realtime)",
+      "pass": true,
+      "detail": "maxDrift=0.0000m webImportsShared=true Aeliana=(3.4,-4.2) Blacksmith=(13.4,-10.8) Scholar=(-17.4,3.4)"
+    },
+    {
+      "id": "UT03",
+      "group": "UNIT",
+      "name": "Item, Equipment & Loot Table Single-Source-of-Truth parity",
+      "pass": true,
+      "detail": "items=17 equip=6 lootPresets=5"
+    },
+    {
+      "id": "UT04",
+      "group": "UNIT",
+      "name": "All 8 objective types & 6 Floor 1 quests parity and matching",
+      "pass": true,
+      "detail": "quests=6 objectiveTypes=8/8"
+    },
+    {
+      "id": "UT05",
+      "group": "UNIT",
+      "name": "Q1-Q6 prerequisites, floorId & Q5/Q6 objective definitions",
+      "pass": true,
+      "detail": "Q4 prereqs=3, Q5=[GATHER_RESOURCE,DISCOVER_LOCATION], Q6=[CLEAR_DUNGEON,DEFEAT_BOSS]"
+    },
+    {
+      "id": "UT06",
+      "group": "UNIT",
+      "name": "InputValidator strictly rejects forged client fields in character_state_sync_request",
+      "pass": true,
+      "detail": "valid=true forgedRejections=[FORBIDDEN_CLIENT_FIELD,FORBIDDEN_CLIENT_FIELD,FORBIDDEN_CLIENT_FIELD,INVALID_CHARACTER_STATE_SYNC]"
+    },
+    {
+      "id": "UT07",
+      "group": "UNIT",
+      "name": "All 3 apps consume @infinite-realm/shared catalogs (zero duplicated definitions)",
+      "pass": true,
+      "detail": "web/api/realtime shared catalog imports verified"
+    },
+    {
+      "id": "DB01",
+      "group": "DATABASE",
+      "name": "All 6 gameplay event sources advance Q1-Q6 atomically inside PostgreSQL TX",
+      "pass": true,
+      "detail": "states={\"quest_welcome_aethelgard\":\"COMPLETED\",\"quest_first_hunt\":\"COMPLETED\",\"quest_wolf_hunter\":\"COMPLETED\",\"quest_new_beginning\":\"AVAILABLE\",\"quest_aethelgard_field_survey\":\"COMPLETED\",\"quest_ancient_ruins_trial\":\"COMPLETED\"}"
+    },
+    {
+      "id": "DB02",
+      "group": "DATABASE",
+      "name": "Rollback on INVENTORY_FULL reverts Discovery, EXP, Gold & Quest progress atomically",
+      "pass": true,
+      "detail": "err=INVENTORY_FULL exp=0->0 gatherObj=0 discoveries=0"
+    },
+    {
+      "id": "DB03",
+      "group": "DATABASE",
+      "name": "Duplicate eventId replay is strictly idempotent (zero double EXP/quest delta)",
+      "pass": true,
+      "detail": "count=1/3 exp=25"
+    },
+    {
+      "id": "DB04",
+      "group": "DATABASE",
+      "name": "Concurrent kills serialized via FOR UPDATE (exact 3/3 kills & 75 EXP)",
+      "pass": true,
+      "detail": "state=COMPLETED count=3/3 exp=75"
+    },
+    {
+      "id": "DB05",
+      "group": "DATABASE",
+      "name": "Concurrent gathering serialized via FOR UPDATE (exact 40 EXP, capped 1/1 gather objective)",
+      "pass": true,
+      "detail": "gather=1/1 exp=40"
+    },
+    {
+      "id": "DB06",
+      "group": "DATABASE",
+      "name": "Duplicate discovery rejected ALREADY_CLAIMED (zero double Gold/EXP)",
+      "pass": true,
+      "detail": "code=ALREADY_CLAIMED gold=15"
+    },
+    {
+      "id": "DB07",
+      "group": "DATABASE",
+      "name": "Duplicate dungeon completion & boss reward claim strictly blocked",
+      "pass": true,
+      "detail": "secondComp=null secondClaimErr=DUNGEON_REWARD_ALREADY_CLAIMED completionCount=1"
+    },
+    {
+      "id": "DB08",
+      "group": "DATABASE",
+      "name": "Quest claim unlocks dependent quests & preserves Task 012-A reward isolation",
+      "pass": true,
+      "detail": "Q3_wolfFang=0/3 Q6_state=AVAILABLE"
+    },
+    {
+      "id": "RT01",
+      "group": "REALTIME",
+      "name": "QUEST_PROGRESS_SYNC pushed point-to-point after NPC_INTERACT & WORLD_INTERACT commit",
+      "pass": true,
+      "detail": "hydrate=true npcSync=true worldSync=true"
+    },
+    {
+      "id": "RT02",
+      "group": "REALTIME",
+      "name": "Zero cross-player QUEST_PROGRESS_SYNC leakage to other room clients",
+      "pass": true,
+      "detail": "clientB_total=1 leakedFromA=0 extraDuringAActions=0"
+    },
+    {
+      "id": "RT03",
+      "group": "REALTIME",
+      "name": "CHARACTER_STATE_SYNC_REQUEST reads strictly from PG & rejects forged payloads",
+      "pass": true,
+      "detail": "claimOk=true forgedReject=FORBIDDEN_CLIENT_FIELD syncedQ1State=CLAIMED"
+    },
+    {
+      "id": "RT04",
+      "group": "REALTIME",
+      "name": "Reconnect restores exact Quest Progress from PG (zero loss, zero duplication)",
+      "pass": true,
+      "detail": "Q1=CLAIMED Q5_discover=1/1 Q6=AVAILABLE"
+    }
+  ]
+}

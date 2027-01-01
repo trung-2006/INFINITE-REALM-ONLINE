@@ -1,6 +1,17 @@
 import crypto from "node:crypto";
 import { DungeonRunState, prisma, Prisma, QuestState } from "@infinite-realm/database";
 import {
+  doesQuestEventMatchObjective,
+  isResourceWorldInteractable,
+  planSharedMultiItemInventoryPlacement,
+  resolveCanonicalNpcId,
+  type PersistedQuestDTO,
+  type QuestStateDTO,
+  type SharedInventoryPlacementPlan,
+  type SharedInventorySlotSnapshot,
+  type SharedQuestObjectiveType,
+} from "@infinite-realm/shared";
+import {
   applySimExpGain,
   SIM_ITEM_STACK_RULES,
   SIM_QUEST_SPECS,
@@ -50,23 +61,11 @@ export class PermanentPersistenceError extends Error {
   }
 }
 
-export interface InventorySlotItemSnapshot {
-  readonly id: string;
-  readonly slotIndex: number;
-  readonly itemId: string;
-  readonly quantity: number;
-}
-
-export interface InventoryPlacementPlan {
-  readonly ok: boolean;
-  readonly updates: readonly { readonly rowId: string; readonly nextQuantity: number }[];
-  readonly creates: readonly { readonly slotIndex: number; readonly itemId: string; readonly quantity: number }[];
-  readonly overflowItemId?: string;
-  readonly overflowQuantity?: number;
-}
+export type InventorySlotItemSnapshot = SharedInventorySlotSnapshot;
+export type InventoryPlacementPlan = SharedInventoryPlacementPlan;
 
 /**
- * Pure multi-item inventory capacity planner (Task 019-I-HF).
+ * Re-exported shared multi-item inventory capacity planner (Task 019-I-HF / 020-B).
  * Simulates stacking into existing partial stacks AND allocating empty slots across ALL
  * incoming reward items atomically BEFORE any DB write. Never silently discards overflow.
  */
@@ -74,80 +73,73 @@ export function planMultiItemInventoryPlacement(
   capacity: number,
   existingItems: readonly InventorySlotItemSnapshot[],
   incomingItems: readonly { readonly itemId: string; readonly quantity: number }[],
-  stackRules: Readonly<Record<string, { readonly name: string; readonly stackable: boolean; readonly maxStack: number }>> = SIM_ITEM_STACK_RULES,
+  stackRules: Readonly<
+    Record<string, { readonly name: string; readonly stackable: boolean; readonly maxStack: number }>
+  > = SIM_ITEM_STACK_RULES,
 ): InventoryPlacementPlan {
-  const virtualRows = existingItems.map((row) => ({ ...row }));
-  const occupiedSlots = new Set<number>(virtualRows.map((r) => r.slotIndex));
-  const updatedByRowId = new Map<string, number>();
-  const creates: { slotIndex: number; itemId: string; quantity: number }[] = [];
+  return planSharedMultiItemInventoryPlacement(capacity, existingItems, incomingItems, stackRules);
+}
 
-  for (const drop of incomingItems) {
-    const spec = stackRules[drop.itemId];
-    if (!spec || !Number.isInteger(drop.quantity) || drop.quantity <= 0) {
-      return {
-        ok: false,
-        updates: [],
-        creates: [],
-        overflowItemId: drop.itemId,
-        overflowQuantity: drop.quantity,
-      };
-    }
+export interface QuestTxUpdateResult {
+  readonly updatedQuestIds: readonly string[];
+  readonly completedQuestIds: readonly string[];
+  readonly quests: readonly PersistedQuestDTO[];
+}
 
-    let remaining = drop.quantity;
+export interface CharacterQuestAndProgressionSnapshot {
+  readonly characterId: string;
+  readonly level: number;
+  readonly exp: number;
+  readonly attributePoints: number;
+  readonly gold: number;
+  readonly quests: readonly PersistedQuestDTO[];
+}
 
-    // 1. Fill existing partial stacks (including newly created stacks from earlier drops in the same reward)
-    if (spec.stackable) {
-      for (const row of virtualRows) {
-        if (remaining <= 0) break;
-        if (row.itemId === drop.itemId && row.quantity < spec.maxStack) {
-          const add = Math.min(remaining, spec.maxStack - row.quantity);
-          row.quantity += add;
-          if (row.id) {
-            updatedByRowId.set(row.id, row.quantity);
-          } else {
-            const pendingCreate = creates.find((c) => c.slotIndex === row.slotIndex);
-            if (pendingCreate) pendingCreate.quantity = row.quantity;
-          }
-          remaining -= add;
-        }
-      }
-    }
+interface QuestEventInTx {
+  readonly type: SharedQuestObjectiveType;
+  readonly targetId: string;
+  readonly secondaryTargetId?: string;
+  readonly count: number;
+}
 
-    // 2. Allocate empty slots 0..(capacity - 1)
-    for (let slot = 0; slot < capacity && remaining > 0; slot++) {
-      if (occupiedSlots.has(slot)) continue;
-      const add = spec.stackable ? Math.min(remaining, spec.maxStack) : 1;
-      occupiedSlots.add(slot);
-      creates.push({ slotIndex: slot, itemId: drop.itemId, quantity: add });
-      virtualRows.push({ id: "", slotIndex: slot, itemId: drop.itemId, quantity: add });
-      remaining -= add;
-    }
-
-    if (remaining > 0) {
-      return {
-        ok: false,
-        updates: [],
-        creates: [],
-        overflowItemId: drop.itemId,
-        overflowQuantity: remaining,
-      };
-    }
-  }
-
-  const updates = [...updatedByRowId.entries()].map(([rowId, nextQuantity]) => ({
-    rowId,
-    nextQuantity,
+function mapQuestRowsToDTO(
+  rows: readonly {
+    readonly questId: string;
+    readonly state: QuestState;
+    readonly acceptedAt: Date | null;
+    readonly completedAt: Date | null;
+    readonly claimedAt: Date | null;
+    readonly objectives: readonly {
+      readonly objectiveId: string;
+      readonly currentCount: number;
+      readonly requiredCount: number;
+      readonly completed: boolean;
+    }[];
+  }[],
+): PersistedQuestDTO[] {
+  return rows.map((q) => ({
+    questId: q.questId,
+    state: q.state as QuestStateDTO,
+    acceptedAt: q.acceptedAt ? q.acceptedAt.toISOString() : null,
+    completedAt: q.completedAt ? q.completedAt.toISOString() : null,
+    claimedAt: q.claimedAt ? q.claimedAt.toISOString() : null,
+    objectives: q.objectives.map((o) => ({
+      objectiveId: o.objectiveId,
+      currentCount: o.currentCount,
+      requiredCount: o.requiredCount,
+      completed: o.completed,
+    })),
   }));
-  return { ok: true, updates, creates };
 }
 
 /**
- * Authoritative Realtime -> PostgreSQL 17 Gameplay Sink (Task 015).
+ * Authoritative Realtime -> PostgreSQL 17 Gameplay Sink (Task 015 / 019-I-HF / 020-B).
  *
  * Bridges Colyseus server simulation events directly into PostgreSQL 17 using:
  * - Unforgeable TrustedServerContext (private Symbol brand — zero static secrets)
  * - ACID prisma.$transaction(...)
  * - PostgreSQL row-level FOR UPDATE locking on character rows
+ * - Atomic Quest-to-Gameplay integration inside the SAME transaction across all 8 objective types
  * - Event-level idempotency (safe across PersistenceQueue retries; zero double rewards)
  */
 export class AuthoritativeGameplaySink {
@@ -158,7 +150,6 @@ export class AuthoritativeGameplaySink {
       return false;
     }
     this.processedEventIds.add(eventId);
-    // Keep bounded memory footprint
     if (this.processedEventIds.size > 10_000) {
       const oldest = this.processedEventIds.values().next().value;
       if (oldest) this.processedEventIds.delete(oldest);
@@ -175,18 +166,96 @@ export class AuthoritativeGameplaySink {
     return rows.length > 0;
   }
 
+  private async ensureCatalogQuestsInTx(
+    characterId: string,
+    tx: Prisma.TransactionClient,
+  ): Promise<void> {
+    const existing = await tx.characterQuest.findMany({
+      where: { characterId },
+      select: { questId: true, state: true },
+    });
+    const byId = new Map(existing.map((q) => [q.questId, q.state]));
+    const missing = SIM_QUEST_SPECS.filter((spec) => !byId.has(spec.id));
+    if (missing.length === 0) return;
+
+    for (const spec of missing) {
+      const prereqsMet =
+        spec.prerequisiteQuestIds.length === 0 ||
+        spec.prerequisiteQuestIds.every((pid) => {
+          const st = byId.get(pid);
+          return st === QuestState.COMPLETED || st === QuestState.CLAIMED;
+        });
+      const initialState = prereqsMet ? QuestState.AVAILABLE : QuestState.LOCKED;
+      await tx.characterQuest.create({
+        data: {
+          characterId,
+          questId: spec.id,
+          state: initialState,
+          objectives: {
+            create: spec.objectives.map((obj) => {
+              const prereqObjDone =
+                obj.type === "COMPLETE_QUEST" &&
+                (byId.get(obj.targetId) === QuestState.COMPLETED ||
+                  byId.get(obj.targetId) === QuestState.CLAIMED);
+              return {
+                objectiveId: obj.id,
+                currentCount: prereqObjDone ? obj.requiredCount : 0,
+                requiredCount: obj.requiredCount,
+                completed: prereqObjDone,
+              };
+            }),
+          },
+        },
+      });
+      byId.set(spec.id, initialState);
+    }
+  }
+
+  /**
+   * Authoritative PostgreSQL read for CHARACTER_STATE_SYNC_REQUEST and reconnect hydration.
+   * Never trusts any client-supplied quest or progression values.
+   */
+  public async loadCharacterQuestAndProgression(
+    characterId: string,
+  ): Promise<CharacterQuestAndProgressionSnapshot | null> {
+    return prisma.$transaction(async (tx) => {
+      const locked = await this.lockCharacter(characterId, tx);
+      if (!locked) return null;
+      await this.ensureCatalogQuestsInTx(characterId, tx);
+
+      const char = await tx.character.findFirst({
+        where: { id: characterId, deletedAt: null },
+        include: {
+          progression: true,
+          quests: { include: { objectives: true } },
+        },
+      });
+      if (!char) return null;
+
+      return {
+        characterId: char.id,
+        level: char.progression?.level ?? 1,
+        exp: char.progression?.exp ?? 0,
+        attributePoints: char.progression?.attributePoints ?? 0,
+        gold: char.gold,
+        quests: mapQuestRowsToDTO(char.quests),
+      };
+    });
+  }
+
   public async persistEnemyKill(
     ctx: RealtimeTrustedContext,
     input: {
       readonly characterId: string;
       readonly enemyPreset: string;
       readonly expReward: number;
+      readonly isBoss?: boolean;
     },
-  ): Promise<void> {
+  ): Promise<QuestTxUpdateResult | null> {
     assertRealtimeTrustedContext(ctx);
-    if (this.processedEventIds.has(ctx.eventId)) return;
+    if (this.processedEventIds.has(ctx.eventId)) return null;
 
-    await prisma.$transaction(async (tx) => {
+    const questUpdate = await prisma.$transaction(async (tx) => {
       const locked = await this.lockCharacter(input.characterId, tx);
       if (!locked) {
         throw new PermanentPersistenceError("CHARACTER_NOT_FOUND", "Nhân vật không tồn tại.");
@@ -211,19 +280,24 @@ export class AuthoritativeGameplaySink {
         },
       });
 
-      await this.applyQuestEventInTx(
-        input.characterId,
+      const questEvents: QuestEventInTx[] = [
         { type: "KILL_ENEMY", targetId: input.enemyPreset, count: 1 },
-        tx,
-      );
+      ];
+      if (input.isBoss || input.enemyPreset === "ancient_ruin_guardian_boss") {
+        questEvents.push({ type: "DEFEAT_BOSS", targetId: input.enemyPreset, count: 1 });
+      }
+      const update = await this.applyQuestEventsInTx(input.characterId, questEvents, tx);
 
       await tx.character.update({
         where: { id: input.characterId },
         data: { version: { increment: 1 } },
       });
+
+      return update;
     });
 
     this.markProcessed(ctx.eventId);
+    return questUpdate;
   }
 
   public async persistLootClaim(
@@ -234,16 +308,16 @@ export class AuthoritativeGameplaySink {
       readonly quantity: number;
       readonly dropId: string;
     },
-  ): Promise<void> {
+  ): Promise<QuestTxUpdateResult | null> {
     assertRealtimeTrustedContext(ctx);
-    if (this.processedEventIds.has(ctx.eventId)) return;
+    if (this.processedEventIds.has(ctx.eventId)) return null;
 
     const spec = SIM_ITEM_STACK_RULES[input.itemId];
     if (!spec || !Number.isInteger(input.quantity) || input.quantity <= 0) {
       throw new PermanentPersistenceError("INVALID_LOOT_ITEM", `Item không hợp lệ: ${input.itemId}`);
     }
 
-    await prisma.$transaction(async (tx) => {
+    const questUpdate = await prisma.$transaction(async (tx) => {
       const locked = await this.lockCharacter(input.characterId, tx);
       if (!locked) {
         throw new PermanentPersistenceError("CHARACTER_NOT_FOUND", "Nhân vật không tồn tại.");
@@ -257,70 +331,41 @@ export class AuthoritativeGameplaySink {
         throw new PermanentPersistenceError("INVENTORY_NOT_FOUND", "Không tìm thấy túi đồ.");
       }
 
-      const occupied = new Map(inventory.items.map((r) => [r.slotIndex, r]));
-
-      // Pre-validate free capacity before any DB writes
-      let needed = input.quantity;
-      if (spec.stackable) {
-        for (const row of inventory.items) {
-          if (needed <= 0) break;
-          if (row.itemId === input.itemId && row.quantity < spec.maxStack) {
-            needed -= Math.min(needed, spec.maxStack - row.quantity);
-          }
-        }
-      }
-      if (needed > 0) {
-        let empty = 0;
-        for (let s = 0; s < inventory.capacity; s++) {
-          if (!occupied.has(s)) empty += 1;
-        }
-        if (empty * (spec.stackable ? spec.maxStack : 1) < needed) {
-          throw new PermanentPersistenceError("INVENTORY_FULL", "Túi đồ đã đầy khi lưu loot.");
-        }
+      const plan = planMultiItemInventoryPlacement(
+        inventory.capacity,
+        inventory.items.map((r) => ({
+          id: r.id,
+          slotIndex: r.slotIndex,
+          itemId: r.itemId,
+          quantity: r.quantity,
+        })),
+        [{ itemId: input.itemId, quantity: input.quantity }],
+      );
+      if (!plan.ok) {
+        throw new PermanentPersistenceError("INVENTORY_FULL", "Túi đồ đã đầy khi lưu loot.");
       }
 
-      let remaining = input.quantity;
-      if (spec.stackable) {
-        for (const row of inventory.items) {
-          if (remaining <= 0) break;
-          if (row.itemId === input.itemId && row.quantity < spec.maxStack) {
-            const add = Math.min(remaining, spec.maxStack - row.quantity);
-            await tx.inventoryItem.update({
-              where: { id: row.id },
-              data: { quantity: row.quantity + add },
-            });
-            remaining -= add;
-          }
-        }
+      for (const upd of plan.updates) {
+        await tx.inventoryItem.update({
+          where: { id: upd.rowId },
+          data: { quantity: upd.nextQuantity },
+        });
       }
-
-      for (let slot = 0; slot < inventory.capacity && remaining > 0; slot++) {
-        if (occupied.has(slot)) continue;
-        const add = spec.stackable ? Math.min(remaining, spec.maxStack) : 1;
+      for (const crt of plan.creates) {
         await tx.inventoryItem.create({
           data: {
             inventoryId: inventory.id,
-            slotIndex: slot,
-            itemId: input.itemId,
-            quantity: add,
+            slotIndex: crt.slotIndex,
+            itemId: crt.itemId,
+            quantity: crt.quantity,
             metadata: { source: "COLYSEUS_SERVER_LOOT", dropId: input.dropId },
           },
         });
-        occupied.set(slot, {
-          id: "",
-          inventoryId: inventory.id,
-          slotIndex: slot,
-          itemId: input.itemId,
-          quantity: add,
-          metadata: null,
-          updatedAt: new Date(),
-        });
-        remaining -= add;
       }
 
-      await this.applyQuestEventInTx(
+      const update = await this.applyQuestEventsInTx(
         input.characterId,
-        { type: "COLLECT_ITEM", targetId: input.itemId, count: input.quantity },
+        [{ type: "COLLECT_ITEM", targetId: input.itemId, count: input.quantity }],
         tx,
       );
 
@@ -328,29 +373,35 @@ export class AuthoritativeGameplaySink {
         where: { id: input.characterId },
         data: { version: { increment: 1 } },
       });
+
+      return update;
     });
 
     this.markProcessed(ctx.eventId);
+    return questUpdate;
   }
 
   public async persistNpcInteract(
     ctx: RealtimeTrustedContext,
     input: { readonly characterId: string; readonly npcId: string },
-  ): Promise<void> {
+  ): Promise<QuestTxUpdateResult | null> {
     assertRealtimeTrustedContext(ctx);
-    if (this.processedEventIds.has(ctx.eventId)) return;
+    if (this.processedEventIds.has(ctx.eventId)) return null;
 
-    await prisma.$transaction(async (tx) => {
+    const canonicalNpcId = resolveCanonicalNpcId(input.npcId) ?? input.npcId;
+
+    const questUpdate = await prisma.$transaction(async (tx) => {
       const locked = await this.lockCharacter(input.characterId, tx);
-      if (!locked) return;
-      await this.applyQuestEventInTx(
+      if (!locked) return null;
+      return this.applyQuestEventsInTx(
         input.characterId,
-        { type: "TALK_TO_NPC", targetId: input.npcId, count: 1 },
+        [{ type: "TALK_TO_NPC", targetId: canonicalNpcId, count: 1 }],
         tx,
       );
     });
 
     this.markProcessed(ctx.eventId);
+    return questUpdate;
   }
 
   public async persistDungeonStart(
@@ -437,18 +488,18 @@ export class AuthoritativeGameplaySink {
       readonly dungeonId: string;
       readonly completionTimeSeconds: number;
     },
-  ): Promise<void> {
+  ): Promise<QuestTxUpdateResult | null> {
     assertRealtimeTrustedContext(ctx);
-    if (this.processedEventIds.has(ctx.eventId)) return;
+    if (this.processedEventIds.has(ctx.eventId)) return null;
 
-    await prisma.$transaction(async (tx) => {
+    const questUpdate = await prisma.$transaction(async (tx) => {
       const locked = await this.lockCharacter(input.characterId, tx);
-      if (!locked) return;
+      if (!locked) return null;
 
       const run = await tx.dungeonCompletion.findUnique({
         where: { instanceId: input.instanceId },
       });
-      if (!run || run.characterId !== input.characterId) return;
+      if (!run || run.characterId !== input.characterId) return null;
 
       const guard = await tx.dungeonCompletion.updateMany({
         where: {
@@ -464,7 +515,7 @@ export class AuthoritativeGameplaySink {
           completedAt: new Date(),
         },
       });
-      if (guard.count === 0) return;
+      if (guard.count === 0) return null;
 
       const prog = await tx.dungeonProgress.findUnique({ where: { id: run.dungeonProgressId } });
       const nextBest =
@@ -480,9 +531,17 @@ export class AuthoritativeGameplaySink {
           lastCompletedAt: new Date(),
         },
       });
+
+      // Advance CLEAR_DUNGEON inside the SAME atomic transaction (only on first ACTIVE -> COMPLETED transition!)
+      return this.applyQuestEventsInTx(
+        input.characterId,
+        [{ type: "CLEAR_DUNGEON", targetId: input.dungeonId, count: 1 }],
+        tx,
+      );
     });
 
     this.markProcessed(ctx.eventId);
+    return questUpdate;
   }
 
   public async persistDungeonExited(
@@ -551,52 +610,88 @@ export class AuthoritativeGameplaySink {
     });
   }
 
+  /**
+   * Reused Quest-to-Gameplay integration hook inside any authoritative PostgreSQL transaction.
+   * Supports all 8 objective types via `doesQuestEventMatchObjective()` from `@infinite-realm/shared`.
+   * Returns a QuestTxUpdateResult ONLY if at least one objective or quest state changed.
+   */
   private async applyQuestEventInTx(
     characterId: string,
-    event: {
-      readonly type: "KILL_ENEMY" | "COLLECT_ITEM" | "TALK_TO_NPC";
-      readonly targetId: string;
-      readonly count: number;
-    },
+    event: QuestEventInTx,
     tx: Prisma.TransactionClient,
-  ): Promise<void> {
+  ): Promise<QuestTxUpdateResult | null> {
+    return this.applyQuestEventsInTx(characterId, [event], tx);
+  }
+
+  private async applyQuestEventsInTx(
+    characterId: string,
+    events: readonly QuestEventInTx[],
+    tx: Prisma.TransactionClient,
+  ): Promise<QuestTxUpdateResult | null> {
+    if (events.length === 0) return null;
+
+    await this.ensureCatalogQuestsInTx(characterId, tx);
+
     const activeQuests = await tx.characterQuest.findMany({
       where: { characterId, state: QuestState.ACTIVE },
       include: { objectives: true },
     });
-    if (activeQuests.length === 0) return;
+    if (activeQuests.length === 0) return null;
 
-    let anyCompleted = false;
+    const updatedQuestIds = new Set<string>();
+    const completedQuestIds = new Set<string>();
+
     for (const row of activeQuests) {
       const spec = SIM_QUEST_SPECS.find((q) => q.id === row.questId);
       if (!spec) continue;
 
       let touched = false;
+      const countMap = new Map(row.objectives.map((o) => [o.id, o.currentCount]));
       const doneMap = new Map(row.objectives.map((o) => [o.id, o.completed]));
-      for (const objSpec of spec.objectives) {
-        if (objSpec.type !== event.type || objSpec.targetId !== event.targetId) continue;
-        const objRow = row.objectives.find((o) => o.objectiveId === objSpec.id);
-        if (!objRow || objRow.completed) continue;
-        const nextCount = Math.min(objRow.requiredCount, objRow.currentCount + event.count);
-        const nextDone = nextCount >= objRow.requiredCount;
-        await tx.characterQuestObjective.update({
-          where: { id: objRow.id },
-          data: { currentCount: nextCount, completed: nextDone },
-        });
-        doneMap.set(objRow.id, nextDone);
-        touched = true;
+
+      for (const event of events) {
+        if (event.count <= 0) continue;
+        for (const objSpec of spec.objectives) {
+          if (
+            !doesQuestEventMatchObjective(objSpec, {
+              type: event.type,
+              targetId: event.targetId,
+              secondaryTargetId: event.secondaryTargetId,
+            })
+          ) {
+            continue;
+          }
+          const objRow = row.objectives.find((o) => o.objectiveId === objSpec.id);
+          if (!objRow || doneMap.get(objRow.id) === true) continue;
+
+          const curCount = countMap.get(objRow.id) ?? objRow.currentCount;
+          const nextCount = Math.min(objRow.requiredCount, curCount + event.count);
+          const nextDone = nextCount >= objRow.requiredCount;
+          if (nextCount !== curCount || nextDone !== doneMap.get(objRow.id)) {
+            await tx.characterQuestObjective.update({
+              where: { id: objRow.id },
+              data: { currentCount: nextCount, completed: nextDone },
+            });
+            countMap.set(objRow.id, nextCount);
+            doneMap.set(objRow.id, nextDone);
+            touched = true;
+          }
+        }
       }
 
-      if (touched && row.objectives.every((o) => doneMap.get(o.id) === true)) {
-        await tx.characterQuest.update({
-          where: { id: row.id },
-          data: { state: QuestState.COMPLETED, completedAt: new Date() },
-        });
-        anyCompleted = true;
+      if (touched) {
+        updatedQuestIds.add(row.questId);
+        if (row.objectives.every((o) => doneMap.get(o.id) === true)) {
+          await tx.characterQuest.update({
+            where: { id: row.id },
+            data: { state: QuestState.COMPLETED, completedAt: new Date() },
+          });
+          completedQuestIds.add(row.questId);
+        }
       }
     }
 
-    if (anyCompleted) {
+    if (completedQuestIds.size > 0) {
       const all = await tx.characterQuest.findMany({
         where: { characterId },
         include: { objectives: true },
@@ -615,28 +710,45 @@ export class AuthoritativeGameplaySink {
             where: { id: target.id },
             data: { state: QuestState.AVAILABLE },
           });
-          for (const obj of target.objectives) {
-            if (obj.objectiveId.startsWith("obj_done_q")) {
+          updatedQuestIds.add(target.questId);
+          for (const objSpec of spec.objectives) {
+            if (objSpec.type !== "COMPLETE_QUEST") continue;
+            const objRow = target.objectives.find((o) => o.objectiveId === objSpec.id);
+            if (objRow && !objRow.completed) {
               await tx.characterQuestObjective.update({
-                where: { id: obj.id },
-                data: { currentCount: obj.requiredCount, completed: true },
+                where: { id: objRow.id },
+                data: { currentCount: objRow.requiredCount, completed: true },
               });
             }
           }
         }
       }
     }
+
+    if (updatedQuestIds.size === 0) return null;
+
+    const refreshed = await tx.characterQuest.findMany({
+      where: { characterId },
+      include: { objectives: true },
+    });
+    return {
+      updatedQuestIds: [...updatedQuestIds],
+      completedQuestIds: [...completedQuestIds],
+      quests: mapQuestRowsToDTO(refreshed),
+    };
   }
 
   /**
-   * Task 019-I / 019-I-HF: Strictly atomic PostgreSQL persistence for World Interaction,
-   * Gathering, Exploration Discovery & Treasure Chest rewards.
+   * Task 019-I / 019-I-HF / 020-B: Strictly atomic PostgreSQL persistence for World Interaction,
+   * Gathering, Exploration Discovery & Treasure Chest rewards + Quest-to-Gameplay integration.
    *
    * Enforces:
    * - Character FOR UPDATE row lock
    * - Strict multi-item inventory pre-validation (throws PermanentPersistenceError("INVENTORY_FULL")
-   *   BEFORE mutating Discovery, EXP, Gold, or Inventory — zero silent discard, zero partial writes)
+   *   BEFORE mutating Discovery, EXP, Gold, Inventory, OR Quest progress — zero silent discard,
+   *   zero partial writes, zero quest progress on rollback!)
    * - One-time unique claim guard (DB check + Prisma P2002 fallback)
+   * - Atomic GATHER_RESOURCE / DISCOVER_LOCATION / COLLECT_ITEM quest advancement inside same TX
    * - Event-level idempotency across PersistenceQueue retries
    */
   public async persistWorldInteractionReward(
@@ -653,11 +765,10 @@ export class AuthoritativeGameplaySink {
       readonly goldGained: number;
       readonly items: readonly { readonly itemId: string; readonly quantity: number }[];
     },
-  ): Promise<void> {
+  ): Promise<QuestTxUpdateResult | null> {
     assertRealtimeTrustedContext(ctx);
-    if (this.processedEventIds.has(ctx.eventId)) return;
+    if (this.processedEventIds.has(ctx.eventId)) return null;
 
-    // Validate all reward item specs before opening transaction
     for (const drop of input.items) {
       const spec = SIM_ITEM_STACK_RULES[drop.itemId];
       if (!spec || !Number.isInteger(drop.quantity) || drop.quantity <= 0) {
@@ -668,8 +779,9 @@ export class AuthoritativeGameplaySink {
       }
     }
 
+    let questUpdate: QuestTxUpdateResult | null = null;
     try {
-      await prisma.$transaction(async (tx) => {
+      questUpdate = await prisma.$transaction(async (tx) => {
         const locked = await this.lockCharacter(input.characterId, tx);
         if (!locked) {
           throw new PermanentPersistenceError("CHARACTER_NOT_FOUND", "Nhân vật không tồn tại.");
@@ -700,7 +812,10 @@ export class AuthoritativeGameplaySink {
             include: { items: { orderBy: { slotIndex: "asc" } } },
           });
           if (!inventory) {
-            throw new PermanentPersistenceError("INVENTORY_NOT_FOUND", "Không tìm thấy túi đồ nhân vật.");
+            throw new PermanentPersistenceError(
+              "INVENTORY_NOT_FOUND",
+              "Không tìm thấy túi đồ nhân vật.",
+            );
           }
           inventoryId = inventory.id;
           placementPlan = planMultiItemInventoryPlacement(
@@ -793,12 +908,46 @@ export class AuthoritativeGameplaySink {
             version: { increment: 1 },
           },
         });
+
+        // 5. Task 020-B: Advance Quest objectives atomically inside the SAME transaction!
+        const questEvents: QuestEventInTx[] = [];
+        if (
+          isResourceWorldInteractable(
+            input.kind as
+              | "RESOURCE_TREE"
+              | "RESOURCE_ORE"
+              | "RESOURCE_HERB"
+              | "RESOURCE_RELIC"
+              | "EXPLORATION_POINT"
+              | "TREASURE_CHEST",
+          )
+        ) {
+          questEvents.push({
+            type: "GATHER_RESOURCE",
+            targetId: input.interactableId,
+            secondaryTargetId: input.kind,
+            count: 1,
+          });
+        } else if (input.kind === "EXPLORATION_POINT") {
+          questEvents.push({
+            type: "DISCOVER_LOCATION",
+            targetId: input.interactableId,
+            secondaryTargetId: input.kind,
+            count: 1,
+          });
+        }
+        for (const drop of input.items) {
+          questEvents.push({
+            type: "COLLECT_ITEM",
+            targetId: drop.itemId,
+            count: drop.quantity,
+          });
+        }
+
+        return this.applyQuestEventsInTx(input.characterId, questEvents, tx);
       });
     } catch (err) {
-      if (
-        err instanceof Prisma.PrismaClientKnownRequestError &&
-        err.code === "P2002"
-      ) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
         throw new PermanentPersistenceError(
           "ALREADY_CLAIMED",
           `Đối tượng ${input.interactableId} đã được nhận thưởng trước đó.`,
@@ -808,5 +957,6 @@ export class AuthoritativeGameplaySink {
     }
 
     this.markProcessed(ctx.eventId);
+    return questUpdate;
   }
 }

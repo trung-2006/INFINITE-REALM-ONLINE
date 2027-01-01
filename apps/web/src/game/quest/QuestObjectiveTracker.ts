@@ -1,3 +1,4 @@
+import { doesQuestEventMatchObjective } from "@infinite-realm/shared";
 import type {
   QuestDefinition,
   QuestEvent,
@@ -70,6 +71,18 @@ export class QuestObjectiveTracker {
         ) {
           delta = 1;
         }
+      } else if (event.type === "ENEMY_KILLED" && event.isBoss && obj.type === "DEFEAT_BOSS") {
+        if (
+          doesQuestEventMatchObjective(
+            { type: obj.type, targetId: obj.targetId },
+            {
+              type: "DEFEAT_BOSS",
+              targetId: event.enemyPreset,
+            },
+          )
+        ) {
+          delta = 1;
+        }
       } else if (event.type === "ITEM_COLLECTED" && obj.type === "COLLECT_ITEM") {
         if (obj.targetId === event.itemId && event.quantityAdded > 0) {
           delta = event.quantityAdded;
@@ -80,6 +93,44 @@ export class QuestObjectiveTracker {
         }
       } else if (event.type === "QUEST_COMPLETED" && obj.type === "COMPLETE_QUEST") {
         if (obj.targetId === event.questId) {
+          delta = 1;
+        }
+      } else if (event.type === "RESOURCE_GATHERED" && obj.type === "GATHER_RESOURCE") {
+        if (
+          doesQuestEventMatchObjective(
+            { type: obj.type, targetId: obj.targetId },
+            {
+              type: "GATHER_RESOURCE",
+              targetId: event.interactableId,
+              secondaryTargetId: event.kind,
+            },
+          )
+        ) {
+          delta = 1;
+        }
+      } else if (event.type === "LOCATION_DISCOVERED" && obj.type === "DISCOVER_LOCATION") {
+        if (
+          doesQuestEventMatchObjective(
+            { type: obj.type, targetId: obj.targetId },
+            {
+              type: "DISCOVER_LOCATION",
+              targetId: event.interactableId,
+              secondaryTargetId: event.kind,
+            },
+          )
+        ) {
+          delta = 1;
+        }
+      } else if (event.type === "DUNGEON_CLEARED" && obj.type === "CLEAR_DUNGEON") {
+        if (
+          doesQuestEventMatchObjective(
+            { type: obj.type, targetId: obj.targetId },
+            {
+              type: "CLEAR_DUNGEON",
+              targetId: event.dungeonId,
+            },
+          )
+        ) {
           delta = 1;
         }
       }

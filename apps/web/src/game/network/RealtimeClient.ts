@@ -3,7 +3,9 @@ import {
   CLIENT_MESSAGE_TYPES,
   REALTIME_ROOM_NAME,
   SERVER_EVENT_TYPES,
+  type CharacterStateSyncReasonDTO,
   type ClientAttackIntentPayload,
+  type ClientCharacterStateSyncRequestPayload,
   type ClientDungeonEnterPayload,
   type ClientGuildChatSendPayload,
   type ClientGuildSyncRequestPayload,
@@ -39,6 +41,7 @@ import {
   type ServerMapTransferReadyDTO,
   type ServerPartyTravelInviteDTO,
   type ServerPartyTravelResolvedDTO,
+  type ServerQuestProgressSyncDTO,
   type ServerRejectEventDTO,
   type ServerSkillCastEventDTO,
   type ServerWorldInteractResultDTO,
@@ -131,6 +134,7 @@ export interface RealtimeClientCallbacks {
   readonly onWorldInteractResult?: (dto: ServerWorldInteractResultDTO) => void;
   readonly onWorldDiscoverySync?: (progress: WorldDiscoveryProgressDTO) => void;
   readonly onWorldInteractableState?: (nodes: readonly WorldInteractableRuntimeSnapshotDTO[]) => void;
+  readonly onQuestProgressSync?: (sync: ServerQuestProgressSyncDTO) => void;
 }
 
 /**
@@ -566,6 +570,13 @@ export class RealtimeClient {
     }, 50);
   }
 
+  public requestCharacterStateSync(reason: CharacterStateSyncReasonDTO = "MANUAL_REFRESH"): boolean {
+    if (!this.isOnline() || !this.room) return false;
+    const payload: ClientCharacterStateSyncRequestPayload = { reason };
+    this.room.send(CLIENT_MESSAGE_TYPES.CHARACTER_STATE_SYNC_REQUEST, payload);
+    return true;
+  }
+
   public dispose(): void {
     this.disposed = true;
     this.connectGen += 1;
@@ -716,6 +727,14 @@ export class RealtimeClient {
         if (Array.isArray(payload?.nodes)) {
           this.callbacks.onWorldInteractableState?.(payload.nodes);
         }
+      },
+    );
+
+    // Task 020-B — Point-to-Point Authoritative Quest Progress Sync
+    room.onMessage(
+      SERVER_EVENT_TYPES.QUEST_PROGRESS_SYNC,
+      (payload: ServerQuestProgressSyncDTO) => {
+        this.callbacks.onQuestProgressSync?.(payload);
       },
     );
 
