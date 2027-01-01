@@ -83,14 +83,21 @@ export interface AtmosphereStats {
   readonly mapId: string;
   readonly activeBiome: AtmosphereBiomeId;
   readonly timeOfDay: number;
+  readonly currentTimeOfDay: number;
   readonly isNight: boolean;
   readonly weather: WeatherType;
+  readonly requestedWeather: WeatherType;
+  readonly indoorOverride: boolean;
   readonly allowOutdoorWeather: boolean;
   readonly skyMeshCount: number;
   readonly particleSystemCount: number;
   readonly activeParticleBudget: number;
+  readonly rainEmitRate: number;
   readonly fogDensity: number;
   readonly sunIntensity: number;
+  readonly sunLightIntensity: number;
   readonly hemiIntensity: number;
+  readonly hemiLightIntensity: number;
+  readonly weatherModifiers: WeatherModifiers;
   readonly audio: AmbientAudioSnapshot;
 }

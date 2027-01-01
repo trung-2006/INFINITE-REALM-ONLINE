@@ -180,20 +180,29 @@ export class EnvironmentalParticleManager {
     biome: AtmosphereBiomeId,
     isNight: boolean,
     weather: WeatherModifiers,
+    allowOutdoorWeather = this.definition.allowOutdoorWeather,
   ): void {
     if (this.disposed) return;
     this.emitterPos.set(focusX, focusY + 5.0, focusZ);
 
-    const isRaining = weather.rainIntensity > 0.05 && this.definition.allowOutdoorWeather;
+    const canRain = allowOutdoorWeather && this.definition.allowOutdoorWeather && biome !== "DUNGEON_INTERIOR";
+    const effectiveRain = canRain ? weather.rainIntensity : 0;
+    const clearFactor = Math.max(0, 1 - effectiveRain * 1.5);
     const windBoost = 1 + weather.windStrength * 0.9;
 
     const rates = {
-      pollen: !isRaining && !isNight && (biome === "SANCTUARY_CAPITAL" || biome === "EMERALD_OUTSKIRTS") ? 10 : 0,
-      fireflies: !isRaining && (biome === "LUMINA_MYSTIC_FOREST" || (isNight && biome !== "DUNGEON_INTERIOR")) ? 14 : 0,
+      pollen: !isNight && (biome === "SANCTUARY_CAPITAL" || biome === "EMERALD_OUTSKIRTS")
+        ? Math.round(10 * clearFactor)
+        : 0,
+      fireflies: biome === "LUMINA_MYSTIC_FOREST" || (isNight && biome !== "DUNGEON_INTERIOR")
+        ? Math.round(14 * clearFactor)
+        : 0,
       dust: biome === "ANCIENT_RUINS" || biome === "DUNGEON_INTERIOR" ? 9 : 0,
-      leaves: !isRaining && (biome === "EMERALD_OUTSKIRTS" || biome === "LUMINA_MYSTIC_FOREST") ? Math.round(7 * windBoost) : 0,
+      leaves: biome === "EMERALD_OUTSKIRTS" || biome === "LUMINA_MYSTIC_FOREST"
+        ? Math.round(7 * windBoost * clearFactor)
+        : 0,
       magic: biome === "LUMINA_MYSTIC_FOREST" ? 13 : biome === "SANCTUARY_CAPITAL" || biome === "ANCIENT_RUINS" ? 5 : 0,
-      rain: isRaining ? Math.round(210 * weather.rainIntensity) : 0,
+      rain: effectiveRain > 0.01 ? Math.round(210 * effectiveRain) : 0,
     };
 
     let budget = 0;
@@ -205,6 +214,10 @@ export class EnvironmentalParticleManager {
       }
     }
     this.activeBudget = budget;
+  }
+
+  public getRainEmitRate(): number {
+    return this.systems.get("rain")?.emitRate ?? 0;
   }
 
   public getSystemCount(): number {

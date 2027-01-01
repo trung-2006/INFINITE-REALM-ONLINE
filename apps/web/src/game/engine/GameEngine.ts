@@ -2125,6 +2125,14 @@ export class GameEngine {
     return this.worldManager.getAtmosphereBuilder()?.setWeather(weather) ?? null;
   }
 
+  public setAtmosphereIndoorOverride(isIndoor: boolean): boolean {
+    return this.worldManager.setAtmosphereIndoorOverride(isIndoor);
+  }
+
+  public isAtmosphereIndoorOverride(): boolean {
+    return this.worldManager.isAtmosphereIndoorOverride();
+  }
+
   public setAtmosphereAudioVolume(volume: number): void {
     this.worldManager.getAtmosphereBuilder()?.setAudioVolume(volume);
   }

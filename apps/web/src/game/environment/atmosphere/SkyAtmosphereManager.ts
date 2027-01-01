@@ -137,8 +137,8 @@ export class SkyAtmosphereManager {
       return;
     }
 
-    // Update procedural gradient only when quantized sky state changes (zero per-frame canvas thrash!)
-    const key = `${biome}_${Math.round(daylight * 10)}_${Math.round(sunset * 10)}_${weather.weather}`;
+    // Update procedural gradient in-place only when quantized blended sky state changes (0 new textures/meshes!)
+    const key = `${biome}_${Math.round(daylight * 20)}_${Math.round(sunset * 20)}_${Math.round(weather.skyDesaturation * 20)}`;
     if (key !== this.lastGradientKey) {
       this.lastGradientKey = key;
       this.paintSkyGradient(biome, daylight, sunset, weather);
@@ -155,12 +155,11 @@ export class SkyAtmosphereManager {
       Math.max(45, -sunDirection.y * dist),
       -sunDirection.z * dist,
     );
-    if (daylight < 0.25) {
-      // Soft moonlight disc at night
-      this.sunMat.emissiveColor.set(0.76, 0.86, 1.0);
-    } else {
-      this.sunMat.emissiveColor.set(1.0, lerp(0.95, 0.65, sunset), lerp(0.8, 0.35, sunset));
-    }
+    // Smoothly blend celestial disc color between moonlight and sunlit/sunset disc
+    const sunR = lerp(0.76, 1.0, daylight);
+    const sunG = lerp(0.86, lerp(0.95, 0.65, sunset), daylight);
+    const sunB = lerp(1.0, lerp(0.8, 0.35, sunset), daylight);
+    this.sunMat.emissiveColor.set(sunR, sunG, sunB);
   }
 
   public getMeshCount(): number {

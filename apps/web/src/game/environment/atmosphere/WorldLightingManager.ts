@@ -1,4 +1,4 @@
-import { Color3, Color4, DirectionalLight, HemisphericLight, Scene, ShadowGenerator, Vector3 } from "@babylonjs/core";
+import { Color3, DirectionalLight, HemisphericLight, Scene, ShadowGenerator, Vector3 } from "@babylonjs/core";
 import type {
   AtmosphereBiomeId,
   AtmosphereDefinition,
@@ -6,12 +6,19 @@ import type {
   WeatherModifiers,
 } from "./AtmosphereTypes";
 
+const TIME_TRANSITION_RATE = 4.0;
+const LIGHTING_TRANSITION_RATE = 4.0;
+
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+function wrap24(hours: number): number {
+  return ((hours % 24) + 24) % 24;
 }
 
 function blendColor3(target: Color3, to: RGBTuple, rate: number): void {
@@ -22,7 +29,8 @@ function blendColor3(target: Color3, to: RGBTuple, rate: number): void {
 
 /**
  * Reusable directional sunlight, ambient hemispheric lighting, shadow & Day/Night
- * controller. Modulates MapManager's existing 2 lights (strictly zero extra lights).
+ * controller with FPS-independent exponential transitions.
+ * Modulates MapManager's existing 2 lights (strictly zero extra lights).
  */
 export class WorldLightingManager {
   private readonly scene: Scene;
@@ -30,7 +38,10 @@ export class WorldLightingManager {
   private readonly hemiLight: HemisphericLight;
   private readonly sunLight: DirectionalLight;
   private readonly shadowGenerator: ShadowGenerator;
-  private timeOfDay: number;
+  private currentTimeOfDay: number;
+  private targetTimeOfDay: number;
+  private readonly currentSunDirection = new Vector3(-0.35, -1.25, -0.3).normalize();
+  private currentShadowDarkness = 0.28;
 
   constructor(
     scene: Scene,
@@ -41,10 +52,12 @@ export class WorldLightingManager {
   ) {
     this.scene = scene;
     this.definition = definition;
+    this.currentTimeOfDay = wrap24(definition.defaultTimeOfDay);
+    this.targetTimeOfDay = this.currentTimeOfDay;
     this.hemiLight = hemiLight;
     this.sunLight = sunLight;
     this.shadowGenerator = shadowGenerator;
-    this.timeOfDay = definition.defaultTimeOfDay;
+    this.currentSunDirection.copyFrom(this.computeTargetSunDirection(this.currentTimeOfDay));
     this.applyImmediate(definition.defaultBiome, {
       weather: "CLEAR",
       rainIntensity: 0,
@@ -56,57 +69,95 @@ export class WorldLightingManager {
     });
   }
 
+  /**
+   * Sets target time of day (0..24h). Does NOT jump lighting instantaneously;
+   * update(biome, weather, dt) smoothly interpolates currentTimeOfDay and all light state.
+   */
   public setTimeOfDay(hours: number): void {
-    const wrapped = ((hours % 24) + 24) % 24;
-    this.timeOfDay = wrapped;
+    this.targetTimeOfDay = wrap24(hours);
   }
 
   public getTimeOfDay(): number {
-    return this.timeOfDay;
+    return this.targetTimeOfDay;
+  }
+
+  public getCurrentTimeOfDay(): number {
+    return this.currentTimeOfDay;
   }
 
   public isNight(): boolean {
-    return this.definition.allowSkyDome && (this.timeOfDay < 6.0 || this.timeOfDay >= 19.5);
+    return (
+      this.definition.allowSkyDome &&
+      (this.currentTimeOfDay < 6.0 || this.currentTimeOfDay >= 19.5)
+    );
   }
 
   public getDaylightFactor(): number {
     if (!this.definition.allowSkyDome) return 0;
+    const t = this.currentTimeOfDay;
     // 6.0 -> 8.0 sunrise, 8.0 -> 17.0 full day, 17.0 -> 19.5 sunset, 19.5 -> 6.0 night
-    if (this.timeOfDay >= 8.0 && this.timeOfDay <= 17.0) return 1.0;
-    if (this.timeOfDay > 6.0 && this.timeOfDay < 8.0) return (this.timeOfDay - 6.0) / 2.0;
-    if (this.timeOfDay > 17.0 && this.timeOfDay < 19.5) return 1.0 - (this.timeOfDay - 17.0) / 2.5;
+    if (t >= 8.0 && t <= 17.0) return 1.0;
+    if (t > 6.0 && t < 8.0) return (t - 6.0) / 2.0;
+    if (t > 17.0 && t < 19.5) return 1.0 - (t - 17.0) / 2.5;
     return 0.0;
   }
 
   public getSunsetFactor(): number {
     if (!this.definition.allowSkyDome) return 0;
-    const dawn = Math.max(0, 1 - Math.abs(this.timeOfDay - 6.8) / 1.4);
-    const dusk = Math.max(0, 1 - Math.abs(this.timeOfDay - 18.2) / 1.5);
+    const t = this.currentTimeOfDay;
+    const dawn = Math.max(0, 1 - Math.abs(t - 6.8) / 1.4);
+    const dusk = Math.max(0, 1 - Math.abs(t - 18.2) / 1.5);
     return Math.max(dawn, dusk);
   }
 
   public getSunDirection(): Vector3 {
+    return this.currentSunDirection;
+  }
+
+  public getSunLightIntensity(): number {
+    return this.sunLight.intensity;
+  }
+
+  public getHemiLightIntensity(): number {
+    return this.hemiLight.intensity;
+  }
+
+  public applyImmediate(biome: AtmosphereBiomeId, weather: WeatherModifiers): void {
+    this.currentTimeOfDay = this.targetTimeOfDay;
+    this.currentSunDirection.copyFrom(this.computeTargetSunDirection(this.currentTimeOfDay));
+    this.apply(biome, weather, 1.0);
+  }
+
+  public update(biome: AtmosphereBiomeId, weather: WeatherModifiers, dt: number): void {
+    if (dt <= 0) return;
+
+    if (this.definition.dayCycleSpeed > 0) {
+      this.targetTimeOfDay = wrap24(this.targetTimeOfDay + this.definition.dayCycleSpeed * dt);
+    }
+
+    // FPS-independent shortest-path clock interpolation
+    const deltaHours = ((this.targetTimeOfDay - this.currentTimeOfDay + 36) % 24) - 12;
+    if (Math.abs(deltaHours) < 0.002) {
+      this.currentTimeOfDay = this.targetTimeOfDay;
+    } else {
+      const timeRate = clamp01(1 - Math.exp(-TIME_TRANSITION_RATE * dt));
+      this.currentTimeOfDay = wrap24(this.currentTimeOfDay + deltaHours * timeRate);
+    }
+
+    const lightRate = clamp01(1 - Math.exp(-LIGHTING_TRANSITION_RATE * dt));
+    this.apply(biome, weather, lightRate);
+  }
+
+  private computeTargetSunDirection(hours: number): Vector3 {
     if (!this.definition.allowSkyDome) {
       return new Vector3(-0.35, -1.25, -0.3).normalize();
     }
-    const dayT = clamp01((this.timeOfDay - 6) / 12);
+    const dayT = clamp01((hours - 6) / 12);
     const angle = dayT * Math.PI;
     const dirX = -Math.cos(angle) * 0.72;
     const dirY = -(0.35 + Math.sin(angle) * 0.85);
     const dirZ = -0.38;
     return new Vector3(dirX, dirY, dirZ).normalize();
-  }
-
-  public applyImmediate(biome: AtmosphereBiomeId, weather: WeatherModifiers): void {
-    this.apply(biome, weather, 1.0);
-  }
-
-  public update(biome: AtmosphereBiomeId, weather: WeatherModifiers, dt: number): void {
-    if (this.definition.dayCycleSpeed > 0) {
-      this.setTimeOfDay(this.timeOfDay + this.definition.dayCycleSpeed * dt);
-    }
-    const rate = clamp01(1 - Math.exp(-3.5 * dt));
-    this.apply(biome, weather, rate);
   }
 
   private apply(biome: AtmosphereBiomeId, weather: WeatherModifiers, rate: number): void {
@@ -124,7 +175,7 @@ export class WorldLightingManager {
       blendColor3(this.scene.ambientColor, profile.ambientColor, rate);
       blendColor3(this.scene.fogColor, profile.fogColor, rate);
       this.scene.fogDensity = lerp(this.scene.fogDensity, profile.fogDensity, rate);
-      this.scene.clearColor = new Color4(
+      this.scene.clearColor.set(
         this.scene.fogColor.r,
         this.scene.fogColor.g,
         this.scene.fogColor.b,
@@ -134,9 +185,18 @@ export class WorldLightingManager {
     }
 
     // Overworld Anime Fantasy Day/Night + Biome + Weather lighting
-    const sunDir = this.getSunDirection();
-    this.sunLight.direction.copyFrom(sunDir);
-    this.sunLight.position.set(-sunDir.x * 55, -sunDir.y * 55, -sunDir.z * 55);
+    const targetSunDir = this.computeTargetSunDirection(this.currentTimeOfDay);
+    this.currentSunDirection.set(
+      lerp(this.currentSunDirection.x, targetSunDir.x, rate),
+      lerp(this.currentSunDirection.y, targetSunDir.y, rate),
+      lerp(this.currentSunDirection.z, targetSunDir.z, rate),
+    ).normalize();
+    this.sunLight.direction.copyFrom(this.currentSunDirection);
+    this.sunLight.position.set(
+      -this.currentSunDirection.x * 55,
+      -this.currentSunDirection.y * 55,
+      -this.currentSunDirection.z * 55,
+    );
 
     const nightSunIntensity = 0.42;
     const nightHemiIntensity = 0.48;
@@ -178,12 +238,14 @@ export class WorldLightingManager {
     blendColor3(this.scene.ambientColor, profile.ambientColor, rate);
     blendColor3(this.scene.fogColor, fogTarget, rate);
     this.scene.fogDensity = lerp(this.scene.fogDensity, targetFogDensity, rate);
-    this.scene.clearColor = new Color4(
+    this.scene.clearColor.set(
       this.scene.fogColor.r,
       this.scene.fogColor.g,
       this.scene.fogColor.b,
       1,
     );
-    this.shadowGenerator.darkness = lerp(0.55, 0.28, daylight);
+    const targetDarkness = lerp(0.55, 0.28, daylight);
+    this.currentShadowDarkness = lerp(this.currentShadowDarkness, targetDarkness, rate);
+    this.shadowGenerator.darkness = this.currentShadowDarkness;
   }
 }

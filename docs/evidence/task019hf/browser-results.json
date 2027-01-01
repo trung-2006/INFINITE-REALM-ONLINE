@@ -1,0 +1,488 @@
+{
+  "timestamp": "2027-01-01T02:02:08.580Z",
+  "gpuRenderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "browser": "Google Chrome (ANGLE D3D11 WebGL2)",
+  "resolution": "1366x768",
+  "mode": "Strict 1P",
+  "transitionSamples": {
+    "dayToNight": [
+      {
+        "tag": "t0_before",
+        "currentTimeOfDay": 13.5,
+        "targetTimeOfDay": 13.5,
+        "isNight": false,
+        "sunLightIntensity": 1.24,
+        "hemiLightIntensity": 0.94,
+        "fogDensity": 0.00182,
+        "weather": "CLEAR",
+        "requestedWeather": "CLEAR",
+        "indoorOverride": false,
+        "rainEmitRate": 0,
+        "mods": {
+          "weather": "CLEAR",
+          "rainIntensity": 0,
+          "fogMultiplier": 1,
+          "windStrength": 0.2,
+          "cloudOpacity": 0.42,
+          "sunDimFactor": 1,
+          "skyDesaturation": 0
+        },
+        "meshes": 1187,
+        "textures": 68,
+        "lights": 2
+      },
+      {
+        "tag": "t0_immediate",
+        "currentTimeOfDay": 13.5,
+        "targetTimeOfDay": 22.5,
+        "isNight": false,
+        "sunLightIntensity": 1.24,
+        "fogDensity": 0.00182,
+        "meshes": 1187,
+        "textures": 68,
+        "lights": 2
+      },
+      {
+        "tag": "t160_mid",
+        "currentTimeOfDay": 18.063,
+        "targetTimeOfDay": 22.5,
+        "isNight": false,
+        "sunLightIntensity": 1.1931,
+        "hemiLightIntensity": 0.9137,
+        "fogDensity": 0.00181,
+        "weather": "CLEAR",
+        "requestedWeather": "CLEAR",
+        "indoorOverride": false,
+        "rainEmitRate": 0,
+        "mods": {
+          "weather": "CLEAR",
+          "rainIntensity": 0,
+          "fogMultiplier": 1,
+          "windStrength": 0.2,
+          "cloudOpacity": 0.42,
+          "sunDimFactor": 1,
+          "skyDesaturation": 0
+        },
+        "meshes": 1187,
+        "textures": 68,
+        "lights": 2
+      },
+      {
+        "tag": "t420_late",
+        "currentTimeOfDay": 22.086,
+        "targetTimeOfDay": 22.5,
+        "isNight": true,
+        "sunLightIntensity": 0.4983,
+        "hemiLightIntensity": 0.5239,
+        "fogDensity": 0.0018,
+        "weather": "CLEAR",
+        "requestedWeather": "CLEAR",
+        "indoorOverride": false,
+        "rainEmitRate": 0,
+        "mods": {
+          "weather": "CLEAR",
+          "rainIntensity": 0,
+          "fogMultiplier": 1,
+          "windStrength": 0.2,
+          "cloudOpacity": 0.42,
+          "sunDimFactor": 1,
+          "skyDesaturation": 0
+        },
+        "meshes": 1187,
+        "textures": 68,
+        "lights": 2
+      },
+      {
+        "tag": "t1520_settled",
+        "currentTimeOfDay": 22.496,
+        "targetTimeOfDay": 22.5,
+        "isNight": true,
+        "sunLightIntensity": 0.4208,
+        "hemiLightIntensity": 0.4804,
+        "fogDensity": 0.0018,
+        "weather": "CLEAR",
+        "requestedWeather": "CLEAR",
+        "indoorOverride": false,
+        "rainEmitRate": 0,
+        "mods": {
+          "weather": "CLEAR",
+          "rainIntensity": 0,
+          "fogMultiplier": 1,
+          "windStrength": 0.2,
+          "cloudOpacity": 0.42,
+          "sunDimFactor": 1,
+          "skyDesaturation": 0
+        },
+        "meshes": 1187,
+        "textures": 68,
+        "lights": 2
+      }
+    ],
+    "weatherFlow": [
+      {
+        "tag": "w_clear0",
+        "currentTimeOfDay": 13.544,
+        "targetTimeOfDay": 13.5,
+        "isNight": false,
+        "sunLightIntensity": 1.272,
+        "hemiLightIntensity": 0.9159,
+        "fogDensity": 0.0021,
+        "weather": "CLEAR",
+        "requestedWeather": "CLEAR",
+        "indoorOverride": false,
+        "rainEmitRate": 0,
+        "mods": {
+          "weather": "CLEAR",
+          "rainIntensity": 0,
+          "fogMultiplier": 1,
+          "windStrength": 0.2,
+          "cloudOpacity": 0.42,
+          "sunDimFactor": 1,
+          "skyDesaturation": 0
+        },
+        "meshes": 1187,
+        "textures": 68,
+        "lights": 2
+      },
+      {
+        "tag": "w_rain0_immediate",
+        "rainIntensity": 0,
+        "fogDensity": 0.0021,
+        "rainEmitRate": 0
+      },
+      {
+        "tag": "w_rain_mid",
+        "currentTimeOfDay": 13.515,
+        "targetTimeOfDay": 13.5,
+        "isNight": false,
+        "sunLightIntensity": 1.1382,
+        "hemiLightIntensity": 0.8736,
+        "fogDensity": 0.00244,
+        "weather": "HEAVY_RAIN",
+        "requestedWeather": "HEAVY_RAIN",
+        "indoorOverride": false,
+        "rainEmitRate": 112,
+        "mods": {
+          "weather": "HEAVY_RAIN",
+          "rainIntensity": 0.5336785146542945,
+          "fogMultiplier": 1.4002588859907208,
+          "windStrength": 0.5308806790856625,
+          "cloudOpacity": 0.6975128276202331,
+          "sunDimFactor": 0.7331607426728528,
+          "skyDesaturation": 0.29352318305986197
+        },
+        "meshes": 1187,
+        "textures": 68,
+        "lights": 2
+      },
+      {
+        "tag": "w_rain_end",
+        "currentTimeOfDay": 13.5,
+        "targetTimeOfDay": 13.5,
+        "isNight": false,
+        "sunLightIntensity": 0.6494,
+        "hemiLightIntensity": 0.716,
+        "fogDensity": 0.00365,
+        "weather": "HEAVY_RAIN",
+        "requestedWeather": "HEAVY_RAIN",
+        "indoorOverride": false,
+        "rainEmitRate": 209,
+        "mods": {
+          "weather": "HEAVY_RAIN",
+          "rainIntensity": 0.996284343870047,
+          "fogMultiplier": 1.7472132579025355,
+          "windStrength": 0.8176962931994292,
+          "cloudOpacity": 0.9380678588124246,
+          "sunDimFactor": 0.5018578280649764,
+          "skyDesaturation": 0.547956389128526
+        },
+        "meshes": 1187,
+        "textures": 68,
+        "lights": 2
+      },
+      {
+        "tag": "w_fog_mid",
+        "currentTimeOfDay": 13.5,
+        "targetTimeOfDay": 13.5,
+        "isNight": false,
+        "sunLightIntensity": 0.6919,
+        "hemiLightIntensity": 0.7298,
+        "fogDensity": 0.00393,
+        "weather": "FOG",
+        "requestedWeather": "FOG",
+        "indoorOverride": false,
+        "rainEmitRate": 100,
+        "mods": {
+          "weather": "FOG",
+          "rainIntensity": 0.47682416113726783,
+          "fogMultiplier": 2.0617599877713264,
+          "windStrength": 0.4747675171815984,
+          "cloudOpacity": 0.8035610714941777,
+          "sunDimFactor": 0.5946802176433066,
+          "skyDesaturation": 0.49696724426495575
+        },
+        "meshes": 1187,
+        "textures": 68,
+        "lights": 2
+      },
+      {
+        "tag": "w_fog_end",
+        "currentTimeOfDay": 13.5,
+        "targetTimeOfDay": 13.5,
+        "isNight": false,
+        "sunLightIntensity": 0.863,
+        "hemiLightIntensity": 0.7851,
+        "fogDensity": 0.00489,
+        "weather": "FOG",
+        "requestedWeather": "FOG",
+        "indoorOverride": false,
+        "rainEmitRate": 0,
+        "mods": {
+          "weather": "FOG",
+          "rainIntensity": 0.008769745512404585,
+          "fogMultiplier": 2.344698692390695,
+          "windStrength": 0.16578920123231633,
+          "cloudOpacity": 0.682272534071385,
+          "sunDimFactor": 0.6784307993608015,
+          "skyDesaturation": 0.4508638211172861
+        },
+        "meshes": 1187,
+        "textures": 68,
+        "lights": 2
+      },
+      {
+        "tag": "w_clear_end",
+        "currentTimeOfDay": 13.5,
+        "targetTimeOfDay": 13.5,
+        "isNight": false,
+        "sunLightIntensity": 1.2633,
+        "hemiLightIntensity": 0.9146,
+        "fogDensity": 0.00221,
+        "weather": "CLEAR",
+        "requestedWeather": "CLEAR",
+        "indoorOverride": false,
+        "rainEmitRate": 0,
+        "mods": {
+          "weather": "CLEAR",
+          "rainIntensity": 0,
+          "fogMultiplier": 1.0150488138456293,
+          "windStrength": 0.2,
+          "cloudOpacity": 0.422912518391902,
+          "sunDimFactor": 0.9964206660267096,
+          "skyDesaturation": 0.005023905316572014
+        },
+        "meshes": 1187,
+        "textures": 68,
+        "lights": 2
+      }
+    ],
+    "indoorFlow": {
+      "preIndoor": {
+        "tag": "indoor_pre",
+        "currentTimeOfDay": 13.5,
+        "targetTimeOfDay": 13.5,
+        "isNight": false,
+        "sunLightIntensity": 0.6855,
+        "hemiLightIntensity": 0.7277,
+        "fogDensity": 0.00356,
+        "weather": "HEAVY_RAIN",
+        "requestedWeather": "HEAVY_RAIN",
+        "indoorOverride": false,
+        "rainEmitRate": 206,
+        "mods": {
+          "weather": "HEAVY_RAIN",
+          "rainIntensity": 0.9790362390292827,
+          "fogMultiplier": 1.7345597741802838,
+          "windStrength": 0.8070024681981551,
+          "cloudOpacity": 0.9291535371684584,
+          "sunDimFactor": 0.5104146657821659,
+          "skyDesaturation": 0.5385642731249843
+        },
+        "meshes": 1187,
+        "textures": 68,
+        "lights": 2
+      },
+      "onIndoor": {
+        "indoorOverride": true,
+        "weather": "CLEAR",
+        "requestedWeather": "HEAVY_RAIN",
+        "rainEmitRate": 0,
+        "rainIntensity": 0,
+        "lights": 2
+      },
+      "postOutdoor": {
+        "tag": "indoor_restored",
+        "currentTimeOfDay": 13.5,
+        "targetTimeOfDay": 13.5,
+        "isNight": false,
+        "sunLightIntensity": 0.6791,
+        "hemiLightIntensity": 0.7256,
+        "fogDensity": 0.00358,
+        "weather": "HEAVY_RAIN",
+        "requestedWeather": "HEAVY_RAIN",
+        "indoorOverride": false,
+        "rainEmitRate": 206,
+        "mods": {
+          "weather": "HEAVY_RAIN",
+          "rainIntensity": 0.9789218854097632,
+          "fogMultiplier": 1.7362460313882635,
+          "windStrength": 0.8086294657133849,
+          "cloudOpacity": 0.9304635602608269,
+          "sunDimFactor": 0.5091696168520856,
+          "skyDesaturation": 0.5399134727272327
+        },
+        "meshes": 1187,
+        "textures": 68,
+        "lights": 2
+      }
+    }
+  },
+  "dungeonCheck": {
+    "applied": "CLEAR",
+    "skyMeshes": 0,
+    "rainEmitRate": 0,
+    "allowOutdoor": false,
+    "lights": 2
+  },
+  "lifecycle20Cycles": {
+    "before20": {
+      "heapMB": 192.49,
+      "meshes": 1187,
+      "geometries": 517,
+      "materials": 203,
+      "textures": 68,
+      "lights": 2,
+      "particleSystems": 6,
+      "colliders": {
+        "platformCount": 5,
+        "boxColliderCount": 149,
+        "cylinderColliderCount": 129
+      }
+    },
+    "after20": {
+      "heapMB": 195.77,
+      "meshes": 1187,
+      "geometries": 517,
+      "materials": 203,
+      "textures": 68,
+      "lights": 2,
+      "particleSystems": 6,
+      "colliders": {
+        "platformCount": 5,
+        "boxColliderCount": 149,
+        "cylinderColliderCount": 129
+      }
+    },
+    "heapDeltaMB": 3.28
+  },
+  "benchmarks": [
+    {
+      "label": "City Day",
+      "mode": "1P",
+      "frames": 86,
+      "fpsAvg": 57.3,
+      "fpsMin": 45.7,
+      "frameTimeMs": 17.44,
+      "meshes": 1187,
+      "activeMeshes": 405,
+      "materials": 203,
+      "textures": 68,
+      "lights": 2,
+      "heapMB": 210.72
+    },
+    {
+      "label": "City Night",
+      "mode": "1P",
+      "frames": 80,
+      "fpsAvg": 54.4,
+      "fpsMin": 34.8,
+      "frameTimeMs": 18.37,
+      "meshes": 1187,
+      "activeMeshes": 405,
+      "materials": 203,
+      "textures": 68,
+      "lights": 2,
+      "heapMB": 213
+    },
+    {
+      "label": "Rain",
+      "mode": "1P",
+      "frames": 121,
+      "fpsAvg": 80.7,
+      "fpsMin": 53.5,
+      "frameTimeMs": 12.39,
+      "meshes": 1187,
+      "activeMeshes": 282,
+      "materials": 203,
+      "textures": 68,
+      "lights": 2,
+      "heapMB": 204.86
+    },
+    {
+      "label": "Fog",
+      "mode": "1P",
+      "frames": 123,
+      "fpsAvg": 81.8,
+      "fpsMin": 62.1,
+      "frameTimeMs": 12.23,
+      "meshes": 1187,
+      "activeMeshes": 282,
+      "materials": 203,
+      "textures": 68,
+      "lights": 2,
+      "heapMB": 221.26
+    },
+    {
+      "label": "Full Floor 1",
+      "mode": "1P",
+      "frames": 122,
+      "fpsAvg": 83.3,
+      "fpsMin": 21.2,
+      "frameTimeMs": 12.01,
+      "meshes": 1187,
+      "activeMeshes": 437,
+      "materials": 203,
+      "textures": 68,
+      "lights": 2,
+      "heapMB": 201.56
+    }
+  ],
+  "results": [
+    {
+      "id": "HFB01",
+      "name": "Day->Night transitions smoothly across multiple timestamps with 0 instant jump & 0 extra meshes/textures",
+      "pass": true,
+      "detail": "clock=13.5->13.5->18.063->22.086->22.496, sun=1.24->1.1931->0.4208, tex=68/68"
+    },
+    {
+      "id": "HFB02",
+      "name": "CLEAR->HEAVY_RAIN->FOG->CLEAR transitions smoothly & leaves zero stale state or extra textures",
+      "pass": true,
+      "detail": "rain=0.00->0.53->1.00, fog=0.0021->0.00365->0.00489->0.00221"
+    },
+    {
+      "id": "HFB03",
+      "name": "setAtmosphereIndoorOverride(true/false) suppresses rain indoors, preserves requestedWeather & restores outdoors",
+      "pass": true,
+      "detail": "preRain=206 -> indoor(rain=0, active=CLEAR, req=HEAVY_RAIN) -> restored(active=HEAVY_RAIN, rain=206)"
+    },
+    {
+      "id": "HFB04",
+      "name": "Dungeon strictly suppresses outdoor rain, sky dome & preserves 2-light budget",
+      "pass": true,
+      "detail": "{\"applied\":\"CLEAR\",\"skyMeshes\":0,\"rainEmitRate\":0,\"allowOutdoor\":false,\"lights\":2}"
+    },
+    {
+      "id": "HFB05",
+      "name": "20-cycle Floor 1 <-> Dungeon post-GC resource counts stable & 0 leaks",
+      "pass": true,
+      "detail": "meshes=1187->1187, geom=517->517, mat=203->203, tex=68->68, lights=2, ps=6, heap=192.49->195.77MB (3.28MB)"
+    },
+    {
+      "id": "HFB06",
+      "name": "Zero console errors and zero uncaught page errors",
+      "pass": true,
+      "detail": "consoleErrors=0, pageErrors=0"
+    }
+  ]
+}

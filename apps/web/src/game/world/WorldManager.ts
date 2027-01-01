@@ -75,6 +75,17 @@ export class WorldManager {
     return this.activeMapRuntime?.atmosphere ?? null;
   }
 
+  public setAtmosphereIndoorOverride(isIndoor: boolean): boolean {
+    const atm = this.activeMapRuntime?.atmosphere;
+    if (!atm) return false;
+    atm.setIndoorOverride(isIndoor);
+    return atm.isIndoorOverride();
+  }
+
+  public isAtmosphereIndoorOverride(): boolean {
+    return this.activeMapRuntime?.atmosphere?.isIndoorOverride() ?? false;
+  }
+
   public getDefaultSpawn(): SpawnPointConfig {
     const spawn = this.spawnManager.getDefaultSpawn();
     if (!spawn) {

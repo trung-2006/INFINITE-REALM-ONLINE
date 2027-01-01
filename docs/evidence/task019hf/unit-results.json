@@ -1,0 +1,53 @@
+{
+  "timestamp": "2027-01-01T01:56:37.774Z",
+  "results": [
+    {
+      "id": "HF01",
+      "name": "Day->Night and Night->Day smoothly interpolate without instant jump",
+      "pass": true,
+      "detail": "day->night: clock=13.50->19.19->22.50, sun=1.24->1.05->0.42 | rev: 16.81->13.50"
+    },
+    {
+      "id": "HF02",
+      "name": "CLEAR -> HEAVY_RAIN smoothly interpolates rain, fog, sun, clouds & sky desaturation",
+      "pass": true,
+      "detail": "rain=0.00->0.55->1.00, fog=1.41->1.75, desat=0.30->0.55"
+    },
+    {
+      "id": "HF03",
+      "name": "HEAVY_RAIN -> CLEAR smoothly clears with zero residual weather state",
+      "pass": true,
+      "detail": "rain=1.00->0.45->0, fog=1, desat=0"
+    },
+    {
+      "id": "HF04",
+      "name": "HEAVY_RAIN -> FOG smoothly drops rain to 0 while ramping fog multiplier",
+      "pass": true,
+      "detail": "mid(rain=0.45, fog=2.08) -> end(rain=0, fog=2.35)"
+    },
+    {
+      "id": "HF05",
+      "name": "Transitions are strictly FPS-independent across 10 FPS, 60 FPS, and 120 FPS",
+      "pass": true,
+      "detail": "clockDiff=0.00000, rainDiff=0.00000, fogDiff=0.00000"
+    },
+    {
+      "id": "HF06",
+      "name": "Indoor override suppresses rain immediately, preserves requestedWeather, and restores smoothly outdoors",
+      "pass": true,
+      "detail": "indoor(rain=0, active=CLEAR, req=HEAVY_RAIN) -> outdoor(active=HEAVY_RAIN, midRain=0.55, endRain=1)"
+    },
+    {
+      "id": "HF07",
+      "name": "Dungeon strictly blocks outdoor weather even when indoorOverride=false",
+      "pass": true,
+      "detail": "applied=CLEAR, rain=0, allowed=false"
+    },
+    {
+      "id": "HF08",
+      "name": "Zero circular imports across atmosphere subsystem modules",
+      "pass": true,
+      "detail": "modules=9, hasCycle=false"
+    }
+  ]
+}

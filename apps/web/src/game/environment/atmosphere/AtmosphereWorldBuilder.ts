@@ -13,9 +13,10 @@ import { WeatherManager } from "./WeatherManager";
 import { WorldLightingManager } from "./WorldLightingManager";
 
 /**
- * Thin orchestrator for Floor 1 World Atmosphere & Environmental Polish (Task 019-H).
+ * Thin orchestrator for Floor 1 World Atmosphere & Environmental Polish (Task 019-H / 019-HF).
  * Coordinates reusable WorldLighting, SkyAtmosphere, Weather, EnvironmentalParticles,
- * and AmbientAudio with deterministic, idempotent LIFO disposal.
+ * and AmbientAudio with FPS-independent smooth transitions, runtime indoor weather
+ * suppression, and deterministic idempotent LIFO disposal.
  */
 export class AtmosphereWorldBuilder {
   private readonly scene: Scene;
@@ -28,6 +29,10 @@ export class AtmosphereWorldBuilder {
 
   private activeBiome: AtmosphereBiomeId;
   private lastElapsed = 0;
+  private hasUpdated = false;
+  private lastFocusX = 0;
+  private lastFocusY = 0;
+  private lastFocusZ = 0;
   private built = false;
   private disposed = false;
 
@@ -59,7 +64,7 @@ export class AtmosphereWorldBuilder {
     this.built = true;
     this.sky.build();
     this.particles.build();
-    const mods = this.weather.updateForBiome(this.activeBiome);
+    const mods = this.weather.update(this.activeBiome, 0);
     this.lighting.applyImmediate(this.activeBiome, mods);
     this.sky.update(
       this.activeBiome,
@@ -73,15 +78,20 @@ export class AtmosphereWorldBuilder {
 
   public update(playerX: number, playerY: number, playerZ: number, elapsedSeconds: number): void {
     if (this.disposed) return;
-    const dt = Math.min(0.1, Math.max(0.001, elapsedSeconds - this.lastElapsed));
+    const rawDt = this.hasUpdated ? elapsedSeconds - this.lastElapsed : 0;
+    const dt = rawDt > 0 ? Math.min(0.1, rawDt) : 0;
     this.lastElapsed = elapsedSeconds;
+    this.hasUpdated = true;
 
     const cam = this.scene.activeCamera as unknown as { target?: { x: number; z: number } } | null;
     const focusX = cam?.target ? cam.target.x : playerX;
     const focusZ = cam?.target ? cam.target.z : playerZ;
+    this.lastFocusX = focusX;
+    this.lastFocusY = playerY;
+    this.lastFocusZ = focusZ;
 
     this.activeBiome = resolveAtmosphereBiome(this.definition.mapId, focusX, focusZ);
-    const mods = this.weather.updateForBiome(this.activeBiome);
+    const mods = this.weather.update(this.activeBiome, dt);
     this.lighting.update(this.activeBiome, mods, dt);
     this.sky.update(
       this.activeBiome,
@@ -98,37 +108,53 @@ export class AtmosphereWorldBuilder {
       this.activeBiome,
       this.lighting.isNight(),
       mods,
+      this.weather.isOutdoorWeatherAllowed(),
     );
     this.audio.update(playerX, playerZ, this.activeBiome, this.lighting.isNight(), mods);
   }
 
+  /**
+   * Sets target time of day (0..24h). Smoothly transitions via update() — never snaps immediately.
+   */
   public setTimeOfDay(hours: number): void {
     this.lighting.setTimeOfDay(hours);
-    const mods = this.weather.getModifiers();
-    this.lighting.applyImmediate(this.activeBiome, mods);
-    this.sky.update(
-      this.activeBiome,
-      this.lighting.getDaylightFactor(),
-      this.lighting.getSunsetFactor(),
-      this.lighting.getSunDirection(),
-      mods,
-      this.lastElapsed,
-    );
   }
 
+  /**
+   * Sets target weather. Smoothly transitions via update() — never snaps immediately.
+   */
   public setWeather(weather: WeatherType): WeatherType {
-    const applied = this.weather.setWeather(weather, this.activeBiome);
-    const mods = this.weather.getModifiers();
-    this.lighting.applyImmediate(this.activeBiome, mods);
-    this.sky.update(
-      this.activeBiome,
-      this.lighting.getDaylightFactor(),
-      this.lighting.getSunsetFactor(),
-      this.lighting.getSunDirection(),
-      mods,
-      this.lastElapsed,
-    );
+    return this.weather.setWeather(weather, this.activeBiome);
+  }
+
+  /**
+   * Runtime indoor weather suppression toggle.
+   * When indoor=true, outdoor rain emission is immediately suppressed while preserving requestedWeather.
+   * When indoor=false, previously requested outdoor weather smoothly restores.
+   */
+  public setIndoorOverride(isIndoor: boolean): WeatherType {
+    const applied = this.weather.setIndoorOverride(isIndoor, this.activeBiome);
+    if (isIndoor && !this.disposed) {
+      const mods = this.weather.getModifiers();
+      this.particles.update(
+        this.lastFocusX,
+        this.lastFocusY,
+        this.lastFocusZ,
+        this.activeBiome,
+        this.lighting.isNight(),
+        mods,
+        this.weather.isOutdoorWeatherAllowed(),
+      );
+    }
     return applied;
+  }
+
+  public isIndoorOverride(): boolean {
+    return this.weather.isIndoorOverride();
+  }
+
+  public getRequestedWeather(): WeatherType {
+    return this.weather.getRequestedWeather();
   }
 
   public setAudioVolume(volume: number): void {
@@ -145,19 +171,26 @@ export class AtmosphereWorldBuilder {
       mapId: this.definition.mapId,
       activeBiome: this.activeBiome,
       timeOfDay: this.lighting.getTimeOfDay(),
+      currentTimeOfDay: +this.lighting.getCurrentTimeOfDay().toFixed(3),
       isNight: this.lighting.isNight(),
       weather: this.weather.getActiveWeather(),
+      requestedWeather: this.weather.getRequestedWeather(),
+      indoorOverride: this.weather.isIndoorOverride(),
       allowOutdoorWeather: this.weather.isOutdoorWeatherAllowed(),
       skyMeshCount: this.sky.getMeshCount(),
       particleSystemCount: this.particles.getSystemCount(),
       activeParticleBudget: this.particles.getActiveParticleBudget(),
+      rainEmitRate: this.particles.getRainEmitRate(),
       fogDensity: +this.scene.fogDensity.toFixed(5),
       sunIntensity: +this.lighting.getDaylightFactor().toFixed(3),
+      sunLightIntensity: +this.lighting.getSunLightIntensity().toFixed(4),
       hemiIntensity: +Math.hypot(
         this.scene.ambientColor.r,
         this.scene.ambientColor.g,
         this.scene.ambientColor.b,
       ).toFixed(3),
+      hemiLightIntensity: +this.lighting.getHemiLightIntensity().toFixed(4),
+      weatherModifiers: this.weather.getModifiers(),
       audio: this.audio.getSnapshot(),
     };
   }
