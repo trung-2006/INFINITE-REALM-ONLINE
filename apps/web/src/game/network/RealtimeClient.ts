@@ -257,7 +257,7 @@ export class RealtimeClient {
       const room = await this.client.joinOrCreate(REALTIME_ROOM_NAME, {
         token,
         characterId,
-        ...(options?.instanceKey ? { instanceKey: options.instanceKey } : {}),
+        instanceKey: requestedInstanceKey,
         ...(options?.zoneKey ? { zoneKey: options.zoneKey } : {}),
       });
 

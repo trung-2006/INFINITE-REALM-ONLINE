@@ -8,3 +8,4 @@ export * from "./environment/floor1FoliageData.js";
 export * from "./world/worldInteractables.js";
 export * from "./catalog/index.js";
 export * from "./gameplay/gameplayStateMachine.js";
+export * from "./tutorial/floor1Tutorial.js";

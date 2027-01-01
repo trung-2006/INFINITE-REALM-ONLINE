@@ -1,5 +1,6 @@
 import { DungeonRunState, prisma } from "@infinite-realm/database";
 import {
+  createDefaultTutorialProgressDTO,
   deriveAuthoritativeGameplayState,
   evaluateDungeonUnlockStatus,
   type AuthoritativeGameplayStateSnapshotDTO,
@@ -21,16 +22,18 @@ import {
   type FullCharacterRecord,
 } from "../repositories/CharacterRepository.js";
 import { QuestRepository } from "../repositories/QuestRepository.js";
+import { TutorialRepository } from "../repositories/TutorialRepository.js";
 import { AppError } from "../utils/errors.js";
 
 /**
  * Authoritative Character Loader.
- * Loads Character + Stats + Progression + Inventory + Equipment + Quests + DungeonProgress
+ * Loads Character + Stats + Progression + Inventory + Equipment + Quests + DungeonProgress + TutorialProgress
  * and ALWAYS recomputes FinalStats = BaseStats + EquipmentBonus on load.
  */
 export class PlayerLoadService {
   private readonly characterRepo = new CharacterRepository();
   private readonly questRepo = new QuestRepository();
+  private readonly tutorialRepo = new TutorialRepository();
 
   public async listCharactersForUser(userId: string): Promise<CharacterSummaryDTO[]> {
     const rows = await this.characterRepo.listSummariesByUser(userId);
@@ -224,6 +227,9 @@ export class PlayerLoadService {
         })),
         activeDungeonInstanceId,
       }),
+      tutorialProgress: record.tutorialProgress
+        ? this.tutorialRepo.mapRowToDTO(record.tutorialProgress)
+        : createDefaultTutorialProgressDTO(record.id, record.updatedAt.toISOString()),
       updatedAt: record.updatedAt.toISOString(),
     };
   }

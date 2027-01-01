@@ -2,8 +2,10 @@ import type {
   AuthSessionResponse,
   AuthUserDTO,
   CharacterSummaryDTO,
+  CharacterTutorialProgressDTO,
   EquipmentSlotDTO,
   FullCharacterSnapshotDTO,
+  UpdateTutorialProgressPayloadDTO,
 } from "@infinite-realm/shared";
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:3001";
@@ -231,6 +233,27 @@ export const playerApi = {
     return requestJson<{ character: FullCharacterSnapshotDTO }>(
       `/api/characters/${characterId}/dungeon/claim`,
       { method: "POST", token, body: { instanceId } },
+    );
+  },
+
+  getTutorialProgress(
+    token: string,
+    characterId: string,
+  ): Promise<{ tutorialProgress: CharacterTutorialProgressDTO }> {
+    return requestJson<{ tutorialProgress: CharacterTutorialProgressDTO }>(
+      `/api/characters/${characterId}/tutorial`,
+      { method: "GET", token },
+    );
+  },
+
+  updateTutorialProgress(
+    token: string,
+    characterId: string,
+    payload: UpdateTutorialProgressPayloadDTO,
+  ): Promise<{ tutorialProgress: CharacterTutorialProgressDTO }> {
+    return requestJson<{ tutorialProgress: CharacterTutorialProgressDTO }>(
+      `/api/characters/${characterId}/tutorial`,
+      { method: "PATCH", token, body: payload },
     );
   },
 };

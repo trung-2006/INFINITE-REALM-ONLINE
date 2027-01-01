@@ -27,6 +27,13 @@ export function GameCanvas() {
   const setEquipment = useGameStore((state) => state.setEquipment);
   const setQuest = useGameStore((state) => state.setQuest);
   const setDungeon = useGameStore((state) => state.setDungeon);
+  const setAuthoritativeGameplayState = useGameStore(
+    (state) => state.setAuthoritativeGameplayState,
+  );
+  const setDungeonUnlockStatus = useGameStore((state) => state.setDungeonUnlockStatus);
+  const setTutorial = useGameStore((state) => state.setTutorial);
+  const pendingTutorialCommand = useGameStore((state) => state.pendingTutorialCommand);
+  const clearPendingTutorialCommand = useGameStore((state) => state.clearPendingTutorialCommand);
   const loadedCharacter = useGameStore((state) => state.loadedCharacter);
   const authToken = useGameStore((state) => state.authToken);
   const toggleStatusPanel = useGameStore((state) => state.toggleStatusPanel);
@@ -128,6 +135,15 @@ export function GameCanvas() {
           onDungeonChange: (dungeon) => {
             setDungeon(dungeon);
           },
+          onGameplayStateChange: (gameplayState) => {
+            setAuthoritativeGameplayState(gameplayState);
+          },
+          onDungeonUnlockChange: (unlockStatus) => {
+            setDungeonUnlockStatus(unlockStatus);
+          },
+          onTutorialChange: (tutorial) => {
+            setTutorial(tutorial);
+          },
           onSceneInfoChange: (meshCount, colliderCount, npcCount, enemyCount) => {
             setSceneInfo({ meshCount, colliderCount, npcCount, enemyCount });
           },
@@ -225,6 +241,9 @@ export function GameCanvas() {
       setEquipmentPanelOpen(false);
       setQuestPanelOpen(false);
       setGuildPanelOpen(false);
+      setAuthoritativeGameplayState(null);
+      setDungeonUnlockStatus(null);
+      setTutorial(null);
       instance?.dispose();
       if (engineRef.current === instance) {
         engineRef.current = null;
@@ -241,6 +260,9 @@ export function GameCanvas() {
     setEquipment,
     setQuest,
     setDungeon,
+    setAuthoritativeGameplayState,
+    setDungeonUnlockStatus,
+    setTutorial,
     loadedCharacter,
     authToken,
     toggleStatusPanel,
@@ -524,6 +546,38 @@ export function GameCanvas() {
     }
     clearPendingGuildCommand();
   }, [pendingGuildCommand, clearPendingGuildCommand]);
+
+  useEffect(() => {
+    if (!pendingTutorialCommand) {
+      return;
+    }
+    const eng = engineRef.current;
+    if (eng) {
+      switch (pendingTutorialCommand.kind) {
+        case "PAUSE":
+          eng.pauseTutorial();
+          break;
+        case "RESUME":
+          eng.resumeTutorial();
+          break;
+        case "SKIP":
+          eng.skipTutorial();
+          break;
+        case "DISMISS_HINT":
+          if (pendingTutorialCommand.hintId) {
+            eng.dismissTutorialHint(pendingTutorialCommand.hintId);
+          }
+          break;
+        case "DISMISS_BANNER":
+          eng.dismissTutorialBanner();
+          break;
+        case "DISMISS_NOTIFICATION":
+          eng.dismissTutorialNotification();
+          break;
+      }
+    }
+    clearPendingTutorialCommand();
+  }, [pendingTutorialCommand, clearPendingTutorialCommand]);
 
   return (
     <canvas

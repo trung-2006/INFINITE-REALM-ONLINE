@@ -4,6 +4,7 @@ import { LOCKED_SERVER_EVENT_HTTP_PATHS } from "../authority/EndpointClassificat
 import { requireAuth } from "../middleware/authMiddleware.js";
 import { PlayerLoadService } from "../services/PlayerLoadService.js";
 import { PlayerSaveService } from "../services/PlayerSaveService.js";
+import { TutorialService } from "../services/TutorialService.js";
 import { AppError, asyncHandler } from "../utils/errors.js";
 
 const uuidParamSchema = z.string().uuid("ID nhân vật không hợp lệ (UUID).");
@@ -77,6 +78,17 @@ const dungeonInstanceSchema = z
   })
   .strict("Payload phiên Dungeon chứa trường không hợp lệ.");
 
+const updateTutorialSchema = z
+  .object({
+    currentStepId: z.string().min(1).max(64).optional(),
+    completeStepIds: z.array(z.string().min(1).max(64)).max(20).optional(),
+    dismissHintIds: z.array(z.string().min(1).max(64)).max(64).optional(),
+    skipped: z.boolean().optional(),
+    paused: z.boolean().optional(),
+    completed: z.boolean().optional(),
+  })
+  .strict("Payload hướng dẫn chứa trường bị cấm.");
+
 function parseCharId(raw: string | string[] | undefined): string {
   const val = Array.isArray(raw) ? raw[0] : raw;
   const parsed = uuidParamSchema.safeParse(val);
@@ -95,6 +107,7 @@ function parseCharId(raw: string | string[] | undefined): string {
 export function createCharactersRouter(
   loadService = new PlayerLoadService(),
   saveService = new PlayerSaveService(),
+  tutorialService = new TutorialService(),
 ): Router {
   const router = Router();
   router.use(requireAuth);
@@ -166,6 +179,41 @@ export function createCharactersRouter(
         dungeonId,
       );
       res.status(200).json(state);
+    }),
+  );
+
+  // [READ] GET /api/characters/:id/tutorial (Task 020-D Character-Scoped Tutorial Persistence)
+  router.get(
+    "/:id/tutorial",
+    asyncHandler(async (req, res) => {
+      const characterId = parseCharId(req.params.id);
+      const tutorialProgress = await tutorialService.getTutorialProgress(
+        characterId,
+        req.auth!.userId,
+      );
+      res.status(200).json({ tutorialProgress });
+    }),
+  );
+
+  // [PLAYER_ACTION] PATCH /api/characters/:id/tutorial (Task 020-D Anti-Fake Validated Update)
+  router.patch(
+    "/:id/tutorial",
+    asyncHandler(async (req, res) => {
+      const characterId = parseCharId(req.params.id);
+      const parsed = updateTutorialSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(
+          400,
+          "VALIDATION_ERROR",
+          parsed.error.issues[0]?.message ?? "Dữ liệu cập nhật hướng dẫn không hợp lệ.",
+        );
+      }
+      const tutorialProgress = await tutorialService.updateTutorialProgress(
+        characterId,
+        req.auth!.userId,
+        parsed.data as Parameters<TutorialService["updateTutorialProgress"]>[2],
+      );
+      res.status(200).json({ tutorialProgress });
     }),
   );
 

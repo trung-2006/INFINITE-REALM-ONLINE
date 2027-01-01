@@ -63,6 +63,10 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
   const equipment = useGameStore((state) => state.equipment);
   const quest = useGameStore((state) => state.quest);
   const dungeon = useGameStore((state) => state.dungeon);
+  const controlsReminderCollapsed = useGameStore((state) => state.controlsReminderCollapsed);
+  const toggleControlsReminderCollapsed = useGameStore(
+    (state) => state.toggleControlsReminderCollapsed,
+  );
   const loadedCharacter = useGameStore((state) => state.loadedCharacter);
   const authToken = useGameStore((state) => state.authToken);
   const networkStatus = useGameStore((state) => state.networkStatus);
@@ -256,8 +260,8 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
       {/* Character Status Panel (Left-Side Non-Blocking Drawer) */}
       <CharacterStatusPanel />
 
-      {/* Left-Side Compact Quest Tracker HUD (hidden when Status/Dialogue/Dungeon active) */}
-      {!dungeon.isInDungeon ? <QuestTrackerHUD /> : null}
+      {/* Left-Side Unified Guided HUD & Quest Tracker (Overworld + Dungeon Wave/Boss Guide) */}
+      <QuestTrackerHUD />
 
       {/* Left-Side Dungeon Objective & Wave Progress HUD */}
       <DungeonObjectiveHUD />
@@ -882,66 +886,83 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
       {/* Bottom-Left: Private Party Chat Dock (visible only inside a Party) */}
       <PartyChatBox />
 
-      {/* Bottom-Left: Fantasy Keybind Guide with live input highlights */}
+      {/* Bottom-Left: Collapsible Fantasy Keybind Guide with live input highlights */}
       {!activeDialogue ? (
-        <footer className="hud-controls" aria-label="Controls Guide">
-          <div className="control-group">
-            <div className="keycap-cluster">
-              <kbd className={`keycap ${keys.forward ? "keycap-active" : ""}`}>W</kbd>
-              <kbd className={`keycap ${keys.left ? "keycap-active" : ""}`}>A</kbd>
-              <kbd className={`keycap ${keys.backward ? "keycap-active" : ""}`}>S</kbd>
-              <kbd className={`keycap ${keys.right ? "keycap-active" : ""}`}>D</kbd>
-            </div>
-            <span>Di chuyển</span>
-          </div>
-          <div className="control-group">
-            <kbd className={`keycap keycap-wide ${keys.run ? "keycap-active" : ""}`}>Shift</kbd>
-            <span>Chạy nhanh</span>
-          </div>
-          <div className="control-group">
-            <kbd className={`keycap keycap-wide ${keys.jump ? "keycap-active" : ""}`}>Space</kbd>
-            <span>Nhảy</span>
-          </div>
-          <div className="control-group">
-            <kbd className={`keycap ${keys.interact ? "keycap-active" : ""}`}>E</kbd>
-            <span>Tương tác</span>
-          </div>
-          <div className="control-group">
-            <kbd
-              className={`keycap keycap-wide ${combat.attackCooldownRemaining > 0 ? "keycap-active" : ""}`}
-            >
-              LMB / F
-            </kbd>
-            <span>Đánh</span>
-          </div>
-          <div className="control-group">
-            <kbd className="keycap keycap-wide">1–4</kbd>
-            <span>Kỹ năng</span>
-          </div>
-          <div className="control-group">
-            <kbd className="keycap">C</kbd>
-            <span>Chỉ số</span>
-          </div>
-          <div className="control-group">
-            <kbd className="keycap">B</kbd>
-            <span>Túi</span>
-          </div>
-          <div className="control-group">
-            <kbd className="keycap">V</kbd>
-            <span>Trang bị</span>
-          </div>
-          <div className="control-group">
-            <kbd className="keycap">J</kbd>
-            <span>Nhiệm vụ</span>
-          </div>
-          <div className="control-group">
-            <kbd className="keycap">G</kbd>
-            <span>Guild</span>
-          </div>
-          <div className="control-group">
-            <kbd className="keycap keycap-wide">Mouse</kbd>
-            <span>Camera</span>
-          </div>
+        <footer
+          className={`hud-controls ${controlsReminderCollapsed ? "hud-controls-collapsed" : ""}`}
+          data-testid="hud-controls-reminder"
+          aria-label="Controls Guide"
+        >
+          <button
+            type="button"
+            className="guided-mini-btn"
+            data-testid="toggle-controls-reminder-btn"
+            onClick={toggleControlsReminderCollapsed}
+            title={controlsReminderCollapsed ? "Hiện bảng phím tắt" : "Thu gọn bảng phím tắt"}
+          >
+            {controlsReminderCollapsed ? "Phím tắt [+]" : "Phím [−]"}
+          </button>
+          {!controlsReminderCollapsed ? (
+            <>
+              <div className="control-group">
+                <div className="keycap-cluster">
+                  <kbd className={`keycap ${keys.forward ? "keycap-active" : ""}`}>W</kbd>
+                  <kbd className={`keycap ${keys.left ? "keycap-active" : ""}`}>A</kbd>
+                  <kbd className={`keycap ${keys.backward ? "keycap-active" : ""}`}>S</kbd>
+                  <kbd className={`keycap ${keys.right ? "keycap-active" : ""}`}>D</kbd>
+                </div>
+                <span>Di chuyển</span>
+              </div>
+              <div className="control-group">
+                <kbd className={`keycap keycap-wide ${keys.run ? "keycap-active" : ""}`}>Shift</kbd>
+                <span>Chạy nhanh</span>
+              </div>
+              <div className="control-group">
+                <kbd className={`keycap keycap-wide ${keys.jump ? "keycap-active" : ""}`}>Space</kbd>
+                <span>Nhảy</span>
+              </div>
+              <div className="control-group">
+                <kbd className={`keycap ${keys.interact ? "keycap-active" : ""}`}>E</kbd>
+                <span>Tương tác</span>
+              </div>
+              <div className="control-group">
+                <kbd
+                  className={`keycap keycap-wide ${combat.attackCooldownRemaining > 0 ? "keycap-active" : ""}`}
+                >
+                  LMB / F
+                </kbd>
+                <span>Đánh</span>
+              </div>
+              <div className="control-group">
+                <kbd className="keycap keycap-wide">1–4</kbd>
+                <span>Kỹ năng</span>
+              </div>
+              <div className="control-group">
+                <kbd className="keycap">C</kbd>
+                <span>Chỉ số</span>
+              </div>
+              <div className="control-group">
+                <kbd className="keycap">B</kbd>
+                <span>Túi</span>
+              </div>
+              <div className="control-group">
+                <kbd className="keycap">V</kbd>
+                <span>Trang bị</span>
+              </div>
+              <div className="control-group">
+                <kbd className="keycap">J</kbd>
+                <span>Nhiệm vụ</span>
+              </div>
+              <div className="control-group">
+                <kbd className="keycap">G</kbd>
+                <span>Guild</span>
+              </div>
+              <div className="control-group">
+                <kbd className="keycap keycap-wide">Mouse</kbd>
+                <span>Camera</span>
+              </div>
+            </>
+          ) : null}
         </footer>
       ) : null}
     </div>

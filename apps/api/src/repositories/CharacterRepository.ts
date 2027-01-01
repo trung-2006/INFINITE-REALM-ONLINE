@@ -24,6 +24,7 @@ const FULL_CHARACTER_INCLUDE = {
     },
   },
   dungeonProgresses: true,
+  tutorialProgress: true,
 } satisfies Prisma.CharacterInclude;
 
 export type FullCharacterRecord = Prisma.CharacterGetPayload<{

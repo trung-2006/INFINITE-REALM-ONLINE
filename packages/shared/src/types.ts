@@ -2,6 +2,7 @@ import type {
   AuthoritativeGameplayStateSnapshotDTO,
   DungeonUnlockStatusDTO,
 } from "./gameplay/gameplayStateMachine.js";
+import type { CharacterTutorialProgressDTO } from "./tutorial/floor1Tutorial.js";
 
 export interface HealthResponse {
   status: "ok";
@@ -305,6 +306,7 @@ export interface FullCharacterSnapshotDTO {
   readonly dungeonProgress: readonly PersistedDungeonProgressDTO[];
   readonly gameplayState?: AuthoritativeGameplayStateSnapshotDTO;
   readonly dungeonUnlockStatus?: DungeonUnlockStatusDTO;
+  readonly tutorialProgress?: CharacterTutorialProgressDTO;
   readonly updatedAt: string;
 }
 

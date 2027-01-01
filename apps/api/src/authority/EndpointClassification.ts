@@ -34,6 +34,8 @@ export const API_ENDPOINT_CLASSIFICATION: readonly ClassifiedEndpointSpec[] = [
   { method: "GET", path: "/api/characters", authorityClass: "READ", clientAccessible: true, description: "List owned active characters" },
   { method: "GET", path: "/api/characters/:id", authorityClass: "READ", clientAccessible: true, description: "Load owned character full snapshot with server-computed FinalStats" },
   { method: "GET", path: "/api/characters/:id/gameplay-state", authorityClass: "READ", clientAccessible: true, description: "Load server-derived authoritative Gameplay State & Dungeon Unlock status from PostgreSQL" },
+  { method: "GET", path: "/api/characters/:id/tutorial", authorityClass: "READ", clientAccessible: true, description: "Load character-scoped Floor 1 tutorial progress from PostgreSQL" },
+  { method: "PATCH", path: "/api/characters/:id/tutorial", authorityClass: "PLAYER_ACTION", clientAccessible: true, description: "Update tutorial UI progress/skip/pause with strict catalog & server-condition anti-fake checks (never mutates EXP/Gold/Quest/Dungeon)" },
   { method: "POST", path: "/api/characters", authorityClass: "PLAYER_ACTION", clientAccessible: true, description: "Create character (max 4, unique name, server-defined starter kit)" },
   { method: "PATCH", path: "/api/characters/:id", authorityClass: "PLAYER_ACTION", clientAccessible: true, description: "Update safe fields only (name/position/zone/HP loss only; strict schema rejects gold/exp/level/stats)" },
   { method: "DELETE", path: "/api/characters/:id", authorityClass: "PLAYER_ACTION", clientAccessible: true, description: "Safe soft-delete owned character" },

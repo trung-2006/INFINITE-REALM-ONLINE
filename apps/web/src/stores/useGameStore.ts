@@ -1,7 +1,9 @@
 import { create } from "zustand";
 import type {
+  AuthoritativeGameplayStateSnapshotDTO,
   AuthUserDTO,
   CharacterSummaryDTO,
+  DungeonUnlockStatusDTO,
   FullCharacterSnapshotDTO,
   GuildChatMessageDTO,
   GuildPresenceSyncDTO,
@@ -25,6 +27,7 @@ import type { AttributeKey, ProgressionSnapshot } from "../game/progression/type
 import type { QuestHUDState } from "../game/quest/types/Quest.types";
 import { PLAYER_MP_CONFIG, SKILL_CONFIGS } from "../game/skills/config/SkillConfig";
 import type { SkillHUDState, SkillSlotNumber } from "../game/skills/types/Skill.types";
+import type { TutorialHUDState } from "../game/tutorial/TutorialTypes";
 import type { NetworkStatusSnapshot } from "../game/network/RealtimeClient";
 import type { ZoneId } from "../game/world/config/ZoneConfig";
 
@@ -376,6 +379,18 @@ export interface PendingGuildCommand {
   readonly seq: number;
 }
 
+export interface PendingTutorialCommand {
+  readonly kind:
+    | "PAUSE"
+    | "RESUME"
+    | "SKIP"
+    | "DISMISS_HINT"
+    | "DISMISS_BANNER"
+    | "DISMISS_NOTIFICATION";
+  readonly hintId?: string;
+  readonly seq: number;
+}
+
 export interface GuildMemberLivePresence {
   readonly isOnline: boolean;
   readonly mapId: string;
@@ -425,6 +440,12 @@ interface GameStore {
   equipment: EquipmentHUDState;
   quest: QuestHUDState;
   dungeon: DungeonHUDState;
+  authoritativeGameplayState: AuthoritativeGameplayStateSnapshotDTO | null;
+  dungeonUnlockStatus: DungeonUnlockStatusDTO | null;
+  tutorial: TutorialHUDState | null;
+  guidedPanelCollapsed: boolean;
+  controlsReminderCollapsed: boolean;
+  pendingTutorialCommand: PendingTutorialCommand | null;
   nearbyNpc: NearbyNPCInfo | null;
   nearbyLoot: NearbyLootInfo | null;
   worldInteraction: WorldInteractionHUDState | null;
@@ -487,6 +508,14 @@ interface GameStore {
   setEquipment: (equipment: EquipmentHUDState) => void;
   setQuest: (quest: QuestHUDState) => void;
   setDungeon: (dungeon: DungeonHUDState) => void;
+  setAuthoritativeGameplayState: (state: AuthoritativeGameplayStateSnapshotDTO | null) => void;
+  setDungeonUnlockStatus: (status: DungeonUnlockStatusDTO | null) => void;
+  setTutorial: (tutorial: TutorialHUDState | null) => void;
+  toggleGuidedPanelCollapsed: () => void;
+  setGuidedPanelCollapsed: (collapsed: boolean) => void;
+  toggleControlsReminderCollapsed: () => void;
+  requestTutorialCommand: (cmd: Omit<PendingTutorialCommand, "seq">) => void;
+  clearPendingTutorialCommand: () => void;
   setNearbyNpc: (nearbyNpc: NearbyNPCInfo | null) => void;
   setNearbyLoot: (nearbyLoot: NearbyLootInfo | null) => void;
   setWorldInteraction: (state: WorldInteractionHUDState | null) => void;
@@ -577,6 +606,12 @@ export const useGameStore = create<GameStore>((set) => ({
   equipment: DEFAULT_EQUIPMENT_STATE,
   quest: DEFAULT_QUEST_STATE,
   dungeon: DEFAULT_DUNGEON_STATE,
+  authoritativeGameplayState: null,
+  dungeonUnlockStatus: null,
+  tutorial: null,
+  guidedPanelCollapsed: false,
+  controlsReminderCollapsed: false,
+  pendingTutorialCommand: null,
   nearbyNpc: null,
   nearbyLoot: null,
   worldInteraction: null,
@@ -788,6 +823,23 @@ export const useGameStore = create<GameStore>((set) => ({
   setEquipment: (equipment) => set({ equipment }),
   setQuest: (quest) => set({ quest }),
   setDungeon: (dungeon) => set({ dungeon }),
+  setAuthoritativeGameplayState: (authoritativeGameplayState) =>
+    set({ authoritativeGameplayState }),
+  setDungeonUnlockStatus: (dungeonUnlockStatus) => set({ dungeonUnlockStatus }),
+  setTutorial: (tutorial) => set({ tutorial }),
+  toggleGuidedPanelCollapsed: () =>
+    set((state) => ({ guidedPanelCollapsed: !state.guidedPanelCollapsed })),
+  setGuidedPanelCollapsed: (guidedPanelCollapsed) => set({ guidedPanelCollapsed }),
+  toggleControlsReminderCollapsed: () =>
+    set((state) => ({ controlsReminderCollapsed: !state.controlsReminderCollapsed })),
+  requestTutorialCommand: (cmd) =>
+    set((state) => ({
+      pendingTutorialCommand: {
+        ...cmd,
+        seq: (state.pendingTutorialCommand?.seq ?? 0) + 1,
+      },
+    })),
+  clearPendingTutorialCommand: () => set({ pendingTutorialCommand: null }),
   setNearbyNpc: (nearbyNpc) => set({ nearbyNpc }),
   setNearbyLoot: (nearbyLoot) => set({ nearbyLoot }),
   setWorldInteraction: (worldInteraction) => set({ worldInteraction }),

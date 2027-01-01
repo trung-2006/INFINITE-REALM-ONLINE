@@ -74,6 +74,11 @@ import {
   WorldInteractionService,
   type WorldInteractionHUDState,
 } from "../interaction";
+import {
+  NavigationWaypoint3D,
+  TutorialManager,
+  type TutorialHUDState,
+} from "../tutorial";
 
 export interface GameEngineCallbacks {
   readonly onReady?: (
@@ -92,6 +97,9 @@ export interface GameEngineCallbacks {
   readonly onEquipmentChange?: (equipment: EquipmentHUDState) => void;
   readonly onQuestChange?: (quest: QuestHUDState) => void;
   readonly onDungeonChange?: (dungeon: DungeonHUDState) => void;
+  readonly onGameplayStateChange?: (state: AuthoritativeGameplayStateSnapshotDTO | null) => void;
+  readonly onDungeonUnlockChange?: (status: DungeonUnlockStatusDTO | null) => void;
+  readonly onTutorialChange?: (tutorial: TutorialHUDState) => void;
   readonly onSceneInfoChange?: (
     meshCount: number,
     colliderCount: number,
@@ -159,6 +167,8 @@ export class GameEngine {
   private readonly predictionReconciler: PredictionReconciler;
   private readonly worldStateRenderer: WorldStateRenderer;
   private readonly worldInteractionService: WorldInteractionService;
+  private readonly tutorialManager: TutorialManager;
+  private readonly navigationWaypoint3D: NavigationWaypoint3D;
   private readonly callbacks: GameEngineCallbacks;
   private readonly persistedCharacterId: string | null;
   private readonly authToken: string | null;
@@ -202,6 +212,9 @@ export class GameEngine {
   private lastTelemetry: GameplayTelemetry | null = null;
   private lastNearbyNpcId: string | null = null;
   private lastNearbyLootKey: string | null = null;
+  private lastNearbyNpc: NearbyNPCInfo | null = null;
+  private lastNearbyLoot: NearbyLootInfo | null = null;
+  private lastKnownInDungeon = false;
   private lastZoneId: string | null = null;
   private unsubscribeDialogue: (() => void) | null = null;
   private unsubscribeProgression: (() => void) | null = null;
@@ -521,29 +534,38 @@ export class GameEngine {
         if (this.isDisposed) return;
         this.questManager.applyAuthoritativeSync(sync);
         this.callbacks.onQuestChange?.(this.questManager.getHUDState());
+        this.syncTutorialHUD();
       },
       onGameplayStateSync: (sync) => {
         if (this.isDisposed) return;
         this.authoritativeGameplayState = sync.gameplayState;
         this.authoritativeDungeonUnlock = sync.gameplayState.dungeonUnlock;
+        this.callbacks.onGameplayStateChange?.(this.authoritativeGameplayState);
+        this.callbacks.onDungeonUnlockChange?.(this.authoritativeDungeonUnlock);
+        this.syncTutorialHUD();
       },
       onDungeonUnlockStatus: (status) => {
         if (this.isDisposed) return;
         this.authoritativeDungeonUnlock = status;
+        this.callbacks.onDungeonUnlockChange?.(this.authoritativeDungeonUnlock);
+        this.syncTutorialHUD();
       },
       onDungeonEntryResult: (res) => {
         if (this.isDisposed) return;
         this.lastDungeonEntryResult = res;
         if (res.unlockStatus) {
           this.authoritativeDungeonUnlock = res.unlockStatus;
+          this.callbacks.onDungeonUnlockChange?.(this.authoritativeDungeonUnlock);
         }
         if (res.gameplayState) {
           this.authoritativeGameplayState = res.gameplayState;
+          this.callbacks.onGameplayStateChange?.(this.authoritativeGameplayState);
         }
         if (!res.ok) {
           this.combatManager.pushSystemEvent(`[Dungeon] ${res.message}`);
           this.callbacks.onCombatChange?.(this.combatManager.getHUDState(this.character.getPosition()));
         }
+        this.syncTutorialHUD();
       },
     });
 
@@ -810,6 +832,32 @@ export class GameEngine {
       this.camera.snapToTarget(this.character.getPosition());
     }
 
+    // Task 020-D: Guided HUD & Floor 1 Tutorial Engine (presentation layer over authoritative state)
+    this.tutorialManager = new TutorialManager(playerApi);
+    this.navigationWaypoint3D = new NavigationWaypoint3D(this.scene);
+    this.tutorialManager.setOnStateChange((tutorialState) => {
+      if (this.isDisposed) return;
+      this.callbacks.onTutorialChange?.(tutorialState);
+      const nav = tutorialState.navigation;
+      if (nav && nav.showWorldMarker && !this.lastKnownInDungeon) {
+        const groundY = this.physics.getTerrainHeightAt(nav.worldX, nav.worldZ);
+        this.navigationWaypoint3D.setTarget({ x: nav.worldX, y: groundY, z: nav.worldZ });
+      } else {
+        this.navigationWaypoint3D.setTarget(null);
+      }
+    });
+    this.tutorialManager.hydrateCharacter({
+      authToken: this.authToken,
+      characterId: this.persistedCharacterId,
+      initialProgress: options.initialCharacter?.tutorialProgress ?? null,
+    });
+    if (this.authoritativeGameplayState) {
+      this.callbacks.onGameplayStateChange?.(this.authoritativeGameplayState);
+    }
+    if (this.authoritativeDungeonUnlock) {
+      this.callbacks.onDungeonUnlockChange?.(this.authoritativeDungeonUnlock);
+    }
+
     this.unsubscribeProgression = this.progressionManager.subscribe((snapshot) => {
       const finalStats = this.equipmentManager.getFinalStats(snapshot.attributes);
       this.playerHealth.setMaxHp(finalStats.maxHp);
@@ -1023,6 +1071,7 @@ export class GameEngine {
       }
 
       const nextNearbyId = nearbyNpc?.id ?? null;
+      this.lastNearbyNpc = nearbyNpc;
       if (nextNearbyId !== this.lastNearbyNpcId) {
         this.lastNearbyNpcId = nextNearbyId;
         this.callbacks.onNearbyNpcChange?.(nearbyNpc);
@@ -1036,6 +1085,7 @@ export class GameEngine {
             : this.lootDropManager.findNearestLoot(preMovePos.x, preMovePos.z)
           : null;
       const nextLootKey = nearbyLoot ? `${nearbyLoot.dropId}:${nearbyLoot.quantity}` : null;
+      this.lastNearbyLoot = nearbyLoot;
       if (nextLootKey !== this.lastNearbyLootKey) {
         this.lastNearbyLootKey = nextLootKey;
         this.callbacks.onNearbyLootChange?.(nearbyLoot);
@@ -1231,6 +1281,7 @@ export class GameEngine {
       if (!this.debugCameraOverride) {
         this.camera.update(charPos, dt);
       }
+      this.navigationWaypoint3D.update(dt);
       this.scene.render();
 
       const combatHudSnapshot = this.onlineSessionExpected
@@ -1242,9 +1293,11 @@ export class GameEngine {
 
       if (combatStateDirty) {
         this.callbacks.onCombatChange?.(combatHudSnapshot);
+        this.tutorialManager.recordCombatEngagement();
       }
       if (skillStateDirty) {
         this.callbacks.onSkillsChange?.(this.skillManager.getHUDState());
+        this.tutorialManager.recordCombatEngagement();
       }
 
       this.telemetryAccumulator += dt;
@@ -1310,6 +1363,19 @@ export class GameEngine {
                 })
               : this.dungeonManager.getHUDState(),
           );
+          const movedInput =
+            snapshot.horizontalSpeed > 0.35 ||
+            snapshot.input.keys.forward ||
+            snapshot.input.keys.backward ||
+            snapshot.input.keys.left ||
+            snapshot.input.keys.right;
+          this.tutorialManager.recordMovement({
+            moved: movedInput,
+            sprinted: snapshot.isRunning && movedInput,
+            jumped: !snapshot.isGrounded || snapshot.input.keys.jump,
+            zoneId: activeZone?.id ?? "STARTING_CITY",
+          });
+          this.syncTutorialHUD();
         }
       }
     });
@@ -1351,6 +1417,9 @@ export class GameEngine {
     this.inventoryOpen = nextOpen;
     this.syncModalControlLock();
     this.callbacks.onInventoryOpenChange?.(this.inventoryOpen);
+    if (this.inventoryOpen) {
+      this.tutorialManager.recordPanelOpened("INVENTORY");
+    }
   }
 
   public setEquipmentOpen(open: boolean): void {
@@ -1376,6 +1445,9 @@ export class GameEngine {
     this.equipmentOpen = nextOpen;
     this.syncModalControlLock();
     this.callbacks.onEquipmentOpenChange?.(this.equipmentOpen);
+    if (this.equipmentOpen) {
+      this.tutorialManager.recordPanelOpened("EQUIPMENT");
+    }
   }
 
   public setQuestOpen(open: boolean): void {
@@ -1401,6 +1473,9 @@ export class GameEngine {
     this.questOpen = nextOpen;
     this.syncModalControlLock();
     this.callbacks.onQuestOpenChange?.(this.questOpen);
+    if (this.questOpen) {
+      this.tutorialManager.recordPanelOpened("QUEST");
+    }
   }
 
   public setGuildOpen(open: boolean): void {
@@ -1434,6 +1509,74 @@ export class GameEngine {
 
   public getDungeonUnlockStatus(): DungeonUnlockStatusDTO | null {
     return this.authoritativeDungeonUnlock;
+  }
+
+  public getTutorialHUDState(): TutorialHUDState {
+    return this.tutorialManager.getHUDState();
+  }
+
+  public pauseTutorial(): TutorialHUDState {
+    return this.tutorialManager.pause();
+  }
+
+  public resumeTutorial(): TutorialHUDState {
+    return this.tutorialManager.resume();
+  }
+
+  public skipTutorial(): TutorialHUDState {
+    return this.tutorialManager.skip();
+  }
+
+  public dismissTutorialHint(hintId: string): TutorialHUDState {
+    return this.tutorialManager.dismissHint(hintId);
+  }
+
+  public dismissTutorialBanner(): TutorialHUDState {
+    return this.tutorialManager.dismissCompletionBanner();
+  }
+
+  public dismissTutorialNotification(): void {
+    this.tutorialManager.dismissNotification();
+  }
+
+  public async flushTutorialPersistence(): Promise<void> {
+    await this.tutorialManager.flushPersistence();
+  }
+
+  private syncTutorialHUD(): void {
+    if (this.isDisposed) return;
+    const charPos = this.character.getPosition();
+    const camSnap = this.camera.getSnapshot();
+    const dungeonHud = this.onlineSessionExpected
+      ? this.worldStateRenderer.buildAuthoritativeDungeonHUDState(charPos, {
+          entryPanelOpen: this.onlineDungeonEntryOpen,
+          exitConfirmOpen: this.onlineDungeonExitConfirmOpen,
+          resultModalOpen: this.onlineDungeonResultOpen,
+        })
+      : this.dungeonManager.getHUDState();
+    this.lastKnownInDungeon = dungeonHud.isInDungeon;
+    const combatHud = this.onlineSessionExpected
+      ? this.combatManager.getHUDState(
+          charPos,
+          this.worldStateRenderer.findNearestTargetEnemy(charPos),
+        )
+      : this.combatManager.getHUDState(charPos);
+
+    this.tutorialManager.sync({
+      questState: this.questManager.getHUDState(),
+      dungeonState: dungeonHud,
+      combatState: combatHud,
+      gameplayState: this.authoritativeGameplayState,
+      dungeonUnlock: this.authoritativeDungeonUnlock,
+      nearbyNpc: this.lastNearbyNpc,
+      nearbyLoot: this.lastNearbyLoot,
+      worldInteraction: this.worldInteractionService.getHUDState(),
+      totalKills: this.progressionManager.getSnapshot().totalKills,
+      playerX: charPos.x,
+      playerZ: charPos.z,
+      cameraAlpha: camSnap.alpha,
+      currentZoneId: this.lastTelemetry?.zone.id ?? "STARTING_CITY",
+    });
   }
 
   public getLastDungeonEntryResult(): ServerDungeonEntryResultDTO | null {
@@ -1899,8 +2042,17 @@ export class GameEngine {
     this.inventoryManager.hydrate(c.inventory.items, c.gold);
     this.equipmentManager.hydrate(c.equipment);
     this.questManager.hydrate(c.quests);
+    if (c.gameplayState) {
+      this.authoritativeGameplayState = c.gameplayState;
+      this.callbacks.onGameplayStateChange?.(this.authoritativeGameplayState);
+    }
+    if (c.dungeonUnlockStatus) {
+      this.authoritativeDungeonUnlock = c.dungeonUnlockStatus;
+      this.callbacks.onDungeonUnlockChange?.(this.authoritativeDungeonUnlock);
+    }
     this.emitEquipmentAndCombatSnapshots();
     this.callbacks.onQuestChange?.(this.questManager.getHUDState());
+    this.syncTutorialHUD();
   }
 
   private emitSceneInfoSnapshot(isInitialReady: boolean): void {
@@ -2415,6 +2567,8 @@ export class GameEngine {
     this.unsubscribeMapLoaded?.();
     this.unsubscribeMapLoaded = null;
     this.worldInteractionService.dispose();
+    this.tutorialManager.dispose();
+    this.navigationWaypoint3D.dispose();
     if (this.backendRefreshTimer) {
       clearTimeout(this.backendRefreshTimer);
       this.backendRefreshTimer = null;

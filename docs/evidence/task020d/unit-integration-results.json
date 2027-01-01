@@ -1,0 +1,170 @@
+{
+  "task": "020-D",
+  "suite": "UNIT_AND_API_INTEGRATION",
+  "timestamp": "2027-01-01T10:23:40.290Z",
+  "passed": 20,
+  "failed": 0,
+  "total": 20,
+  "results": [
+    {
+      "id": "TD01",
+      "group": "Unit/Registry",
+      "name": "Tutorial Step Registry has 9 unique Floor 1 phases & rejects invalid IDs",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "9 unique phases, controlItems=12"
+    },
+    {
+      "id": "TD02",
+      "group": "Unit/Prereq",
+      "name": "Prerequisites enforced & Q2/Q3/Q4/Q5 NEVER block Dungeon Unlock (Phase 7)",
+      "status": "PASS",
+      "ms": 1,
+      "detail": "Q1+Q6 only -> unlocked=true, activeStep=tut_f1_ancient_ruins_unlock (Q2-Q5 not required)"
+    },
+    {
+      "id": "TD03",
+      "group": "Unit/Progression",
+      "name": "9-Phase Tutorial progresses accurately across real gameplay states",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "Full 9-phase transition verified -> completedStepCount=9"
+    },
+    {
+      "id": "TD04",
+      "group": "Unit/SkipResume",
+      "name": "Skip hides Tutorial & clears notifications; Resume restores exact step",
+      "status": "PASS",
+      "ms": 3,
+      "detail": "skip(show=false,completed=false) -> resume(step=tut_f1_welcome_controls)"
+    },
+    {
+      "id": "TD05",
+      "group": "Unit/PauseResume",
+      "name": "Pause suppresses contextual hints without losing progress; Resume restores",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "pause -> resume clean"
+    },
+    {
+      "id": "TD06",
+      "group": "Unit/Reconnect",
+      "name": "Reconnect restores persisted steps & never repeats old step notifications",
+      "status": "PASS",
+      "ms": 1,
+      "detail": "restored 3 steps, dismissed=1, repeatNotifications=0"
+    },
+    {
+      "id": "TD07",
+      "group": "Unit/QuestMap",
+      "name": "Guided objective dynamically reflects tracked Quest & ready-to-turn-in state",
+      "status": "PASS",
+      "ms": 3,
+      "detail": "objective=WELCOME TO AETHELGARD, readyToTurnIn=true, ctx=QUEST_READY_TURN_IN"
+    },
+    {
+      "id": "TD08",
+      "group": "Unit/DungeonMap",
+      "name": "Dungeon Wave 1-3 & 3-Phase Boss tips map live dungeon state accurately",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "W1=\"WAVE 1/3\", P2=\"BOSS · PHASE 2/3\", P3=\"BOSS · PHASE 3/3\", Done=\"HẦM NGỤC HOÀN TẤT\""
+    },
+    {
+      "id": "TD09",
+      "group": "Unit/AntiFake",
+      "name": "Fake client UX flags NEVER complete server-backed steps or unlock Dungeon",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "Server-backed steps blocked; activeStep stuck safely at tut_f1_meet_aeliana"
+    },
+    {
+      "id": "TD10",
+      "group": "Unit/Notification",
+      "name": "TutorialEventBridge deduplicates notifications & never repeats shown IDs",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "first=true, duplicate=false"
+    },
+    {
+      "id": "TD11",
+      "group": "Unit/Navigation",
+      "name": "Navigation Guide uses Shared Catalog Aeliana & Portal coords (0 hardcoded drift)",
+      "status": "PASS",
+      "ms": 1,
+      "detail": "Aeliana=(3.4,-4.2), crossZonePortal=\"Cổng Bắc → Emerald Outskirts\""
+    },
+    {
+      "id": "TD12",
+      "group": "API/Persist",
+      "name": "New character loads default Tutorial Progress & persists row in PostgreSQL",
+      "status": "PASS",
+      "ms": 66,
+      "detail": "rowId=2407f194, step=tut_f1_welcome_controls"
+    },
+    {
+      "id": "TD13",
+      "group": "API/Relogin",
+      "name": "Complete UX step -> Logout -> Fresh Login restores Tutorial Progress from PG",
+      "status": "PASS",
+      "ms": 119,
+      "detail": "logout->login restored step=tut_f1_meet_aeliana, completed=[tut_f1_welcome_controls]"
+    },
+    {
+      "id": "TD14",
+      "group": "API/Isolation",
+      "name": "Character A & B have isolated Tutorial Progress; cross-account access returns 403",
+      "status": "PASS",
+      "ms": 23,
+      "detail": "charB untouched, crossGet=403, crossPatch=403"
+    },
+    {
+      "id": "TD15",
+      "group": "API/SkipSafety",
+      "name": "Skip Tutorial persists UI flag & leaves Gold/EXP/Quest/DungeonUnlock 100% untouched",
+      "status": "PASS",
+      "ms": 40,
+      "detail": "skipped=true, gold=0 (unchanged), exp=0, dungeonUnlocked=false"
+    },
+    {
+      "id": "TD16",
+      "group": "API/Validation",
+      "name": "Reject forged step IDs (400 INVALID_TUTORIAL_STEP) & forbidden extra fields (400)",
+      "status": "PASS",
+      "ms": 15,
+      "detail": "badStep=400(INVALID_TUTORIAL_STEP), badCurrent=400, extraField=400"
+    },
+    {
+      "id": "TD17",
+      "group": "API/AntiFake",
+      "name": "Reject forged completion of server-backed steps (Q1/Dungeon/Complete) with 403",
+      "status": "PASS",
+      "ms": 71,
+      "detail": "All 7 forged server-step claims rejected with 403 TUTORIAL_CONDITION_NOT_MET"
+    },
+    {
+      "id": "TD18",
+      "group": "API/ServerSync",
+      "name": "Real Q1 complete + Q6 accept authorizes meet_aeliana/quest_progression & unlocks Dungeon, still blocks tut_f1_complete",
+      "status": "PASS",
+      "ms": 189,
+      "detail": "Q1+Q6 verified -> Dungeon unlocked, meet_aeliana/quest_progression persisted, premature complete=403"
+    },
+    {
+      "id": "TD19",
+      "group": "API/BossComplete",
+      "name": "Real server Dungeon + Boss clear authorizes tut_f1_complete & persists across relogin",
+      "status": "PASS",
+      "ms": 228,
+      "detail": "Dungeon cleared -> completed=true, completedAt=2027-01-01T10:23:40.251Z"
+    },
+    {
+      "id": "TD20",
+      "group": "DB/Schema",
+      "name": "PostgreSQL unique constraint on character_tutorial_progresses(character_id) & zero quest pollution",
+      "status": "PASS",
+      "ms": 15,
+      "detail": "uniqueIndex verified, tutorialStepsInQuestTable=0"
+    }
+  ]
+}

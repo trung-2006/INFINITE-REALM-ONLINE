@@ -1,0 +1,70 @@
+{
+  "task": "020-D",
+  "suite": "CHROME_GPU_BROWSER_E2E",
+  "timestamp": "2027-01-01T10:09:19.038Z",
+  "passed": 8,
+  "failed": 0,
+  "total": 8,
+  "performance": {
+    "gpuRenderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "resolution": "1366x768",
+    "clientAAvgFps": 47.7,
+    "clientAMinFps": 43,
+    "clientBFps": 3,
+    "sceneMeshes": 1258,
+    "clientAConsoleErrors": 0,
+    "clientAPageErrors": 0,
+    "clientBConsoleErrors": 0,
+    "clientBPageErrors": 0
+  },
+  "results": [
+    {
+      "id": "E2E01",
+      "name": "Fresh login renders Guided HUD Phase 1, Aeliana Nav, Dungeon Locked & collapsible Controls",
+      "pass": true,
+      "detail": "step=tut_f1_welcome_controls nav=\"Aeliana\" unlocked=false ctrlToggle=true/true"
+    },
+    {
+      "id": "E2E02",
+      "name": "Real WASD advances Phase 1 -> Phase 2 (Aeliana); Q1 accept advances to Phase 3 & updates HUD",
+      "pass": true,
+      "detail": "afterWASD=tut_f1_meet_aeliana, afterQ1={\"step\":\"tut_f1_combat_basics\",\"q1\":\"ACTIVE\",\"title\":\"Welcome to Aethelgard\"}"
+    },
+    {
+      "id": "E2E03",
+      "name": "Combat skill [1] + Inventory [B] + Equipment [V] + Quest [J] advance Phases 3 & 4 cleanly",
+      "pass": true,
+      "detail": "step=tut_f1_quest_progression completed=[\"tut_f1_welcome_controls\",\"tut_f1_meet_aeliana\",\"tut_f1_combat_basics\",\"tut_f1_inventory_equipment\"]"
+    },
+    {
+      "id": "E2E04",
+      "name": "Q1 Claimed + Q6 Accepted -> Guided HUD shows Dungeon Unlocked (Phase 7) & routes to Gate",
+      "pass": true,
+      "detail": "step=tut_f1_ancient_ruins_unlock pill=\"✦ Ancient Ruins: ĐÃ MỞ KHÓA\" nav=\"Cổng Hầm Ngục Ancient Ruins\""
+    },
+    {
+      "id": "E2E05",
+      "name": "Dungeon Guide displays live WAVE 1/3 -> transitions to BOSS PHASE 1/3 without blocking center",
+      "pass": true,
+      "detail": "wave1={\"stage\":\"WAVE 1/3\",\"step\":\"tut_f1_dungeon_guide\"} boss={\"stage\":\"BOSS · PHASE 1/3\",\"bossName\":\"ANCIENT RUIN GUARDIAN\",\"phase\":1}"
+    },
+    {
+      "id": "E2E06",
+      "name": "Boss Defeat + Q6 COMPLETED -> Tutorial transitions to Phase 9 & shows completion banner",
+      "pass": true,
+      "detail": "done={\"done\":true,\"step\":\"tut_f1_complete\",\"completed\":true,\"q6Status\":\"COMPLETED\",\"gameplayState\":\"BOSS_DEFEATED\"} banner=true"
+    },
+    {
+      "id": "E2E07",
+      "name": "Reload & Reconnect restores completed Tutorial from PostgreSQL with 0 repeated popups",
+      "pass": true,
+      "detail": "{\"completed\":true,\"step\":\"tut_f1_complete\",\"showTutorialCard\":false,\"showCompletionBanner\":false,\"notification\":null}"
+    },
+    {
+      "id": "E2E08",
+      "name": "2-Client Isolation (0 Tutorial/Quest leakage) + Real GPU Benchmark + 0 console/page errors",
+      "pass": true,
+      "detail": "clientB=(step=tut_f1_welcome_controls,done=0,unlocked=false,q6=LOCKED) gpu=\"ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)\" fpsAvg=47.7/min=43 errs=0/0"
+    }
+  ]
+}
