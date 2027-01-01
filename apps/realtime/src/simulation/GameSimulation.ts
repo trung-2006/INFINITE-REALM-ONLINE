@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import {
   getDefaultSpawnForZone,
   getZoneDefinition,
+  PLAYER_RECOVERY_CONFIG,
   TRANSITION_CONSTANTS,
   type CanonicalFloor1ZoneKey,
   type ClientAttackIntentPayload,
@@ -70,6 +71,9 @@ export class GameSimulation {
     this.skillSim = new SkillSimulation(this.combatValidator, this.combatSim, eventBus);
     this.enemySim = new EnemySimulation(this.combatSim);
     this.dungeonSim = new DungeonSimulation(this.combatSim, eventBus);
+    this.combatSim.setOnPlayerDeath((player) =>
+      this.dungeonSim.failParticipantOnDeath(player, this.enemies, this.lootDrops),
+    );
 
     this.spawnOverworldEnemies();
   }
@@ -180,6 +184,26 @@ export class GameSimulation {
       zoneDefaultSpawn?.legacyZoneId ??
       resolveZoneAt("floor_01_aethelgard", safeX, safeZ);
 
+    const now = Date.now();
+    const persistedDead = transferOverride
+      ? transferOverride.isDead
+      : character.baseStats.currentHp <= 0 || Boolean(character.baseStats.diedAt);
+    const countdownMs = PLAYER_RECOVERY_CONFIG.RESPAWN_COUNTDOWN_SECONDS * 1000;
+    const initialDiedAt = persistedDead
+      ? character.baseStats.diedAt
+        ? new Date(character.baseStats.diedAt).getTime()
+        : now
+      : null;
+    const initialRespawnAt = initialDiedAt !== null ? initialDiedAt + countdownMs : null;
+
+    const initialHp = persistedDead
+      ? 0
+      : Math.min(finalStats.maxHp, Math.max(0, transferOverride?.hp ?? character.baseStats.currentHp));
+    const initialMp = Math.min(
+      finalStats.maxMp,
+      Math.max(0, transferOverride?.mp ?? character.baseStats.currentMp),
+    );
+
     const player: SimPlayer = {
       sessionId,
       userId: character.userId,
@@ -203,13 +227,24 @@ export class GameSimulation {
       equippedItemIds,
       equippedSlots,
       finalStats,
-      hp: Math.min(finalStats.maxHp, Math.max(0, transferOverride?.hp ?? character.baseStats.currentHp)),
-      mp: Math.min(finalStats.maxMp, Math.max(0, transferOverride?.mp ?? character.baseStats.currentMp)),
+      hp: initialHp,
+      mp: initialMp,
       level: transferOverride?.level ?? character.progression.level,
       exp: transferOverride?.exp ?? character.progression.exp,
       attributePoints: transferOverride?.attributePoints ?? character.progression.attributePoints,
       gold: transferOverride?.gold ?? character.gold,
-      isDead: transferOverride ? transferOverride.isDead : character.baseStats.currentHp <= 0,
+      isDead: persistedDead,
+      diedAt: initialDiedAt,
+      respawnAt: initialRespawnAt,
+      dungeonFailedOnDeath: false,
+      lastCombatAt: 0,
+      hpRegenCarry: 0,
+      isRegeneratingHp: false,
+      regenPersistTimer: 0,
+      lastSyncedHp: Math.round(initialHp),
+      lastSyncedMp: Math.floor(initialMp),
+      lastSyncedRegen: false,
+      lastResourceSyncAt: now,
       attackCooldownRemaining: 0,
       skillCooldowns: { 1: 0, 2: 0, 3: 0, 4: 0 },
       battleFocusRemaining: transferOverride?.battleFocusRemaining ?? 0,
@@ -217,10 +252,17 @@ export class GameSimulation {
       pendingInput: null,
       jumpQueued: false,
       checkpointTimer: 0,
-      joinedAt: Date.now(),
+      joinedAt: now,
       disconnected: false,
     };
     this.players.set(sessionId, player);
+
+    // If the player died prior to disconnect and the 5s countdown has already elapsed,
+    // immediately complete authoritative respawn to Sanctuary Plaza (0, 0, -7).
+    if (player.isDead && player.respawnAt !== null && now >= player.respawnAt) {
+      this.completePlayerRespawn(player, now, "RECONNECT_RESPAWNED");
+    }
+
     return player;
   }
 
@@ -261,6 +303,17 @@ export class GameSimulation {
       attributePoints: 0,
       gold: 0,
       isDead: false,
+      diedAt: null,
+      respawnAt: null,
+      dungeonFailedOnDeath: false,
+      lastCombatAt: 0,
+      hpRegenCarry: 0,
+      isRegeneratingHp: false,
+      regenPersistTimer: 0,
+      lastSyncedHp: finalStats.maxHp,
+      lastSyncedMp: finalStats.maxMp,
+      lastSyncedRegen: false,
+      lastResourceSyncAt: Date.now(),
       attackCooldownRemaining: 0,
       skillCooldowns: { 1: 0, 2: 0, 3: 0, 4: 0 },
       battleFocusRemaining: 0,
@@ -310,6 +363,16 @@ export class GameSimulation {
     const player = this.players.get(sessionId);
     if (!player) {
       return { ok: false, code: "PLAYER_NOT_FOUND", message: "Người chơi chưa tham gia phòng." };
+    }
+    if (player.isDead) {
+      player.pendingInput = null;
+      player.vx = 0;
+      player.vz = 0;
+      return {
+        ok: false,
+        code: "PLAYER_DEAD",
+        message: "Không thể di chuyển khi nhân vật đã tử trận.",
+      };
     }
     const res = this.movementValidator.validateAndNormalize(payload, player.lastProcessedSeq);
     if (!res.ok) return res;
@@ -580,38 +643,184 @@ export class GameSimulation {
     return this.dungeonSim.exitInstance(player, this.enemies, this.lootDrops);
   }
 
-  public handlePlayerRespawn(sessionId: string): boolean {
+  public handlePlayerRespawn(
+    sessionId: string,
+    now = Date.now(),
+  ):
+    | { readonly ok: true }
+    | {
+        readonly ok: false;
+        readonly code: string;
+        readonly message: string;
+        readonly countdownSecondsRemaining?: number;
+      } {
     const player = this.players.get(sessionId);
-    if (!player || !player.isDead) return false;
-    if (player.dungeonInstanceId) {
-      this.dungeonSim.exitInstance(player, this.enemies, this.lootDrops);
+    if (!player) {
+      return { ok: false, code: "PLAYER_NOT_FOUND", message: "Không tìm thấy phiên nhân vật." };
     }
+    if (!player.isDead) {
+      return {
+        ok: false,
+        code: "PLAYER_NOT_DEAD",
+        message: "Nhân vật hiện đang còn sống, không cần hồi sinh.",
+      };
+    }
+    if (player.respawnAt !== null && now < player.respawnAt) {
+      const remaining = Math.max(0.1, Number(((player.respawnAt - now) / 1000).toFixed(1)));
+      return {
+        ok: false,
+        code: "RESPAWN_COUNTDOWN_ACTIVE",
+        message: `Chưa hết thời gian đếm ngược hồi sinh (${remaining}s còn lại).`,
+        countdownSecondsRemaining: remaining,
+      };
+    }
+    this.completePlayerRespawn(player, now, "PLAYER_RESPAWNED");
+    return { ok: true };
+  }
+
+  public completePlayerRespawn(
+    player: SimPlayer,
+    now = Date.now(),
+    reason: "PLAYER_RESPAWNED" | "RECONNECT_RESPAWNED" = "PLAYER_RESPAWNED",
+  ): void {
+    if (player.dungeonInstanceId) {
+      this.dungeonSim.failParticipantOnDeath(player, this.enemies, this.lootDrops);
+    }
+
+    const canonicalSpawn = getDefaultSpawnForZone(PLAYER_RECOVERY_CONFIG.RESPAWN_ZONE_KEY);
+    const spawnPos = canonicalSpawn?.position ?? { x: 0, y: 0, z: -7 };
+    const spawnRotY = canonicalSpawn?.rotationY ?? 0;
+    const legacyZoneId = canonicalSpawn?.legacyZoneId ?? "STARTING_CITY";
+
     player.isDead = false;
+    player.diedAt = null;
+    player.respawnAt = null;
+    player.dungeonFailedOnDeath = false;
     player.hp = player.finalStats.maxHp;
     player.mp = player.finalStats.maxMp;
-    player.x = 0;
-    player.y = 0;
-    player.z = -7;
+    player.lastCombatAt = 0;
+    player.hpRegenCarry = 0;
+    player.isRegeneratingHp = false;
+    player.regenPersistTimer = 0;
+    player.x = spawnPos.x;
+    player.y = spawnPos.y;
+    player.z = spawnPos.z;
     player.vx = 0;
     player.vy = 0;
     player.vz = 0;
+    player.rotY = spawnRotY;
+    player.grounded = true;
+    player.animState = "IDLE";
     player.mapId = "floor_01_aethelgard";
-    player.zoneId = "STARTING_CITY";
-    return true;
+    player.zoneId = legacyZoneId;
+    player.lastSyncedHp = Math.round(player.hp);
+    player.lastSyncedMp = Math.floor(player.mp);
+    player.lastSyncedRegen = false;
+    player.lastResourceSyncAt = now;
+
+    // Clear any lingering enemy aggro targeting this player
+    for (const enemy of this.enemies.values()) {
+      if (enemy.targetSessionId === player.sessionId) {
+        enemy.targetSessionId = null;
+      }
+    }
+
+    this.eventBus.emit({
+      type: "PLAYER_RESPAWNED",
+      eventId: `presp_${player.characterId || player.sessionId}_${now}`,
+      sessionId: player.sessionId,
+      characterId: player.characterId,
+      authenticated: player.authenticated,
+      mapId: player.mapId,
+      zoneId: player.zoneId,
+      respawnZoneKey: PLAYER_RECOVERY_CONFIG.RESPAWN_ZONE_KEY,
+      x: player.x,
+      y: player.y,
+      z: player.z,
+      rotY: player.rotY,
+      hp: player.hp,
+      maxHp: player.finalStats.maxHp,
+      mp: player.mp,
+      maxMp: player.finalStats.maxMp,
+      reason,
+      timestamp: now,
+    });
   }
 
   /**
    * Executes one fixed-timestep authoritative simulation tick (default 50ms / 20 Hz).
    * Strictly synchronous — ZERO database I/O ever blocks this tick!
    */
-  public step(dt: number): void {
-    const now = Date.now();
+  public step(dt: number, nowOverride?: number): void {
+    const now = nowOverride ?? Date.now();
+    const oocDelayMs = PLAYER_RECOVERY_CONFIG.HP_REGEN_OOC_DELAY_SECONDS * 1000;
+    const regenPersistIntervalSec = PLAYER_RECOVERY_CONFIG.HP_REGEN_PERSIST_INTERVAL_MS / 1000;
 
-    // 1. Step all players (movement, gravity, collisions, resources, periodic checkpoints)
+    // 1. Step all players (movement, gravity, collisions, resources, auto-respawn, checkpoints)
     for (const player of this.players.values()) {
+      if (player.isDead && !player.disconnected && player.respawnAt !== null && now >= player.respawnAt) {
+        this.completePlayerRespawn(player, now, "PLAYER_RESPAWNED");
+      }
+
+      const prevHp = Math.round(player.hp);
+      const prevMp = Math.floor(player.mp);
+      const prevRegen = player.isRegeneratingHp;
+
       const physics = this.getPhysicsForInstance(player.dungeonInstanceId);
       this.movementSim.stepPlayer(player, physics, dt);
-      this.skillSim.tickPlayerResources(player, dt);
+      this.skillSim.tickPlayerResources(player, dt, now);
+
+      const curHp = Math.round(player.hp);
+      const curMp = Math.floor(player.mp);
+      const curRegen = player.isRegeneratingHp;
+
+      // Persist OOC HP regen cleanly on throttled milestone or upon reaching Max HP (zero SQL per frame!)
+      if (player.authenticated && !player.disconnected && !player.isDead) {
+        if (curHp > prevHp) {
+          player.regenPersistTimer += dt;
+          const reachedFull = curHp >= player.finalStats.maxHp;
+          if (reachedFull || player.regenPersistTimer >= regenPersistIntervalSec) {
+            player.regenPersistTimer = 0;
+            if (!player.dungeonInstanceId) {
+              this.emitCheckpoint(player);
+            }
+          }
+        } else if (!curRegen) {
+          player.regenPersistTimer = 0;
+        }
+      }
+
+      // Emit private throttled resource sync when HP/MP/regen state changes
+      const stateFlipped = curRegen !== player.lastSyncedRegen || (curHp === player.finalStats.maxHp && player.lastSyncedHp < player.finalStats.maxHp);
+      const vitalsChanged = curHp !== player.lastSyncedHp || curMp !== player.lastSyncedMp;
+      if (!player.disconnected && (stateFlipped || (vitalsChanged && now - player.lastResourceSyncAt >= 500))) {
+        const elapsedCombatMs = player.lastCombatAt > 0 ? Math.max(0, now - player.lastCombatAt) : oocDelayMs;
+        const inCombat = player.lastCombatAt > 0 && elapsedCombatMs < oocDelayMs;
+        const oocSecondsRemaining = inCombat ? Number(((oocDelayMs - elapsedCombatMs) / 1000).toFixed(1)) : 0;
+        player.lastSyncedHp = curHp;
+        player.lastSyncedMp = curMp;
+        player.lastSyncedRegen = curRegen;
+        player.lastResourceSyncAt = now;
+        this.eventBus.emit({
+          type: "PLAYER_RESOURCE_CHANGED",
+          eventId: `pres_${player.sessionId}_${now}`,
+          sessionId: player.sessionId,
+          characterId: player.characterId,
+          hp: curHp,
+          maxHp: player.finalStats.maxHp,
+          mp: curMp,
+          maxMp: player.finalStats.maxMp,
+          isDead: player.isDead,
+          isRegeneratingHp: curRegen,
+          inCombat,
+          oocSecondsRemaining,
+          regenRatePerSecond: Number(
+            (player.finalStats.maxHp * PLAYER_RECOVERY_CONFIG.HP_REGEN_PERCENT_PER_SECOND).toFixed(2),
+          ),
+          reason: curHp > prevHp || curRegen || prevRegen ? "OOC_HP_REGEN" : "MP_REGEN",
+          timestamp: now,
+        });
+      }
 
       if (player.authenticated && !player.disconnected && !player.dungeonInstanceId) {
         player.checkpointTimer += dt;

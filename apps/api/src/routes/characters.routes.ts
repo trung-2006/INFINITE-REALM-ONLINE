@@ -44,18 +44,24 @@ const patchCharacterSchema = z
   })
   .strict("Payload chứa trường bị cấm chỉnh sửa trực tiếp từ client.");
 
-const allocateAttrSchema = z.object({
-  attribute: z.enum(["str", "vit", "agi", "dex"]),
-});
+const allocateAttrSchema = z
+  .object({
+    attribute: z.enum(["str", "vit", "agi", "dex"]),
+  })
+  .strict("Payload cộng điểm thuộc tính chứa trường không hợp lệ.");
 
-const removeItemSchema = z.object({
-  slotIndex: z.number().int().min(0).max(29),
-  quantity: z.number().int().positive().max(99),
-});
+const removeItemSchema = z
+  .object({
+    slotIndex: z.number().int().min(0).max(29),
+    quantity: z.number().int().positive().max(99),
+  })
+  .strict("Payload xóa vật phẩm chứa trường không hợp lệ.");
 
-const useItemSchema = z.object({
-  slotIndex: z.number().int().min(0).max(29),
-});
+const useItemSchema = z
+  .object({
+    slotIndex: z.number().int().min(0).max(29),
+  })
+  .strict("Payload sử dụng vật phẩm chứa trường không hợp lệ.");
 
 const equipItemSchema = z.object({
   itemId: z.string().min(1).max(64),

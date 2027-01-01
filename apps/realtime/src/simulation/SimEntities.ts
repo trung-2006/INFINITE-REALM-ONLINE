@@ -38,6 +38,20 @@ export interface SimPlayer {
   attributePoints: number;
   gold: number;
   isDead: boolean;
+  /** Task 020-D-PRE: Authoritative death & respawn countdown timestamps (ms). */
+  diedAt: number | null;
+  respawnAt: number | null;
+  dungeonFailedOnDeath: boolean;
+  /** Task 020-D-PRE: Timestamp (ms) of last damage dealt OR taken for 8s OOC HP regen timer. */
+  lastCombatAt: number;
+  /** Fractional HP regen accumulator for dt-independent 2% Max HP / s ticks. */
+  hpRegenCarry: number;
+  isRegeneratingHp: boolean;
+  regenPersistTimer: number;
+  lastSyncedHp: number;
+  lastSyncedMp: number;
+  lastSyncedRegen: boolean;
+  lastResourceSyncAt: number;
   attackCooldownRemaining: number;
   skillCooldowns: Record<1 | 2 | 3 | 4, number>;
   battleFocusRemaining: number;

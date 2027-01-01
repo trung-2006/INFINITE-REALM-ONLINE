@@ -11,6 +11,8 @@ import type {
   PartyInvitationDTO,
   PartySnapshotDTO,
   ServerPartyTravelInviteDTO,
+  ServerPlayerLifeStateSyncDTO,
+  ServerPlayerResourceSyncDTO,
 } from "@infinite-realm/shared";
 import type { CombatHUDState } from "../game/combat/Combat.types";
 import type { DungeonHUDState } from "../game/dungeon/types/Dungeon.types";
@@ -508,6 +510,16 @@ interface GameStore {
   setEquipment: (equipment: EquipmentHUDState) => void;
   setQuest: (quest: QuestHUDState) => void;
   setDungeon: (dungeon: DungeonHUDState) => void;
+  playerLifeState: ServerPlayerLifeStateSyncDTO | null;
+  playerResourceSync: ServerPlayerResourceSyncDTO | null;
+  attributeAllocating: boolean;
+  attributeError: string | null;
+  consumableUsePending: boolean;
+  setPlayerLifeState: (state: ServerPlayerLifeStateSyncDTO | null) => void;
+  setPlayerResourceSync: (state: ServerPlayerResourceSyncDTO | null) => void;
+  setAttributeAllocating: (pending: boolean) => void;
+  setAttributeError: (error: string | null) => void;
+  setConsumableUsePending: (pending: boolean) => void;
   setAuthoritativeGameplayState: (state: AuthoritativeGameplayStateSnapshotDTO | null) => void;
   setDungeonUnlockStatus: (status: DungeonUnlockStatusDTO | null) => void;
   setTutorial: (tutorial: TutorialHUDState | null) => void;
@@ -606,6 +618,11 @@ export const useGameStore = create<GameStore>((set) => ({
   equipment: DEFAULT_EQUIPMENT_STATE,
   quest: DEFAULT_QUEST_STATE,
   dungeon: DEFAULT_DUNGEON_STATE,
+  playerLifeState: null,
+  playerResourceSync: null,
+  attributeAllocating: false,
+  attributeError: null,
+  consumableUsePending: false,
   authoritativeGameplayState: null,
   dungeonUnlockStatus: null,
   tutorial: null,
@@ -823,6 +840,11 @@ export const useGameStore = create<GameStore>((set) => ({
   setEquipment: (equipment) => set({ equipment }),
   setQuest: (quest) => set({ quest }),
   setDungeon: (dungeon) => set({ dungeon }),
+  setPlayerLifeState: (playerLifeState) => set({ playerLifeState }),
+  setPlayerResourceSync: (playerResourceSync) => set({ playerResourceSync }),
+  setAttributeAllocating: (attributeAllocating) => set({ attributeAllocating }),
+  setAttributeError: (attributeError) => set({ attributeError }),
+  setConsumableUsePending: (consumableUsePending) => set({ consumableUsePending }),
   setAuthoritativeGameplayState: (authoritativeGameplayState) =>
     set({ authoritativeGameplayState }),
   setDungeonUnlockStatus: (dungeonUnlockStatus) => set({ dungeonUnlockStatus }),

@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { PLAYER_RECOVERY_CONFIG } from "@infinite-realm/shared";
 import {
   applySimExpGain,
   calculateAuthoritativeDamage,
@@ -28,13 +29,26 @@ export interface AttackAttemptResult {
  * calculates damage strictly from server-held BaseStats + Equipment + Buff + Crit - EnemyDefense,
  * and emits exactly one unique ENEMY_KILLED event + server-rolled loot per death cycle.
  */
+export interface PlayerDeathDungeonOutcome {
+  readonly dungeonFailed: boolean;
+  readonly dbInstanceId?: string;
+  readonly simulationInstanceId?: string;
+  readonly instanceClosed?: boolean;
+  readonly partyId?: string | null;
+}
+
 export class CombatSimulation {
   private readonly validator: CombatValidator;
   private readonly eventBus: GameplayEventBus;
+  private onPlayerDeathHandler: ((player: SimPlayer) => PlayerDeathDungeonOutcome) | null = null;
 
   constructor(validator: CombatValidator, eventBus: GameplayEventBus) {
     this.validator = validator;
     this.eventBus = eventBus;
+  }
+
+  public setOnPlayerDeath(handler: (player: SimPlayer) => PlayerDeathDungeonOutcome): void {
+    this.onPlayerDeathHandler = handler;
   }
 
   public executeNormalAttack(input: {
@@ -156,6 +170,10 @@ export class CombatSimulation {
     input.enemy.hp = Math.max(0, input.enemy.hp - calc.finalDamage);
     input.enemy.targetSessionId = input.attacker.sessionId;
     const now = Date.now();
+    // Dealing damage resets out-of-combat HP regeneration timer (Task 020-D-PRE)
+    input.attacker.lastCombatAt = now;
+    input.attacker.isRegeneratingHp = false;
+    input.attacker.hpRegenCarry = 0;
 
     this.eventBus.emit({
       type: "COMBAT_HIT",
@@ -249,6 +267,10 @@ export class CombatSimulation {
 
     input.player.hp = Math.max(0, input.player.hp - calc.finalDamage);
     const now = Date.now();
+    // Taking damage resets out-of-combat HP regeneration timer (Task 020-D-PRE)
+    input.player.lastCombatAt = now;
+    input.player.isRegeneratingHp = false;
+    input.player.hpRegenCarry = 0;
 
     this.eventBus.emit({
       type: "COMBAT_HIT",
@@ -273,16 +295,34 @@ export class CombatSimulation {
     });
 
     if (input.player.hp <= 0) {
+      const countdownMs = PLAYER_RECOVERY_CONFIG.RESPAWN_COUNTDOWN_SECONDS * 1000;
+      const dungeonOutcome = this.onPlayerDeathHandler
+        ? this.onPlayerDeathHandler(input.player)
+        : { dungeonFailed: false };
       input.player.isDead = true;
+      input.player.hp = 0;
+      input.player.diedAt = now;
+      input.player.respawnAt = now + countdownMs;
+      input.player.dungeonFailedOnDeath = dungeonOutcome.dungeonFailed;
       input.player.vx = 0;
       input.player.vz = 0;
       input.player.animState = "IDLE";
+      input.player.isRegeneratingHp = false;
+      input.player.hpRegenCarry = 0;
       this.eventBus.emit({
         type: "PLAYER_DIED",
         eventId: `pdie_${crypto.randomBytes(6).toString("hex")}`,
         sessionId: input.player.sessionId,
         characterId: input.player.characterId,
+        authenticated: input.player.authenticated,
         killerName: input.attackerName,
+        diedAt: now,
+        respawnAt: input.player.respawnAt,
+        dungeonFailed: dungeonOutcome.dungeonFailed,
+        dbInstanceId: dungeonOutcome.dbInstanceId,
+        simulationInstanceId: dungeonOutcome.simulationInstanceId,
+        instanceClosed: dungeonOutcome.instanceClosed,
+        partyId: dungeonOutcome.partyId,
         timestamp: now,
       });
     }

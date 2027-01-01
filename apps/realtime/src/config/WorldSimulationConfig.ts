@@ -66,6 +66,7 @@ export const MOVEMENT_PHYSICS_CONFIG = {
 
 export const PROGRESSION_RULES = {
   maxLevel: 100,
+  maxAttributeValue: 99,
   attributePointsPerLevel: 5,
   expBasePerLevel: 100,
   baseAttackDamage: 15,

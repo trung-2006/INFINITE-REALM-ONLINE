@@ -1,4 +1,5 @@
-import { GAME_NAME } from "@infinite-realm/shared";
+import { useEffect, useState } from "react";
+import { GAME_NAME, PLAYER_RECOVERY_CONFIG } from "@infinite-realm/shared";
 import { playerApi } from "../services/playerApi";
 import type { ZoneId } from "../game/world/config/ZoneConfig";
 import { useGameStore } from "../stores/useGameStore";
@@ -63,6 +64,8 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
   const equipment = useGameStore((state) => state.equipment);
   const quest = useGameStore((state) => state.quest);
   const dungeon = useGameStore((state) => state.dungeon);
+  const playerLifeState = useGameStore((state) => state.playerLifeState);
+  const playerResourceSync = useGameStore((state) => state.playerResourceSync);
   const controlsReminderCollapsed = useGameStore((state) => state.controlsReminderCollapsed);
   const toggleControlsReminderCollapsed = useGameStore(
     (state) => state.toggleControlsReminderCollapsed,
@@ -77,6 +80,31 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
   const nearbyLoot = useGameStore((state) => state.nearbyLoot);
   const worldInteraction = useGameStore((state) => state.worldInteraction);
   const activeDialogue = useGameStore((state) => state.activeDialogue);
+
+  const [respawnCountdownSec, setRespawnCountdownSec] = useState<number>(
+    PLAYER_RECOVERY_CONFIG.RESPAWN_COUNTDOWN_SECONDS,
+  );
+
+  useEffect(() => {
+    if (!combat.playerHealth.isDead) {
+      setRespawnCountdownSec(0);
+      return undefined;
+    }
+    const updateCountdown = () => {
+      if (playerLifeState?.respawnAt) {
+        const rem = Math.max(0, (playerLifeState.respawnAt - Date.now()) / 1000);
+        setRespawnCountdownSec(rem);
+      } else {
+        setRespawnCountdownSec(
+          playerLifeState?.countdownSecondsRemaining ??
+            PLAYER_RECOVERY_CONFIG.RESPAWN_COUNTDOWN_SECONDS,
+        );
+      }
+    };
+    updateCountdown();
+    const timer = window.setInterval(updateCountdown, 100);
+    return () => window.clearInterval(timer);
+  }, [combat.playerHealth.isDead, playerLifeState?.respawnAt, playerLifeState?.countdownSecondsRemaining]);
 
   const keys = telemetry.activeKeys;
   const playerHpPct = Math.max(
@@ -215,7 +243,14 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
           aria-label="Player Health"
         >
           <div className="hud-hp-header">
-            <span className="hud-hp-label">PLAYER HP</span>
+            <span className="hud-hp-label">
+              PLAYER HP
+              {playerResourceSync?.isRegeneratingHp && !combat.playerHealth.isDead ? (
+                <span className="hud-hp-regen-badge" data-testid="hp-regen-indicator">
+                  ✦ +{playerResourceSync.regenRatePerSecond.toFixed(1)}/s
+                </span>
+              ) : null}
+            </span>
             <span className="hud-hp-values">
               <code data-testid="player-hp-text">
                 {combat.playerHealth.currentHp} / {combat.playerHealth.maxHp}
@@ -335,11 +370,28 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
         </div>
       ) : null}
 
-      {/* Center Dead Banner (outside Dungeon; inside Dungeon uses DungeonFailedPanel) */}
-      {combat.playerHealth.isDead && !dungeon.isInDungeon ? (
-        <div className="hud-dead-banner" data-testid="player-dead-banner" role="status">
-          <strong>BẠN ĐÃ BỊ HẠ GỤC (DEAD)</strong>
-          <span>HP đã về 0 — Hệ thống hồi sinh nhân vật chưa mở ở Task 007.</span>
+      {/* Center Death & Authoritative Respawn Overlay (Task 020-D-PRE) */}
+      {combat.playerHealth.isDead ? (
+        <div className="hud-dead-banner" data-testid="player-dead-banner" role="alert">
+          <strong>BẠN ĐÃ TỬ TRẬN</strong>
+          {playerLifeState?.dungeonFailed ? (
+            <span className="hud-dead-dungeon-note" data-testid="dead-dungeon-failed-note">
+              Lượt Dungeon đã thất bại — không nhận phần thưởng hoàn thành.
+            </span>
+          ) : null}
+          {playerLifeState?.killerName ? (
+            <span className="hud-dead-killer">Bị hạ gục bởi {playerLifeState.killerName}</span>
+          ) : null}
+          <span className="hud-dead-countdown" data-testid="respawn-countdown">
+            Hồi sinh tại {playerLifeState?.respawnZoneName ?? "Sanctuary Plaza"} sau{" "}
+            <strong>{respawnCountdownSec.toFixed(1)}s</strong>
+          </span>
+          <div className="hud-dead-progress-track">
+            <div
+              className="hud-dead-progress-fill"
+              style={{ width: `${Math.max(0, Math.min(100, (respawnCountdownSec / 5) * 100))}%` }}
+            />
+          </div>
         </div>
       ) : null}
 

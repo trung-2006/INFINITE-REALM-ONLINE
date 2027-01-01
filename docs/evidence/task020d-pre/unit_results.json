@@ -1,0 +1,106 @@
+{
+  "task": "020-D-PRE",
+  "suite": "unit_pg_realtime",
+  "timestamp": "2027-01-01T11:38:39.019Z",
+  "passed": 12,
+  "failed": 0,
+  "total": 12,
+  "results": [
+    {
+      "id": 1,
+      "section": "9.A/Death",
+      "name": "Overworld fatal hit sets DEAD, 5s countdown, locks actions, 0 EXP/Gold penalty",
+      "status": "PASS",
+      "ms": 3,
+      "detail": "DEAD=true, countdown=5000ms, gold=250, exp=40, move/attack/skill blocked"
+    },
+    {
+      "id": 2,
+      "section": "9.A/Respawn",
+      "name": "Early/forged PLAYER_RESPAWN rejected; auto-respawn at 5s moves to Sanctuary Plaza (0,0,-7)",
+      "status": "PASS",
+      "ms": 4,
+      "detail": "early=REJECTED, auto-respawn=(0,0,-7), HP=100/100, MP=100/100, dup=REJECTED"
+    },
+    {
+      "id": 3,
+      "section": "9.A/Reconnect",
+      "name": "Death persists across disconnect: reconnect mid-countdown stays DEAD, post-countdown respawns ALIVE",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "mid-countdown=DEAD(3.0s left), post-countdown=ALIVE@(0,0,-7)"
+    },
+    {
+      "id": 4,
+      "section": "9.A/SoloDungeon",
+      "name": "Solo Dungeon death marks PG run FAILED (0 rewards, 0 orphan ACTIVE) and respawns at Sanctuary Plaza",
+      "status": "PASS",
+      "ms": 470,
+      "detail": "PG run=FAILED, orphanActive=0, diedAt set->cleared, respawn=(0,0,-7) HP=100"
+    },
+    {
+      "id": 5,
+      "section": "9.A/PartyDungeon",
+      "name": "Party Dungeon death: A fails while B continues; when B also dies session becomes FAILED",
+      "status": "PASS",
+      "ms": 340,
+      "detail": "A dead->FAILED (B continued ACTIVE); B dead->Session FAILED (ALL_PARTICIPANTS_DEFEATED), orphanActive=0"
+    },
+    {
+      "id": 6,
+      "section": "9.B/RegenDelay",
+      "name": "8s OOC delay enforced; both taking damage AND dealing damage reset timer",
+      "status": "PASS",
+      "ms": 1,
+      "detail": "0 HP at 7.5s, +2 HP/s after 8s, deal-damage reset verified"
+    },
+    {
+      "id": 7,
+      "section": "9.B/RegenMath",
+      "name": "dt-independent 2%/s at MaxHP=100 (2/s) and MaxHP=200 (4/s), clamps to maxHp, 0 when DEAD",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "20Hz===4Hz (+20 HP/10s), MaxHP200 (+4 HP/s), clamped=100, DEAD regen=0"
+    },
+    {
+      "id": 8,
+      "section": "9.C/Potions",
+      "name": "Health (+50 HP) & Mana (+40 MP) potions: exact heal, clamp, full reject, DEAD reject, qty -1",
+      "status": "PASS",
+      "ms": 215,
+      "detail": "HP 40->90->100, MP 30->70->100, FULL & DEAD rejected with 0 qty lost"
+    },
+    {
+      "id": 9,
+      "section": "9.C/PotionConcurrency",
+      "name": "Concurrent potion use (5x on qty=2) & forged HTTP/WS payloads rejected",
+      "status": "PASS",
+      "ms": 351,
+      "detail": "forged WS/HTTP=rejected, concurrent 5x on qty=2 -> strictly 2/5 ok, 0 negative"
+    },
+    {
+      "id": 10,
+      "section": "9.D/LevelUp",
+      "name": "Lv1->Lv2 grants +5 pts, multi-level Lv1->Lv3 grants +10 pts, healOnLevelUp=false preserved",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "Lv1->2 (+5pts), Lv1->3 (+10pts, rem=20exp)"
+    },
+    {
+      "id": 11,
+      "section": "9.D/ConcurrencySpam",
+      "name": "10 concurrent + 100 rapid spam allocations on 5 pts -> strictly 5 ok, PG pts=0, STR+5",
+      "status": "PASS",
+      "ms": 846,
+      "detail": "forged=400, cross=403, 10-concurrent=5/10, 100-spam=5/100, PG pts=0 STR=15 VIT=15"
+    },
+    {
+      "id": 12,
+      "section": "9.D+9.C/LiveWS",
+      "name": "Live Colyseus 2-Client: allocate 5 pts NEVER resets to 5, potion syncs live RAM+PG, 0 private leak to Client B",
+      "status": "PASS",
+      "ms": 3404,
+      "detail": "5/7 allocs ok (stays 0 after 10 ticks), HP/MP potions synced RAM+PG, 0 leaks to Client B"
+    }
+  ]
+}

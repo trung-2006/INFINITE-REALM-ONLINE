@@ -11,9 +11,12 @@ import {
   type PartyInvitationDTO,
   type PartyInvitationResolvedDTO,
   type PartySnapshotDTO,
+  type ServerCharacterProgressionSyncDTO,
   type ServerDungeonEntryResultDTO,
   type ServerPartyTravelInviteDTO,
   type ServerPartyTravelResolvedDTO,
+  type ServerPlayerLifeStateSyncDTO,
+  type ServerPlayerResourceSyncDTO,
 } from "@infinite-realm/shared";
 import { playerApi } from "../../services/playerApi";
 import type { GameplayTelemetry, OnlinePlayerEntry } from "../../stores/useGameStore";
@@ -125,6 +128,11 @@ export interface GameEngineCallbacks {
   readonly onGuildPresenceSync?: (sync: GuildPresenceSyncDTO) => void;
   readonly onGuildChatMessage?: (message: GuildChatMessageDTO) => void;
   readonly onGuildEvent?: (event: GuildRealtimeEventDTO) => void;
+  readonly onPlayerLifeStateChange?: (state: ServerPlayerLifeStateSyncDTO | null) => void;
+  readonly onPlayerResourceSyncChange?: (sync: ServerPlayerResourceSyncDTO | null) => void;
+  readonly onAttributeAllocatingChange?: (pending: boolean) => void;
+  readonly onAttributeErrorChange?: (error: string | null) => void;
+  readonly onConsumableUsePendingChange?: (pending: boolean) => void;
 }
 
 export interface GameEngineOptions {
@@ -199,6 +207,8 @@ export class GameEngine {
   private authoritativeGameplayState: AuthoritativeGameplayStateSnapshotDTO | null = null;
   private authoritativeDungeonUnlock: DungeonUnlockStatusDTO | null = null;
   private lastDungeonEntryResult: ServerDungeonEntryResultDTO | null = null;
+  private attributeAllocPending = false;
+  private consumableUsePending = false;
   private maxServerTerrainYError = 0;
   private lastServerPosition: { readonly x: number; readonly y: number; readonly z: number } | null = null;
   private backendRefreshTimer: ReturnType<typeof setTimeout> | null = null;
@@ -450,6 +460,15 @@ export class GameEngine {
         if (ev.code !== "STALE_OR_REPLAYED_INPUT_SEQ") {
           this.combatManager.pushSystemEvent(`[Server] ${ev.message}`);
         }
+        if (this.attributeAllocPending) {
+          this.attributeAllocPending = false;
+          this.callbacks.onAttributeAllocatingChange?.(false);
+          this.callbacks.onAttributeErrorChange?.(ev.message);
+        }
+        if (this.consumableUsePending) {
+          this.consumableUsePending = false;
+          this.callbacks.onConsumableUsePendingChange?.(false);
+        }
       },
       onPartyStateChange: (party) => {
         if (this.isDisposed) return;
@@ -566,6 +585,93 @@ export class GameEngine {
           this.callbacks.onCombatChange?.(this.combatManager.getHUDState(this.character.getPosition()));
         }
         this.syncTutorialHUD();
+      },
+      onPlayerLifeStateSync: (sync) => {
+        if (this.isDisposed) return;
+        this.playerHealth.hydrate(sync.hp, sync.maxHp);
+        this.skillManager.mp.setCurrentMp(sync.mp);
+        this.controller.setDead(sync.isDead);
+        if (sync.isDead) {
+          this.input.resetAll();
+          if (sync.reason === "PLAYER_DIED") {
+            this.combatManager.pushSystemEvent(
+              sync.dungeonFailed
+                ? "[Dungeon] Bạn đã tử trận — lượt Dungeon thất bại. Đang hồi sinh tại Sanctuary Plaza sau 5 giây..."
+                : "[Combat] Bạn đã tử trận! Đang hồi sinh tại Sanctuary Plaza sau 5 giây...",
+            );
+          }
+        } else if (sync.reason === "PLAYER_RESPAWNED" || sync.reason === "RECONNECT_RESPAWNED") {
+          this.predictionReconciler.reset();
+          this.input.resetAll();
+          this.controller.teleportTo(
+            sync.position.x,
+            sync.position.y,
+            sync.position.z,
+            sync.position.rotationY,
+          );
+          this.camera.snapToTarget(this.character.getPosition());
+          this.combatManager.pushSystemEvent(
+            `[Respawn] Đã hồi sinh tại ${sync.respawnZoneName} với đầy đủ HP và MP.`,
+          );
+        }
+        this.callbacks.onPlayerLifeStateChange?.(sync);
+        this.callbacks.onCombatChange?.(this.combatManager.getHUDState(this.character.getPosition()));
+        this.callbacks.onSkillsChange?.(this.skillManager.getHUDState());
+      },
+      onPlayerResourceSync: (sync) => {
+        if (this.isDisposed) return;
+        this.playerHealth.hydrate(sync.hp, sync.maxHp);
+        this.skillManager.mp.setCurrentMp(sync.mp);
+        if (this.consumableUsePending) {
+          this.consumableUsePending = false;
+          this.callbacks.onConsumableUsePendingChange?.(false);
+        }
+        if (sync.lastUsedItem) {
+          const deltaLabel =
+            sync.lastUsedItem.healedHp > 0
+              ? `+${sync.lastUsedItem.healedHp} HP`
+              : `+${sync.lastUsedItem.restoredMp} MP`;
+          this.combatManager.pushSystemEvent(
+            `[Vật phẩm] Đã dùng ${sync.lastUsedItem.itemName} (${deltaLabel}).`,
+          );
+        }
+        this.callbacks.onPlayerResourceSyncChange?.(sync);
+        this.callbacks.onCombatChange?.(this.combatManager.getHUDState(this.character.getPosition()));
+        this.callbacks.onSkillsChange?.(this.skillManager.getHUDState());
+      },
+      onCharacterProgressionSync: (sync) => {
+        if (this.isDisposed) return;
+        if (this.attributeAllocPending) {
+          this.attributeAllocPending = false;
+          this.callbacks.onAttributeAllocatingChange?.(false);
+        }
+        this.callbacks.onAttributeErrorChange?.(null);
+        if (this.consumableUsePending) {
+          this.consumableUsePending = false;
+          this.callbacks.onConsumableUsePendingChange?.(false);
+        }
+        this.progressionManager.hydrate({
+          level: sync.progression.level,
+          exp: sync.progression.exp,
+          attributePoints: sync.progression.attributePoints,
+          totalKills: sync.progression.totalKills,
+          attributes: {
+            str: sync.baseStats.str,
+            vit: sync.baseStats.vit,
+            agi: sync.baseStats.agi,
+            dex: sync.baseStats.dex,
+          },
+        });
+        if (sync.inventory) {
+          this.inventoryManager.hydrate(
+            sync.inventory.items,
+            sync.gold ?? this.inventoryManager.getInventorySnapshot().gold,
+          );
+        }
+        this.playerHealth.hydrate(sync.baseStats.currentHp, sync.finalStats.maxHp);
+        this.skillManager.mp.setCurrentMp(sync.baseStats.currentMp);
+        this.callbacks.onProgressionChange?.(this.progressionManager.getSnapshot());
+        this.emitEquipmentAndCombatSnapshots();
       },
     });
 
@@ -2169,6 +2275,22 @@ export class GameEngine {
     if (this.isDisposed) {
       return false;
     }
+    // Task 020-D-PRE: In ONLINE mode, strictly route consumables to authoritative WorldRoom
+    // (ZERO optimistic local HP/MP/inventory mutation — prevents 1-frame overwrite & stale-PG 409!)
+    if (this.onlineSessionExpected) {
+      if (!this.realtimeClient.isOnline() || this.playerHealth.isDead() || this.consumableUsePending) {
+        return false;
+      }
+      this.consumableUsePending = true;
+      this.callbacks.onConsumableUsePendingChange?.(true);
+      const sent = this.realtimeClient.sendUseConsumable(slotIndex);
+      if (!sent) {
+        this.consumableUsePending = false;
+        this.callbacks.onConsumableUsePendingChange?.(false);
+      }
+      return sent;
+    }
+
     const result = this.inventoryManager.useItem(slotIndex);
     if (result.used) {
       this.combatManager.pushSystemEvent(result.message);
@@ -2240,6 +2362,23 @@ export class GameEngine {
     if (this.isDisposed) {
       return false;
     }
+    // Task 020-D-PRE: In ONLINE mode, strictly route attribute allocation to authoritative WorldRoom
+    // (ZERO optimistic local mutation — eliminates infinite-allocation split-brain with Colyseus 20 Hz sync!)
+    if (this.onlineSessionExpected) {
+      if (!this.realtimeClient.isOnline() || this.playerHealth.isDead() || this.attributeAllocPending) {
+        return false;
+      }
+      this.attributeAllocPending = true;
+      this.callbacks.onAttributeAllocatingChange?.(true);
+      this.callbacks.onAttributeErrorChange?.(null);
+      const sent = this.realtimeClient.sendAllocateAttribute(attribute);
+      if (!sent) {
+        this.attributeAllocPending = false;
+        this.callbacks.onAttributeAllocatingChange?.(false);
+      }
+      return sent;
+    }
+
     const result = this.progressionManager.allocateAttribute(
       attribute,
       this.playerHealth.isDead(),

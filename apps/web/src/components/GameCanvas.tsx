@@ -27,6 +27,11 @@ export function GameCanvas() {
   const setEquipment = useGameStore((state) => state.setEquipment);
   const setQuest = useGameStore((state) => state.setQuest);
   const setDungeon = useGameStore((state) => state.setDungeon);
+  const setPlayerLifeState = useGameStore((state) => state.setPlayerLifeState);
+  const setPlayerResourceSync = useGameStore((state) => state.setPlayerResourceSync);
+  const setAttributeAllocating = useGameStore((state) => state.setAttributeAllocating);
+  const setAttributeError = useGameStore((state) => state.setAttributeError);
+  const setConsumableUsePending = useGameStore((state) => state.setConsumableUsePending);
   const setAuthoritativeGameplayState = useGameStore(
     (state) => state.setAuthoritativeGameplayState,
   );
@@ -134,6 +139,21 @@ export function GameCanvas() {
           },
           onDungeonChange: (dungeon) => {
             setDungeon(dungeon);
+          },
+          onPlayerLifeStateChange: (lifeState) => {
+            setPlayerLifeState(lifeState);
+          },
+          onPlayerResourceSyncChange: (resourceSync) => {
+            setPlayerResourceSync(resourceSync);
+          },
+          onAttributeAllocatingChange: (pending) => {
+            setAttributeAllocating(pending);
+          },
+          onAttributeErrorChange: (error) => {
+            setAttributeError(error);
+          },
+          onConsumableUsePendingChange: (pending) => {
+            setConsumableUsePending(pending);
           },
           onGameplayStateChange: (gameplayState) => {
             setAuthoritativeGameplayState(gameplayState);

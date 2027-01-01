@@ -22,6 +22,8 @@ export function CharacterStatusPanel() {
   const progression = useGameStore((state) => state.progression);
   const equipment = useGameStore((state) => state.equipment);
   const playerHealth = useGameStore((state) => state.combat.playerHealth);
+  const attributeAllocating = useGameStore((state) => state.attributeAllocating);
+  const attributeError = useGameStore((state) => state.attributeError);
   const requestAllocateAttribute = useGameStore((state) => state.requestAllocateAttribute);
 
   if (!isOpen) {
@@ -88,7 +90,11 @@ export function CharacterStatusPanel() {
         {ATTRIBUTE_ROWS.map((row) => {
           const val = progression.attributes[row.key];
           const isMaxed = val >= progression.maxAttributeValue;
-          const canAdd = progression.attributePoints > 0 && !isMaxed && !playerHealth.isDead;
+          const canAdd =
+            progression.attributePoints > 0 &&
+            !isMaxed &&
+            !playerHealth.isDead &&
+            !attributeAllocating;
           return (
             <div key={row.key} className="status-attr-row">
               <div className="status-attr-meta">
@@ -142,6 +148,12 @@ export function CharacterStatusPanel() {
           <code data-testid="status-derived-crit">{critPct}%</code>
         </div>
       </div>
+
+      {attributeError ? (
+        <p className="status-dead-note" data-testid="status-attr-error" role="alert">
+          {attributeError}
+        </p>
+      ) : null}
 
       {playerHealth.isDead ? (
         <p className="status-dead-note">Không thể cộng điểm thuộc tính khi nhân vật đang DEAD.</p>

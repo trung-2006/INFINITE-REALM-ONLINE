@@ -479,6 +479,67 @@ export class DungeonSimulation {
     return { exited: true, instanceClosed, partyId };
   }
 
+  /**
+   * Task 020-D-PRE: Authoritative Dungeon failure handling on player death.
+   * - Solo Dungeon: marks instance FAILED, detaches player, and cleans up instance immediately.
+   * - Party Dungeon: detaches dead participant & strips their completion reward eligibility;
+   *   living teammates may continue; if 0 active participants remain, marks session FAILED & cleans up.
+   * Note: does NOT emit DUNGEON_EXITED — returns metadata for the atomic PLAYER_DIED persistence tx!
+   */
+  public failParticipantOnDeath(
+    player: SimPlayer,
+    enemies: Map<string, SimEnemy>,
+    lootDrops: Map<string, { readonly dungeonInstanceId: string }>,
+  ): {
+    readonly dungeonFailed: boolean;
+    readonly dbInstanceId?: string;
+    readonly simulationInstanceId?: string;
+    readonly instanceClosed?: boolean;
+    readonly partyId?: string | null;
+  } {
+    const instId = player.dungeonInstanceId;
+    if (!instId) return { dungeonFailed: false };
+
+    const instance = this.instances.get(instId);
+    let dbInstanceId: string | undefined;
+    let instanceClosed = false;
+    let partyId: string | null = null;
+
+    if (instance) {
+      partyId = instance.partyId;
+      instance.participantSessionIds.delete(player.sessionId);
+      instance.participantCharacterIds.delete(player.characterId);
+      dbInstanceId = instance.participantCompletionIds.get(player.characterId);
+      instance.participantCompletionIds.delete(player.characterId);
+
+      // Clear dungeon enemy aggro referencing the dead player
+      for (const e of enemies.values()) {
+        if (e.dungeonInstanceId === instId && e.targetSessionId === player.sessionId) {
+          e.targetSessionId = null;
+        }
+      }
+
+      const willClose = instance.participantSessionIds.size === 0;
+      if (willClose) {
+        if (instance.state === "ACTIVE") {
+          instance.state = "FAILED";
+        }
+        this.cleanupInstance(instId, enemies, lootDrops);
+        instanceClosed = true;
+      }
+    }
+
+    // Detach dead player from Dungeon immediately so they cannot respawn inside Boss Chamber
+    player.dungeonInstanceId = "";
+    return {
+      dungeonFailed: true,
+      dbInstanceId,
+      simulationInstanceId: instId,
+      instanceClosed,
+      partyId,
+    };
+  }
+
   public onEnemyKilled(
     enemy: SimEnemy,
     enemies: Map<string, SimEnemy>,

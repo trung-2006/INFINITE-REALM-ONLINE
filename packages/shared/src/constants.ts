@@ -65,6 +65,9 @@ export const CLIENT_MESSAGE_TYPES = {
   WORLD_DISCOVERY_SYNC_REQUEST: "world_discovery_sync_request",
   // Task 020-B — Authoritative Character/Quest State Sync (reads strictly from PostgreSQL)
   CHARACTER_STATE_SYNC_REQUEST: "character_state_sync_request",
+  // Task 020-D-PRE — Server-Authoritative Consumables & Attribute Allocation
+  USE_CONSUMABLE: "use_consumable",
+  ALLOCATE_ATTRIBUTE: "allocate_attribute",
 } as const;
 
 export const SERVER_EVENT_TYPES = {
@@ -105,6 +108,23 @@ export const SERVER_EVENT_TYPES = {
   GAMEPLAY_STATE_SYNC: "gameplay_state_sync",
   DUNGEON_UNLOCK_STATUS: "dungeon_unlock_status",
   DUNGEON_ENTRY_RESULT: "dungeon_entry_result",
+  // Task 020-D-PRE — Authoritative Recovery, Resource & Progression Private Sync (point-to-point only)
+  PLAYER_LIFE_STATE_SYNC: "player_life_state_sync",
+  PLAYER_RESOURCE_SYNC: "player_resource_sync",
+  CHARACTER_PROGRESSION_SYNC: "character_progression_sync",
+} as const;
+
+export const PLAYER_RECOVERY_CONFIG = {
+  /** Authoritative respawn countdown after player death (seconds). */
+  RESPAWN_COUNTDOWN_SECONDS: 5,
+  /** Canonical respawn zone key from FLOOR_01_ZONES_REGISTRY (spawn_starting_city -> 0, 0, -7). */
+  RESPAWN_ZONE_KEY: "SANCTUARY_PLAZA",
+  /** Seconds without taking OR dealing damage before out-of-combat HP regeneration starts. */
+  HP_REGEN_OOC_DELAY_SECONDS: 8,
+  /** Out-of-combat HP regeneration rate as a fraction of Max HP per second (2% Max HP / s). */
+  HP_REGEN_PERCENT_PER_SECOND: 0.02,
+  /** Throttled PostgreSQL checkpoint interval while regenerating HP (ms). */
+  HP_REGEN_PERSIST_INTERVAL_MS: 4_000,
 } as const;
 
 export const GUILD_CONSTANTS = {

@@ -13,9 +13,15 @@ import {
   isResourceWorldInteractable,
   planSharedMultiItemInventoryPlacement,
   resolveCanonicalNpcId,
+  SHARED_ITEM_BY_ID,
+  type AllocatableAttributeKeyDTO,
   type AuthoritativeGameplayStateSnapshotDTO,
+  type ComputedFinalStatsDTO,
   type DungeonUnlockStatusDTO,
+  type PersistedBaseStatsDTO,
   type PersistedDungeonProgressDTO,
+  type PersistedInventoryDTO,
+  type PersistedProgressionDTO,
   type PersistedQuestDTO,
   type QuestStateDTO,
   type SharedInventoryPlacementPlan,
@@ -24,6 +30,8 @@ import {
 } from "@infinite-realm/shared";
 import {
   applySimExpGain,
+  computeSimFinalStats,
+  PROGRESSION_RULES,
   SIM_ITEM_STACK_RULES,
   SIM_QUEST_SPECS,
 } from "../config/WorldSimulationConfig.js";
@@ -1937,5 +1945,507 @@ export class AuthoritativeGameplaySink {
 
     this.markProcessed(ctx.eventId);
     return questUpdate;
+  }
+
+  // ============================================================================
+  // Task 020-D-PRE — Authoritative Death/Respawn, Consumables & Attribute Allocation
+  // ============================================================================
+
+  public async persistPlayerDeath(
+    ctx: RealtimeTrustedContext,
+    input: {
+      readonly characterId: string;
+      readonly diedAtMs: number;
+      readonly dungeonFailed: boolean;
+      readonly dbInstanceId?: string;
+      readonly simulationInstanceId?: string;
+      readonly instanceClosed?: boolean;
+    },
+  ): Promise<void> {
+    assertRealtimeTrustedContext(ctx);
+    if (this.processedEventIds.has(ctx.eventId)) return;
+
+    await prisma.$transaction(async (tx) => {
+      const locked = await this.lockCharacter(input.characterId, tx);
+      if (!locked) return;
+
+      const diedAtDate = new Date(input.diedAtMs);
+      await tx.characterStats.update({
+        where: { characterId: input.characterId },
+        data: {
+          currentHp: 0,
+          diedAt: diedAtDate,
+        },
+      });
+
+      if (input.dungeonFailed && input.dbInstanceId) {
+        await tx.dungeonCompletion.updateMany({
+          where: {
+            instanceId: input.dbInstanceId,
+            characterId: input.characterId,
+            state: DungeonRunState.ACTIVE,
+          },
+          data: {
+            state: DungeonRunState.FAILED,
+            completedAt: diedAtDate,
+          },
+        });
+
+        const colonIdx = input.dbInstanceId.indexOf(":");
+        const simInstId =
+          input.simulationInstanceId ??
+          (colonIdx > 0 ? input.dbInstanceId.slice(0, colonIdx) : null);
+        if (simInstId && colonIdx > 0) {
+          const lockedSessions = await tx.$queryRaw<Array<{ id: string; state: DungeonRunState }>>`
+            SELECT id, state FROM party_dungeon_sessions
+            WHERE simulation_instance_id = ${simInstId}
+            FOR UPDATE
+          `;
+          const session = lockedSessions[0];
+          if (session) {
+            await tx.partyDungeonParticipant.updateMany({
+              where: {
+                sessionId: session.id,
+                characterId: input.characterId,
+                dbInstanceId: input.dbInstanceId,
+                status: PartyDungeonParticipantStatus.JOINED,
+              },
+              data: {
+                status: PartyDungeonParticipantStatus.FAILED,
+                exitedAt: diedAtDate,
+              },
+            });
+
+            const remainingJoined = await tx.partyDungeonParticipant.count({
+              where: {
+                sessionId: session.id,
+                status: PartyDungeonParticipantStatus.JOINED,
+              },
+            });
+            if (
+              (input.instanceClosed || remainingJoined === 0) &&
+              session.state === DungeonRunState.ACTIVE
+            ) {
+              await tx.partyDungeonParticipant.updateMany({
+                where: {
+                  sessionId: session.id,
+                  status: {
+                    in: [
+                      PartyDungeonParticipantStatus.ALLOWED,
+                      PartyDungeonParticipantStatus.JOINED,
+                    ],
+                  },
+                },
+                data: {
+                  status: PartyDungeonParticipantStatus.FAILED,
+                  exitedAt: diedAtDate,
+                },
+              });
+              await tx.partyDungeonSession.updateMany({
+                where: { id: session.id, state: DungeonRunState.ACTIVE },
+                data: {
+                  state: DungeonRunState.FAILED,
+                  completedAt: diedAtDate,
+                  failureReason: "ALL_PARTICIPANTS_DEFEATED",
+                },
+              });
+            }
+          }
+        }
+      }
+
+      await tx.character.update({
+        where: { id: input.characterId },
+        data: { version: { increment: 1 } },
+      });
+    });
+
+    this.markProcessed(ctx.eventId);
+  }
+
+  public async persistPlayerRespawn(
+    ctx: RealtimeTrustedContext,
+    input: {
+      readonly characterId: string;
+      readonly mapId: string;
+      readonly zoneId: string;
+      readonly x: number;
+      readonly y: number;
+      readonly z: number;
+      readonly rotY: number;
+      readonly hp: number;
+      readonly mp: number;
+    },
+  ): Promise<void> {
+    assertRealtimeTrustedContext(ctx);
+    if (this.processedEventIds.has(ctx.eventId)) return;
+
+    await prisma.$transaction(async (tx) => {
+      const locked = await this.lockCharacter(input.characterId, tx);
+      if (!locked) return;
+
+      await tx.character.update({
+        where: { id: input.characterId },
+        data: {
+          mapId: input.mapId,
+          zoneId: input.zoneId,
+          posX: input.x,
+          posY: input.y,
+          posZ: input.z,
+          rotationY: input.rotY,
+          version: { increment: 1 },
+        },
+      });
+      await tx.characterStats.update({
+        where: { characterId: input.characterId },
+        data: {
+          currentHp: Math.max(1, Math.round(input.hp)),
+          currentMp: Math.max(0, Math.round(input.mp)),
+          diedAt: null,
+        },
+      });
+    });
+
+    this.markProcessed(ctx.eventId);
+  }
+
+  /**
+   * Task 020-D-PRE: Server-authoritative atomic consumable usage (Health / Mana Potion).
+   * Uses PostgreSQL FOR UPDATE row locking AND live SimPlayer HP/MP so stale checkpoints
+   * never cause false HP_ALREADY_FULL rejections or 1-frame overwrites.
+   */
+  public async useConsumableInTx(
+    ctx: RealtimeTrustedContext,
+    input: {
+      readonly characterId: string;
+      readonly slotIndex: number;
+      readonly liveHp: number;
+      readonly liveMp: number;
+    },
+  ): Promise<
+    | {
+        readonly ok: true;
+        readonly slotIndex: number;
+        readonly itemId: string;
+        readonly itemName: string;
+        readonly hp: number;
+        readonly maxHp: number;
+        readonly mp: number;
+        readonly maxMp: number;
+        readonly healedHp: number;
+        readonly restoredMp: number;
+        readonly baseStats: PersistedBaseStatsDTO;
+        readonly finalStats: ComputedFinalStatsDTO;
+        readonly progression: PersistedProgressionDTO;
+        readonly inventory: PersistedInventoryDTO;
+        readonly gold: number;
+      }
+    | { readonly ok: false; readonly code: string; readonly message: string }
+  > {
+    assertRealtimeTrustedContext(ctx);
+    return prisma.$transaction(async (tx) => {
+      const locked = await this.lockCharacter(input.characterId, tx);
+      if (!locked) {
+        return { ok: false as const, code: "CHARACTER_NOT_FOUND", message: "Không tìm thấy nhân vật." };
+      }
+
+      const record = await tx.character.findFirst({
+        where: { id: input.characterId, deletedAt: null },
+        include: {
+          stats: true,
+          progression: true,
+          equipments: true,
+          inventory: { include: { items: { orderBy: { slotIndex: "asc" } } } },
+        },
+      });
+      if (!record || !record.stats || !record.progression || !record.inventory) {
+        return { ok: false as const, code: "CHARACTER_NOT_FOUND", message: "Thiếu dữ liệu nhân vật." };
+      }
+      if (input.liveHp <= 0 || record.stats.diedAt !== null) {
+        return {
+          ok: false as const,
+          code: "PLAYER_DEAD",
+          message: "Không thể sử dụng bình hồi phục khi nhân vật đã tử trận.",
+        };
+      }
+
+      const row = record.inventory.items.find((i) => i.slotIndex === input.slotIndex);
+      if (!row || row.quantity <= 0) {
+        return { ok: false as const, code: "SLOT_EMPTY", message: "Ô túi đồ đang trống." };
+      }
+
+      const spec = SHARED_ITEM_BY_ID[row.itemId];
+      if (!spec || spec.type !== "CONSUMABLE" || !spec.useEffect) {
+        return {
+          ok: false as const,
+          code: "NOT_CONSUMABLE",
+          message: "Vật phẩm này không thể sử dụng trực tiếp.",
+        };
+      }
+
+      const equippedItemIds = record.equipments.map((e) => e.itemId);
+      const finalStats = computeSimFinalStats(record.stats, equippedItemIds);
+      const curHp = Math.min(finalStats.maxHp, Math.max(0, Math.round(input.liveHp)));
+      const curMp = Math.min(finalStats.maxMp, Math.max(0, Math.round(input.liveMp)));
+
+      let nextHp = curHp;
+      let nextMp = curMp;
+      let healedHp = 0;
+      let restoredMp = 0;
+
+      if (spec.useEffect.kind === "HEAL_HP") {
+        if (curHp >= finalStats.maxHp) {
+          return { ok: false as const, code: "HP_ALREADY_FULL", message: "HP đã đầy." };
+        }
+        nextHp = Math.min(finalStats.maxHp, curHp + spec.useEffect.amount);
+        healedHp = nextHp - curHp;
+      } else {
+        if (curMp >= finalStats.maxMp) {
+          return { ok: false as const, code: "MP_ALREADY_FULL", message: "MP đã đầy." };
+        }
+        nextMp = Math.min(finalStats.maxMp, curMp + spec.useEffect.amount);
+        restoredMp = nextMp - curMp;
+      }
+
+      if (row.quantity === 1) {
+        await tx.inventoryItem.delete({ where: { id: row.id } });
+      } else {
+        await tx.inventoryItem.update({
+          where: { id: row.id },
+          data: { quantity: { decrement: 1 } },
+        });
+      }
+
+      await tx.characterStats.update({
+        where: { characterId: input.characterId },
+        data: {
+          currentHp: nextHp,
+          currentMp: nextMp,
+        },
+      });
+      await tx.character.update({
+        where: { id: input.characterId },
+        data: { version: { increment: 1 } },
+      });
+
+      const updatedItems = await tx.inventoryItem.findMany({
+        where: { inventoryId: record.inventory.id },
+        orderBy: { slotIndex: "asc" },
+      });
+
+      return {
+        ok: true as const,
+        slotIndex: input.slotIndex,
+        itemId: row.itemId,
+        itemName: spec.name,
+        hp: nextHp,
+        maxHp: finalStats.maxHp,
+        mp: nextMp,
+        maxMp: finalStats.maxMp,
+        healedHp,
+        restoredMp,
+        baseStats: {
+          str: record.stats.str,
+          vit: record.stats.vit,
+          agi: record.stats.agi,
+          dex: record.stats.dex,
+          currentHp: nextHp,
+          currentMp: nextMp,
+          diedAt: null,
+        },
+        finalStats,
+        progression: {
+          level: record.progression.level,
+          exp: record.progression.exp,
+          expRequired: PROGRESSION_RULES.expBasePerLevel * record.progression.level,
+          attributePoints: record.progression.attributePoints,
+          totalKills: record.progression.totalKills,
+          unlockedSkillIds: Array.isArray(record.progression.unlockedSkillIds)
+            ? (record.progression.unlockedSkillIds as string[])
+            : ["skill_crescent_slash"],
+        },
+        inventory: {
+          capacity: record.inventory.capacity,
+          items: updatedItems.map((i) => ({
+            slotIndex: i.slotIndex,
+            itemId: i.itemId,
+            quantity: i.quantity,
+            metadata: (i.metadata as Record<string, unknown> | null) ?? null,
+          })),
+        },
+        gold: record.gold,
+      };
+    });
+  }
+
+  /**
+   * Task 020-D-PRE: Server-authoritative atomic Attribute Allocation (+1 point per call).
+   * Enforces FOR UPDATE row lock, atomic `attribute_points > 0` decrement, max attribute cap (99),
+   * Task 008 derived stat formulas, and `healOnLevelUp = false`.
+   */
+  public async allocateAttributeInTx(
+    ctx: RealtimeTrustedContext,
+    input: {
+      readonly characterId: string;
+      readonly attribute: AllocatableAttributeKeyDTO;
+      readonly liveHp: number;
+      readonly liveMp: number;
+    },
+  ): Promise<
+    | {
+        readonly ok: true;
+        readonly allocatedAttribute: AllocatableAttributeKeyDTO;
+        readonly baseStats: PersistedBaseStatsDTO;
+        readonly finalStats: ComputedFinalStatsDTO;
+        readonly progression: PersistedProgressionDTO;
+        readonly gold: number;
+      }
+    | { readonly ok: false; readonly code: string; readonly message: string }
+  > {
+    assertRealtimeTrustedContext(ctx);
+    return prisma.$transaction(async (tx) => {
+      const locked = await this.lockCharacter(input.characterId, tx);
+      if (!locked) {
+        return { ok: false as const, code: "CHARACTER_NOT_FOUND", message: "Không tìm thấy nhân vật." };
+      }
+
+      const [character, stats, prog, equipments] = await Promise.all([
+        tx.character.findUnique({ where: { id: input.characterId }, select: { gold: true } }),
+        tx.characterStats.findUnique({ where: { characterId: input.characterId } }),
+        tx.characterProgression.findUnique({ where: { characterId: input.characterId } }),
+        tx.equipment.findMany({ where: { characterId: input.characterId }, select: { itemId: true } }),
+      ]);
+
+      if (!character || !stats || !prog) {
+        return { ok: false as const, code: "CHARACTER_NOT_FOUND", message: "Thiếu dữ liệu nhân vật." };
+      }
+      if (prog.attributePoints <= 0) {
+        return {
+          ok: false as const,
+          code: "NO_ATTRIBUTE_POINTS",
+          message: "Không còn điểm thuộc tính khả dụng.",
+        };
+      }
+      if (stats[input.attribute] >= PROGRESSION_RULES.maxAttributeValue) {
+        return {
+          ok: false as const,
+          code: "ATTRIBUTE_MAXED",
+          message: `Chỉ số ${input.attribute.toUpperCase()} đã đạt tối đa (${PROGRESSION_RULES.maxAttributeValue}).`,
+        };
+      }
+
+      const guard = await tx.characterProgression.updateMany({
+        where: { characterId: input.characterId, attributePoints: { gt: 0 } },
+        data: { attributePoints: { decrement: 1 } },
+      });
+      if (guard.count === 0) {
+        return {
+          ok: false as const,
+          code: "NO_ATTRIBUTE_POINTS",
+          message: "Không còn điểm thuộc tính khả dụng.",
+        };
+      }
+
+      const updatedStats = await tx.characterStats.update({
+        where: { characterId: input.characterId },
+        data: { [input.attribute]: { increment: 1 } },
+      });
+      await tx.character.update({
+        where: { id: input.characterId },
+        data: { version: { increment: 1 } },
+      });
+
+      const finalStats = computeSimFinalStats(
+        updatedStats,
+        equipments.map((e) => e.itemId),
+      );
+      const nextPoints = Math.max(0, prog.attributePoints - 1);
+
+      return {
+        ok: true as const,
+        allocatedAttribute: input.attribute,
+        baseStats: {
+          str: updatedStats.str,
+          vit: updatedStats.vit,
+          agi: updatedStats.agi,
+          dex: updatedStats.dex,
+          currentHp: Math.min(finalStats.maxHp, Math.max(0, Math.round(input.liveHp))),
+          currentMp: Math.min(finalStats.maxMp, Math.max(0, Math.round(input.liveMp))),
+          diedAt: updatedStats.diedAt ? updatedStats.diedAt.toISOString() : null,
+        },
+        finalStats,
+        progression: {
+          level: prog.level,
+          exp: prog.exp,
+          expRequired: PROGRESSION_RULES.expBasePerLevel * prog.level,
+          attributePoints: nextPoints,
+          totalKills: prog.totalKills,
+          unlockedSkillIds: Array.isArray(prog.unlockedSkillIds)
+            ? (prog.unlockedSkillIds as string[])
+            : ["skill_crescent_slash"],
+        },
+        gold: character.gold,
+      };
+    });
+  }
+
+  /**
+   * Task 020-D-PRE: Loads full live stats, progression & inventory from PostgreSQL
+   * so CHARACTER_STATE_SYNC_REQUEST keeps Colyseus SimPlayer & Web client strictly in sync.
+   */
+  public async loadCharacterLiveStatsAndInventory(characterId: string): Promise<{
+    readonly baseStats: PersistedBaseStatsDTO;
+    readonly finalStats: ComputedFinalStatsDTO;
+    readonly progression: PersistedProgressionDTO;
+    readonly inventory: PersistedInventoryDTO;
+    readonly equippedItemIds: readonly string[];
+    readonly gold: number;
+  } | null> {
+    const record = await prisma.character.findFirst({
+      where: { id: characterId, deletedAt: null },
+      include: {
+        stats: true,
+        progression: true,
+        equipments: true,
+        inventory: { include: { items: { orderBy: { slotIndex: "asc" } } } },
+      },
+    });
+    if (!record || !record.stats || !record.progression || !record.inventory) return null;
+
+    const equippedItemIds = record.equipments.map((e) => e.itemId);
+    const finalStats = computeSimFinalStats(record.stats, equippedItemIds);
+    return {
+      baseStats: {
+        str: record.stats.str,
+        vit: record.stats.vit,
+        agi: record.stats.agi,
+        dex: record.stats.dex,
+        currentHp: Math.min(finalStats.maxHp, record.stats.currentHp),
+        currentMp: Math.min(finalStats.maxMp, record.stats.currentMp),
+        diedAt: record.stats.diedAt ? record.stats.diedAt.toISOString() : null,
+      },
+      finalStats,
+      progression: {
+        level: record.progression.level,
+        exp: record.progression.exp,
+        expRequired: PROGRESSION_RULES.expBasePerLevel * record.progression.level,
+        attributePoints: record.progression.attributePoints,
+        totalKills: record.progression.totalKills,
+        unlockedSkillIds: Array.isArray(record.progression.unlockedSkillIds)
+          ? (record.progression.unlockedSkillIds as string[])
+          : ["skill_crescent_slash"],
+      },
+      inventory: {
+        capacity: record.inventory.capacity,
+        items: record.inventory.items.map((i) => ({
+          slotIndex: i.slotIndex,
+          itemId: i.itemId,
+          quantity: i.quantity,
+          metadata: (i.metadata as Record<string, unknown> | null) ?? null,
+        })),
+      },
+      equippedItemIds,
+      gold: record.gold,
+    };
   }
 }

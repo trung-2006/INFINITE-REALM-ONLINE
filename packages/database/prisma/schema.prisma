@@ -145,15 +145,16 @@ model Character {
 }
 
 model CharacterStats {
-  id          String   @id @default(uuid()) @db.Uuid
-  characterId String   @unique @map("character_id") @db.Uuid
-  str         Int      @default(10)
-  vit         Int      @default(10)
-  agi         Int      @default(10)
-  dex         Int      @default(10)
-  currentHp   Int      @default(100) @map("current_hp")
-  currentMp   Int      @default(100) @map("current_mp")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  id          String    @id @default(uuid()) @db.Uuid
+  characterId String    @unique @map("character_id") @db.Uuid
+  str         Int       @default(10)
+  vit         Int       @default(10)
+  agi         Int       @default(10)
+  dex         Int       @default(10)
+  currentHp   Int       @default(100) @map("current_hp")
+  currentMp   Int       @default(100) @map("current_mp")
+  diedAt      DateTime? @map("died_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
 
   character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
 

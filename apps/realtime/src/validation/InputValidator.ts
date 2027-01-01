@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type {
+  ClientAllocateAttributePayload,
   ClientAttackIntentPayload,
   ClientCharacterStateSyncRequestPayload,
   ClientDungeonEnterPayload,
@@ -19,6 +20,7 @@ import type {
   ClientPartyTravelRequestPayload,
   ClientPartyTravelRespondPayload,
   ClientSkillIntentPayload,
+  ClientUseConsumablePayload,
   ClientWorldDiscoverySyncRequestPayload,
   ClientWorldInteractCompletePayload,
   ClientWorldInteractStartPayload,
@@ -187,6 +189,20 @@ const characterStateSyncRequestSchema = z
   })
   .strict();
 
+const useConsumableSchema = z
+  .object({
+    slotIndex: z.number().int().min(0).max(29),
+  })
+  .strict();
+
+const allocateAttributeSchema = z
+  .object({
+    attribute: z.enum(["str", "vit", "agi", "dex"]),
+  })
+  .strict();
+
+const playerRespawnSchema = z.object({}).strict();
+
 export type ValidationResult<T> =
   | { readonly ok: true; readonly data: T }
   | { readonly ok: false; readonly code: string; readonly message: string };
@@ -248,6 +264,22 @@ const FORBIDDEN_CLIENT_KEYS = new Set([
   "destinationMapId",
   "destinationZoneId",
   "spawnPointId",
+  "healAmount",
+  "manaAmount",
+  "mp",
+  "maxHp",
+  "maxMp",
+  "attributePoints",
+  "amount",
+  "points",
+  "str",
+  "vit",
+  "agi",
+  "dex",
+  "isDead",
+  "lifeState",
+  "respawnAt",
+  "diedAt",
 ]);
 
 function detectForbiddenPayloadKey(raw: unknown): string | null {
@@ -682,5 +714,66 @@ export class InputValidator {
       };
     }
     return { ok: true, data: parsed.data };
+  }
+
+  public validateUseConsumable(raw: unknown): ValidationResult<ClientUseConsumablePayload> {
+    const forbidden = detectForbiddenPayloadKey(raw);
+    if (forbidden) {
+      return {
+        ok: false,
+        code: "FORBIDDEN_CLIENT_FIELD",
+        message: `Client không được giả mạo trường "${forbidden}" trong use_consumable.`,
+      };
+    }
+    const parsed = useConsumableSchema.safeParse(raw);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        code: "INVALID_CONSUMABLE_PAYLOAD",
+        message: "Ô vật phẩm tiêu hao không hợp lệ.",
+      };
+    }
+    return { ok: true, data: parsed.data };
+  }
+
+  public validateAllocateAttribute(raw: unknown): ValidationResult<ClientAllocateAttributePayload> {
+    const forbidden = detectForbiddenPayloadKey(raw);
+    if (forbidden) {
+      return {
+        ok: false,
+        code: "FORBIDDEN_CLIENT_FIELD",
+        message: `Client không được giả mạo trường "${forbidden}" trong allocate_attribute.`,
+      };
+    }
+    const parsed = allocateAttributeSchema.safeParse(raw);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        code: "INVALID_ATTRIBUTE_PAYLOAD",
+        message: "Thuộc tính cần cộng không hợp lệ.",
+      };
+    }
+    return { ok: true, data: parsed.data };
+  }
+
+  public validatePlayerRespawn(raw: unknown): ValidationResult<Record<string, never>> {
+    const normalized = raw === undefined || raw === null ? {} : raw;
+    const forbidden = detectForbiddenPayloadKey(normalized);
+    if (forbidden) {
+      return {
+        ok: false,
+        code: "FORBIDDEN_CLIENT_FIELD",
+        message: `Client không được giả mạo trường "${forbidden}" trong player_respawn.`,
+      };
+    }
+    const parsed = playerRespawnSchema.safeParse(normalized);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        code: "INVALID_RESPAWN_PAYLOAD",
+        message: "Payload yêu cầu hồi sinh không hợp lệ.",
+      };
+    }
+    return { ok: true, data: {} };
   }
 }

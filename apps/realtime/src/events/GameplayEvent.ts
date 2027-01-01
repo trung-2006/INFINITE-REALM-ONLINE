@@ -132,7 +132,52 @@ export type GameplayEvent =
       readonly eventId: string;
       readonly sessionId: string;
       readonly characterId: string;
+      readonly authenticated: boolean;
       readonly killerName: string;
+      readonly diedAt: number;
+      readonly respawnAt: number;
+      readonly dungeonFailed: boolean;
+      readonly dbInstanceId?: string;
+      readonly simulationInstanceId?: string;
+      readonly instanceClosed?: boolean;
+      readonly partyId?: string | null;
+      readonly timestamp: number;
+    }
+  | {
+      readonly type: "PLAYER_RESPAWNED";
+      readonly eventId: string;
+      readonly sessionId: string;
+      readonly characterId: string;
+      readonly authenticated: boolean;
+      readonly mapId: string;
+      readonly zoneId: string;
+      readonly respawnZoneKey: string;
+      readonly x: number;
+      readonly y: number;
+      readonly z: number;
+      readonly rotY: number;
+      readonly hp: number;
+      readonly maxHp: number;
+      readonly mp: number;
+      readonly maxMp: number;
+      readonly reason: "PLAYER_RESPAWNED" | "RECONNECT_RESPAWNED";
+      readonly timestamp: number;
+    }
+  | {
+      readonly type: "PLAYER_RESOURCE_CHANGED";
+      readonly eventId: string;
+      readonly sessionId: string;
+      readonly characterId: string;
+      readonly hp: number;
+      readonly maxHp: number;
+      readonly mp: number;
+      readonly maxMp: number;
+      readonly isDead: boolean;
+      readonly isRegeneratingHp: boolean;
+      readonly inCombat: boolean;
+      readonly oocSecondsRemaining: number;
+      readonly regenRatePerSecond: number;
+      readonly reason: "COMBAT_DAMAGE" | "OOC_HP_REGEN" | "MP_REGEN";
       readonly timestamp: number;
     }
   | {

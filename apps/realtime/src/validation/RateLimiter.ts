@@ -40,6 +40,9 @@ export const DEFAULT_MESSAGE_RATE_LIMITS: Readonly<Record<string, RateLimitRule>
   world_discovery_sync_request: { maxRequests: 6, windowMs: 5000 },
   // Task 020-B — Dedicated Character/Quest State Sync rate limit
   character_state_sync_request: { maxRequests: 10, windowMs: 5000 },
+  // Task 020-D-PRE — Authoritative Consumable & Attribute Allocation rate limits
+  use_consumable: { maxRequests: 8, windowMs: 3000 },
+  allocate_attribute: { maxRequests: 15, windowMs: 5000 },
   default: { maxRequests: 25, windowMs: 1000 },
 };
 

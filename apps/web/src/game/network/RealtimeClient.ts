@@ -4,7 +4,9 @@ import {
   parsePartyDungeonRoomRedirectError,
   REALTIME_ROOM_NAME,
   SERVER_EVENT_TYPES,
+  type AllocatableAttributeKeyDTO,
   type CharacterStateSyncReasonDTO,
+  type ClientAllocateAttributePayload,
   type ClientAttackIntentPayload,
   type ClientCharacterStateSyncRequestPayload,
   type ClientDungeonEnterPayload,
@@ -24,6 +26,7 @@ import {
   type ClientPartyTravelRequestPayload,
   type ClientPartyTravelRespondPayload,
   type ClientSkillIntentPayload,
+  type ClientUseConsumablePayload,
   type ClientWorldDiscoverySyncRequestPayload,
   type ClientWorldInteractCompletePayload,
   type ClientWorldInteractStartPayload,
@@ -37,6 +40,7 @@ import {
   type PartyNotificationDTO,
   type PartySnapshotDTO,
   type ServerBossTelegraphEventDTO,
+  type ServerCharacterProgressionSyncDTO,
   type ServerCombatHitEventDTO,
   type ServerDungeonEntryResultDTO,
   type ServerGameplayStateSyncDTO,
@@ -45,6 +49,8 @@ import {
   type ServerMapTransferReadyDTO,
   type ServerPartyTravelInviteDTO,
   type ServerPartyTravelResolvedDTO,
+  type ServerPlayerLifeStateSyncDTO,
+  type ServerPlayerResourceSyncDTO,
   type ServerQuestProgressSyncDTO,
   type ServerRejectEventDTO,
   type ServerSkillCastEventDTO,
@@ -142,6 +148,9 @@ export interface RealtimeClientCallbacks {
   readonly onGameplayStateSync?: (sync: ServerGameplayStateSyncDTO) => void;
   readonly onDungeonUnlockStatus?: (status: DungeonUnlockStatusDTO) => void;
   readonly onDungeonEntryResult?: (result: ServerDungeonEntryResultDTO) => void;
+  readonly onPlayerLifeStateSync?: (sync: ServerPlayerLifeStateSyncDTO) => void;
+  readonly onPlayerResourceSync?: (sync: ServerPlayerResourceSyncDTO) => void;
+  readonly onCharacterProgressionSync?: (sync: ServerCharacterProgressionSyncDTO) => void;
 }
 
 /**
@@ -607,6 +616,20 @@ export class RealtimeClient {
     return true;
   }
 
+  public sendUseConsumable(slotIndex: number): boolean {
+    if (!this.isOnline() || !this.room) return false;
+    const payload: ClientUseConsumablePayload = { slotIndex };
+    this.room.send(CLIENT_MESSAGE_TYPES.USE_CONSUMABLE, payload);
+    return true;
+  }
+
+  public sendAllocateAttribute(attribute: AllocatableAttributeKeyDTO): boolean {
+    if (!this.isOnline() || !this.room) return false;
+    const payload: ClientAllocateAttributePayload = { attribute };
+    this.room.send(CLIENT_MESSAGE_TYPES.ALLOCATE_ATTRIBUTE, payload);
+    return true;
+  }
+
   public dispose(): void {
     this.disposed = true;
     this.connectGen += 1;
@@ -785,6 +808,26 @@ export class RealtimeClient {
       SERVER_EVENT_TYPES.DUNGEON_ENTRY_RESULT,
       (payload: ServerDungeonEntryResultDTO) => {
         this.callbacks.onDungeonEntryResult?.(payload);
+      },
+    );
+
+    // Task 020-D-PRE — Private Authoritative Recovery, Resource & Progression Sync
+    room.onMessage(
+      SERVER_EVENT_TYPES.PLAYER_LIFE_STATE_SYNC,
+      (payload: ServerPlayerLifeStateSyncDTO) => {
+        this.callbacks.onPlayerLifeStateSync?.(payload);
+      },
+    );
+    room.onMessage(
+      SERVER_EVENT_TYPES.PLAYER_RESOURCE_SYNC,
+      (payload: ServerPlayerResourceSyncDTO) => {
+        this.callbacks.onPlayerResourceSync?.(payload);
+      },
+    );
+    room.onMessage(
+      SERVER_EVENT_TYPES.CHARACTER_PROGRESSION_SYNC,
+      (payload: ServerCharacterProgressionSyncDTO) => {
+        this.callbacks.onCharacterProgressionSync?.(payload);
       },
     );
 

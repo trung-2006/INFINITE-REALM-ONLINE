@@ -9,16 +9,22 @@ import {
   getZoneDefinition,
   isOneTimeWorldInteractable,
   normalizeZoneKey,
+  PLAYER_RECOVERY_CONFIG,
   REALTIME_ROOM_NAME,
   SERVER_EVENT_TYPES,
   TRANSITION_CONSTANTS,
   type CanonicalFloor1ZoneKey,
   type GameplayStateSyncReasonDTO,
+  type PlayerLifeStateSyncReasonDTO,
+  type PlayerResourceSyncReasonDTO,
   type QuestProgressSyncReasonDTO,
+  type ServerCharacterProgressionSyncDTO,
   type ServerDungeonEntryResultDTO,
   type ServerGameplayStateSyncDTO,
   type ServerMapTransferCompleteDTO,
   type ServerMapTransferFailedDTO,
+  type ServerPlayerLifeStateSyncDTO,
+  type ServerPlayerResourceSyncDTO,
   type ServerQuestProgressSyncDTO,
   type ServerRejectEventDTO,
   type WorldRoomOptions,
@@ -522,6 +528,80 @@ export class WorldRoom extends Room<{ state: WorldState }> {
 
       // Task 020-B: Hydrate authoritative Quest state strictly from PostgreSQL on join/reconnect (point-to-point only)
       void this.syncCharacterQuestStateFromDb(simPlayer.characterId, "RECONNECT_HYDRATE");
+
+      // Task 020-D-PRE: Send initial private life-state, resource & progression sync (point-to-point only)
+      const joinNow = Date.now();
+      const respawnZoneName =
+        getZoneDefinition(PLAYER_RECOVERY_CONFIG.RESPAWN_ZONE_KEY)?.name ?? "Sanctuary Plaza";
+      const countdownRem =
+        simPlayer.isDead && simPlayer.respawnAt !== null
+          ? Math.max(0, Number(((simPlayer.respawnAt - joinNow) / 1000).toFixed(1)))
+          : 0;
+      const wasReconnectRespawned =
+        !simPlayer.isDead &&
+        (verified.character.baseStats.currentHp <= 0 || Boolean(verified.character.baseStats.diedAt));
+      const initialLifeReason: PlayerLifeStateSyncReasonDTO = simPlayer.isDead
+        ? "RECONNECT_DEAD"
+        : wasReconnectRespawned
+          ? "RECONNECT_RESPAWNED"
+          : "INITIAL_JOIN";
+      client.send(SERVER_EVENT_TYPES.PLAYER_LIFE_STATE_SYNC, {
+        characterId: simPlayer.characterId,
+        lifeState: simPlayer.isDead ? "DEAD" : "ALIVE",
+        isDead: simPlayer.isDead,
+        diedAt: simPlayer.diedAt,
+        respawnAt: simPlayer.respawnAt,
+        countdownSecondsRemaining: countdownRem,
+        respawnZoneKey: PLAYER_RECOVERY_CONFIG.RESPAWN_ZONE_KEY,
+        respawnZoneName,
+        position: { x: simPlayer.x, y: simPlayer.y, z: simPlayer.z, rotationY: simPlayer.rotY },
+        hp: Math.round(simPlayer.hp),
+        maxHp: simPlayer.finalStats.maxHp,
+        mp: Math.floor(simPlayer.mp),
+        maxMp: simPlayer.finalStats.maxMp,
+        reason: initialLifeReason,
+        timestamp: joinNow,
+      } satisfies ServerPlayerLifeStateSyncDTO);
+
+      client.send(SERVER_EVENT_TYPES.PLAYER_RESOURCE_SYNC, {
+        characterId: simPlayer.characterId,
+        hp: Math.round(simPlayer.hp),
+        maxHp: simPlayer.finalStats.maxHp,
+        mp: Math.floor(simPlayer.mp),
+        maxMp: simPlayer.finalStats.maxMp,
+        isDead: simPlayer.isDead,
+        isRegeneratingHp: simPlayer.isRegeneratingHp,
+        inCombat: false,
+        oocSecondsRemaining: 0,
+        regenRatePerSecond: Number(
+          (simPlayer.finalStats.maxHp * PLAYER_RECOVERY_CONFIG.HP_REGEN_PERCENT_PER_SECOND).toFixed(2),
+        ),
+        reason: "INITIAL_JOIN",
+        timestamp: joinNow,
+      } satisfies ServerPlayerResourceSyncDTO);
+
+      client.send(SERVER_EVENT_TYPES.CHARACTER_PROGRESSION_SYNC, {
+        characterId: simPlayer.characterId,
+        baseStats: {
+          ...simPlayer.baseStats,
+          currentHp: Math.round(simPlayer.hp),
+          currentMp: Math.floor(simPlayer.mp),
+          diedAt: simPlayer.diedAt ? new Date(simPlayer.diedAt).toISOString() : null,
+        },
+        finalStats: simPlayer.finalStats,
+        progression: {
+          level: simPlayer.level,
+          exp: simPlayer.exp,
+          expRequired: verified.character.progression.expRequired,
+          attributePoints: simPlayer.attributePoints,
+          totalKills: verified.character.progression.totalKills,
+          unlockedSkillIds: verified.character.progression.unlockedSkillIds,
+        },
+        inventory: verified.character.inventory,
+        gold: simPlayer.gold,
+        reason: "INITIAL_JOIN",
+        timestamp: joinNow,
+      } satisfies ServerCharacterProgressionSyncDTO);
 
       console.log(
         `[realtime] Authenticated player joined: ${simPlayer.name} (char=${simPlayer.characterId.slice(0, 8)}, instance=${this.instanceKey}, transfer=${Boolean(consumedTransfer)})`,
@@ -1227,15 +1307,265 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       }
     });
 
-    this.onMessage(CLIENT_MESSAGE_TYPES.PLAYER_RESPAWN, (client) => {
+    this.onMessage(CLIENT_MESSAGE_TYPES.PLAYER_RESPAWN, (client, raw) => {
       this.messagesReceived += 1;
       if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.PLAYER_RESPAWN)) {
         this.rejectClient(client, "RATE_LIMITED", "Yêu cầu hồi sinh quá nhanh.");
         return;
       }
-      this.simulation.handlePlayerRespawn(client.sessionId);
+      const parsed = this.validator.validatePlayerRespawn(raw);
+      if (!parsed.ok) {
+        this.rejectClient(client, parsed.code, parsed.message);
+        return;
+      }
+      const res = this.simulation.handlePlayerRespawn(client.sessionId);
+      if (!res.ok) {
+        this.rejectClient(client, res.code, res.message);
+        return;
+      }
       this.syncWorldStateToSchema();
       this.syncPartyStatesFromSimulation();
+    });
+
+    // ==========================================
+    // Task 020-D-PRE — Authoritative Consumables & Attribute Allocation Handlers
+    // ==========================================
+    this.onMessage(CLIENT_MESSAGE_TYPES.USE_CONSUMABLE, (client, raw) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.USE_CONSUMABLE)) {
+        this.rejectClient(client, "RATE_LIMITED", "Sử dụng bình hồi phục quá nhanh.");
+        return;
+      }
+      const parsed = this.validator.validateUseConsumable(raw);
+      if (!parsed.ok) {
+        this.rejectClient(client, parsed.code, parsed.message);
+        return;
+      }
+      const actor = this.simulation.players.get(client.sessionId);
+      if (!actor || !actor.authenticated || !actor.characterId) {
+        this.rejectClient(
+          client,
+          "AUTH_REQUIRED",
+          "Cần đăng nhập nhân vật hợp lệ để sử dụng vật phẩm.",
+        );
+        return;
+      }
+      if (actor.isDead || actor.hp <= 0) {
+        this.rejectClient(
+          client,
+          "PLAYER_DEAD",
+          "Không thể sử dụng bình hồi phục khi nhân vật đã tử trận.",
+        );
+        return;
+      }
+
+      const charId = actor.characterId;
+      const slotIndex = parsed.data.slotIndex;
+      const ctx = createRealtimeTrustedContext(
+        "COLYSEUS_WORLD_ROOM",
+        this.roomId,
+        `use_${charId.slice(0, 8)}_${slotIndex}_${crypto.randomBytes(4).toString("hex")}`,
+      );
+
+      let outcome: Awaited<ReturnType<AuthoritativeGameplaySink["useConsumableInTx"]>> | null = null;
+      void this.persistenceQueue
+        .enqueueAndWait(charId, {
+          eventId: ctx.eventId,
+          label: `USE_CONSUMABLE(slot=${slotIndex})`,
+          execute: async () => {
+            const live = this.simulation.players.get(client.sessionId);
+            if (!live || live.characterId !== charId) return;
+            if (live.isDead || live.hp <= 0) {
+              outcome = {
+                ok: false,
+                code: "PLAYER_DEAD",
+                message: "Không thể sử dụng bình hồi phục khi nhân vật đã tử trận.",
+              };
+              return;
+            }
+            outcome = await this.sink.useConsumableInTx(ctx, {
+              characterId: charId,
+              slotIndex,
+              liveHp: live.hp,
+              liveMp: live.mp,
+            });
+          },
+        })
+        .then(() => {
+          const res = outcome;
+          if (!res) return;
+          if (!res.ok) {
+            this.rejectClient(client, res.code, res.message);
+            return;
+          }
+          const live = this.simulation.players.get(client.sessionId);
+          if (!live || live.characterId !== charId) return;
+
+          const now = Date.now();
+          live.hp = res.hp;
+          live.mp = res.mp;
+          live.baseStats = res.baseStats;
+          live.finalStats = res.finalStats;
+          live.hpRegenCarry = 0;
+          if (live.hp >= live.finalStats.maxHp) {
+            live.isRegeneratingHp = false;
+          }
+          live.lastSyncedHp = Math.round(live.hp);
+          live.lastSyncedMp = Math.floor(live.mp);
+          live.lastSyncedRegen = live.isRegeneratingHp;
+          live.lastResourceSyncAt = now;
+          this.syncWorldStateToSchema();
+          this.syncPartyStatesFromSimulation();
+
+          const oocDelayMs = PLAYER_RECOVERY_CONFIG.HP_REGEN_OOC_DELAY_SECONDS * 1000;
+          const elapsedMs = live.lastCombatAt > 0 ? Math.max(0, now - live.lastCombatAt) : oocDelayMs;
+          const inCombat = live.lastCombatAt > 0 && elapsedMs < oocDelayMs;
+
+          client.send(SERVER_EVENT_TYPES.PLAYER_RESOURCE_SYNC, {
+            characterId: charId,
+            hp: res.hp,
+            maxHp: res.maxHp,
+            mp: res.mp,
+            maxMp: res.maxMp,
+            isDead: live.isDead,
+            isRegeneratingHp: live.isRegeneratingHp,
+            inCombat,
+            oocSecondsRemaining: inCombat ? Number(((oocDelayMs - elapsedMs) / 1000).toFixed(1)) : 0,
+            regenRatePerSecond: Number(
+              (res.maxHp * PLAYER_RECOVERY_CONFIG.HP_REGEN_PERCENT_PER_SECOND).toFixed(2),
+            ),
+            lastUsedItem: {
+              slotIndex: res.slotIndex,
+              itemId: res.itemId,
+              itemName: res.itemName,
+              healedHp: res.healedHp,
+              restoredMp: res.restoredMp,
+            },
+            reason: "CONSUMABLE_USED",
+            timestamp: now,
+          } satisfies ServerPlayerResourceSyncDTO);
+
+          client.send(SERVER_EVENT_TYPES.CHARACTER_PROGRESSION_SYNC, {
+            characterId: charId,
+            baseStats: res.baseStats,
+            finalStats: res.finalStats,
+            progression: res.progression,
+            inventory: res.inventory,
+            gold: res.gold,
+            reason: "CONSUMABLE_USED",
+            timestamp: now,
+          } satisfies ServerCharacterProgressionSyncDTO);
+        })
+        .catch(() => {
+          this.rejectClient(client, "CONSUMABLE_ERROR", "Không thể sử dụng vật phẩm lúc này.");
+        });
+    });
+
+    this.onMessage(CLIENT_MESSAGE_TYPES.ALLOCATE_ATTRIBUTE, (client, raw) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.ALLOCATE_ATTRIBUTE)) {
+        this.rejectClient(client, "RATE_LIMITED", "Thao tác cộng điểm thuộc tính quá nhanh.");
+        return;
+      }
+      const parsed = this.validator.validateAllocateAttribute(raw);
+      if (!parsed.ok) {
+        this.rejectClient(client, parsed.code, parsed.message);
+        return;
+      }
+      const actor = this.simulation.players.get(client.sessionId);
+      if (!actor || !actor.authenticated || !actor.characterId) {
+        this.rejectClient(
+          client,
+          "AUTH_REQUIRED",
+          "Cần đăng nhập nhân vật hợp lệ để cộng điểm thuộc tính.",
+        );
+        return;
+      }
+
+      const charId = actor.characterId;
+      const attribute = parsed.data.attribute;
+      const ctx = createRealtimeTrustedContext(
+        "COLYSEUS_WORLD_ROOM",
+        this.roomId,
+        `attr_${charId.slice(0, 8)}_${attribute}_${crypto.randomBytes(4).toString("hex")}`,
+      );
+
+      let outcome: Awaited<ReturnType<AuthoritativeGameplaySink["allocateAttributeInTx"]>> | null = null;
+      void this.persistenceQueue
+        .enqueueAndWait(charId, {
+          eventId: ctx.eventId,
+          label: `ALLOCATE_ATTRIBUTE(${attribute})`,
+          execute: async () => {
+            const live = this.simulation.players.get(client.sessionId);
+            if (!live || live.characterId !== charId) return;
+            outcome = await this.sink.allocateAttributeInTx(ctx, {
+              characterId: charId,
+              attribute,
+              liveHp: live.hp,
+              liveMp: live.mp,
+            });
+          },
+        })
+        .then(() => {
+          const res = outcome;
+          if (!res) return;
+          if (!res.ok) {
+            this.rejectClient(client, res.code, res.message);
+            return;
+          }
+          const live = this.simulation.players.get(client.sessionId);
+          if (!live || live.characterId !== charId) return;
+
+          const now = Date.now();
+          // Synchronize BOTH PostgreSQL (committed above) AND live SimPlayer in RAM immediately!
+          live.baseStats = res.baseStats;
+          live.finalStats = res.finalStats;
+          live.attributePoints = res.progression.attributePoints;
+          live.level = res.progression.level;
+          live.exp = res.progression.exp;
+          live.hp = Math.min(live.hp, res.finalStats.maxHp);
+          live.mp = Math.min(live.mp, res.finalStats.maxMp);
+          live.lastSyncedHp = Math.round(live.hp);
+          live.lastSyncedMp = Math.floor(live.mp);
+          live.lastResourceSyncAt = now;
+          this.syncWorldStateToSchema();
+          this.syncPartyStatesFromSimulation();
+
+          client.send(SERVER_EVENT_TYPES.CHARACTER_PROGRESSION_SYNC, {
+            characterId: charId,
+            baseStats: res.baseStats,
+            finalStats: res.finalStats,
+            progression: res.progression,
+            gold: res.gold,
+            allocatedAttribute: res.allocatedAttribute,
+            reason: "ATTRIBUTE_ALLOCATED",
+            timestamp: now,
+          } satisfies ServerCharacterProgressionSyncDTO);
+
+          const oocDelayMs = PLAYER_RECOVERY_CONFIG.HP_REGEN_OOC_DELAY_SECONDS * 1000;
+          const elapsedMs = live.lastCombatAt > 0 ? Math.max(0, now - live.lastCombatAt) : oocDelayMs;
+          const inCombat = live.lastCombatAt > 0 && elapsedMs < oocDelayMs;
+
+          client.send(SERVER_EVENT_TYPES.PLAYER_RESOURCE_SYNC, {
+            characterId: charId,
+            hp: Math.round(live.hp),
+            maxHp: live.finalStats.maxHp,
+            mp: Math.floor(live.mp),
+            maxMp: live.finalStats.maxMp,
+            isDead: live.isDead,
+            isRegeneratingHp: live.isRegeneratingHp,
+            inCombat,
+            oocSecondsRemaining: inCombat ? Number(((oocDelayMs - elapsedMs) / 1000).toFixed(1)) : 0,
+            regenRatePerSecond: Number(
+              (live.finalStats.maxHp * PLAYER_RECOVERY_CONFIG.HP_REGEN_PERCENT_PER_SECOND).toFixed(2),
+            ),
+            reason: "ATTRIBUTE_ALLOCATED",
+            timestamp: now,
+          } satisfies ServerPlayerResourceSyncDTO);
+        })
+        .catch(() => {
+          this.rejectClient(client, "ATTRIBUTE_ALLOC_ERROR", "Không thể cộng điểm thuộc tính lúc này.");
+        });
     });
 
     // ==========================================
@@ -2786,9 +3116,169 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         break;
       }
 
-      case "PLAYER_DIED":
-        this.broadcast(SERVER_EVENT_TYPES.PROGRESSION_SYNC, ev);
+      case "PLAYER_DIED": {
+        if (ev.dungeonFailed && ev.instanceClosed && ev.simulationInstanceId) {
+          sharedPartyDungeonRecoveryService.notifySessionClosed(ev.simulationInstanceId);
+          if (ev.partyId) {
+            const updatedParty = this.partyManager.setPartyDungeonState(ev.partyId, "", "", false);
+            if (updatedParty) this.sendPartyStateToMembers(updatedParty);
+          }
+        }
+        if (ev.authenticated && ev.characterId) {
+          const ctx = createRealtimeTrustedContext(
+            ev.dungeonFailed ? "COLYSEUS_DUNGEON_ROOM" : "COLYSEUS_WORLD_ROOM",
+            this.roomId,
+            ev.eventId,
+          );
+          this.persistenceQueue.enqueue(ev.characterId, {
+            eventId: ev.eventId,
+            label: `PLAYER_DIED(${ev.characterId.slice(0, 8)})`,
+            execute: async () => {
+              await this.sink.persistPlayerDeath(ctx, {
+                characterId: ev.characterId,
+                diedAtMs: ev.diedAt,
+                dungeonFailed: ev.dungeonFailed,
+                dbInstanceId: ev.dbInstanceId,
+                simulationInstanceId: ev.simulationInstanceId,
+                instanceClosed: ev.instanceClosed,
+              });
+              if (ev.dungeonFailed) {
+                await this.emitGameplayStateFromDb(ev.characterId, "DUNGEON_EXITED");
+              }
+            },
+          });
+        }
+        const deadPlayer = this.simulation.players.get(ev.sessionId);
+        const targetClient = this.clients.find((c) => c.sessionId === ev.sessionId);
+        const respawnZoneName =
+          getZoneDefinition(PLAYER_RECOVERY_CONFIG.RESPAWN_ZONE_KEY)?.name ?? "Sanctuary Plaza";
+        if (targetClient && deadPlayer) {
+          targetClient.send(SERVER_EVENT_TYPES.PLAYER_LIFE_STATE_SYNC, {
+            characterId: ev.characterId,
+            lifeState: "DEAD",
+            isDead: true,
+            diedAt: ev.diedAt,
+            respawnAt: ev.respawnAt,
+            countdownSecondsRemaining: PLAYER_RECOVERY_CONFIG.RESPAWN_COUNTDOWN_SECONDS,
+            respawnZoneKey: PLAYER_RECOVERY_CONFIG.RESPAWN_ZONE_KEY,
+            respawnZoneName,
+            position: {
+              x: deadPlayer.x,
+              y: deadPlayer.y,
+              z: deadPlayer.z,
+              rotationY: deadPlayer.rotY,
+            },
+            hp: 0,
+            maxHp: deadPlayer.finalStats.maxHp,
+            mp: Math.floor(deadPlayer.mp),
+            maxMp: deadPlayer.finalStats.maxMp,
+            killerName: ev.killerName,
+            dungeonFailed: ev.dungeonFailed,
+            reason: "PLAYER_DIED",
+            timestamp: ev.timestamp,
+          } satisfies ServerPlayerLifeStateSyncDTO);
+
+          targetClient.send(SERVER_EVENT_TYPES.PLAYER_RESOURCE_SYNC, {
+            characterId: ev.characterId,
+            hp: 0,
+            maxHp: deadPlayer.finalStats.maxHp,
+            mp: Math.floor(deadPlayer.mp),
+            maxMp: deadPlayer.finalStats.maxMp,
+            isDead: true,
+            isRegeneratingHp: false,
+            inCombat: true,
+            oocSecondsRemaining: PLAYER_RECOVERY_CONFIG.HP_REGEN_OOC_DELAY_SECONDS,
+            regenRatePerSecond: 0,
+            reason: "COMBAT_DAMAGE",
+            timestamp: ev.timestamp,
+          } satisfies ServerPlayerResourceSyncDTO);
+        }
         break;
+      }
+
+      case "PLAYER_RESPAWNED": {
+        if (ev.authenticated && ev.characterId) {
+          const ctx = createRealtimeTrustedContext("COLYSEUS_WORLD_ROOM", this.roomId, ev.eventId);
+          this.persistenceQueue.enqueue(ev.characterId, {
+            eventId: ev.eventId,
+            label: `PLAYER_RESPAWNED(${ev.characterId.slice(0, 8)})`,
+            execute: () =>
+              this.sink.persistPlayerRespawn(ctx, {
+                characterId: ev.characterId,
+                mapId: ev.mapId,
+                zoneId: ev.zoneId,
+                x: ev.x,
+                y: ev.y,
+                z: ev.z,
+                rotY: ev.rotY,
+                hp: ev.hp,
+                mp: ev.mp,
+              }),
+          });
+        }
+        const respawnClient = this.clients.find((c) => c.sessionId === ev.sessionId);
+        const respawnZoneName =
+          getZoneDefinition(PLAYER_RECOVERY_CONFIG.RESPAWN_ZONE_KEY)?.name ?? "Sanctuary Plaza";
+        if (respawnClient) {
+          respawnClient.send(SERVER_EVENT_TYPES.PLAYER_LIFE_STATE_SYNC, {
+            characterId: ev.characterId,
+            lifeState: "ALIVE",
+            isDead: false,
+            diedAt: null,
+            respawnAt: null,
+            countdownSecondsRemaining: 0,
+            respawnZoneKey: ev.respawnZoneKey,
+            respawnZoneName,
+            position: { x: ev.x, y: ev.y, z: ev.z, rotationY: ev.rotY },
+            hp: ev.hp,
+            maxHp: ev.maxHp,
+            mp: ev.mp,
+            maxMp: ev.maxMp,
+            dungeonFailed: false,
+            reason: ev.reason,
+            timestamp: ev.timestamp,
+          } satisfies ServerPlayerLifeStateSyncDTO);
+
+          respawnClient.send(SERVER_EVENT_TYPES.PLAYER_RESOURCE_SYNC, {
+            characterId: ev.characterId,
+            hp: ev.hp,
+            maxHp: ev.maxHp,
+            mp: ev.mp,
+            maxMp: ev.maxMp,
+            isDead: false,
+            isRegeneratingHp: false,
+            inCombat: false,
+            oocSecondsRemaining: 0,
+            regenRatePerSecond: Number(
+              (ev.maxHp * PLAYER_RECOVERY_CONFIG.HP_REGEN_PERCENT_PER_SECOND).toFixed(2),
+            ),
+            reason: "RESPAWN",
+            timestamp: ev.timestamp,
+          } satisfies ServerPlayerResourceSyncDTO);
+        }
+        break;
+      }
+
+      case "PLAYER_RESOURCE_CHANGED": {
+        const resClient = this.clients.find((c) => c.sessionId === ev.sessionId);
+        if (resClient) {
+          resClient.send(SERVER_EVENT_TYPES.PLAYER_RESOURCE_SYNC, {
+            characterId: ev.characterId,
+            hp: ev.hp,
+            maxHp: ev.maxHp,
+            mp: ev.mp,
+            maxMp: ev.maxMp,
+            isDead: ev.isDead,
+            isRegeneratingHp: ev.isRegeneratingHp,
+            inCombat: ev.inCombat,
+            oocSecondsRemaining: ev.oocSecondsRemaining,
+            regenRatePerSecond: ev.regenRatePerSecond,
+            reason: ev.reason as PlayerResourceSyncReasonDTO,
+            timestamp: ev.timestamp,
+          } satisfies ServerPlayerResourceSyncDTO);
+        }
+        break;
+      }
     }
   }
 
@@ -2988,18 +3478,45 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       const activeInst = live?.dungeonInstanceId
         ? this.simulation.dungeonSim.getInstance(live.dungeonInstanceId)
         : undefined;
-      const snap = await this.sink.loadCharacterQuestAndProgression(characterId, {
-        worldEntered: true,
-        activeDungeonInstanceId: live?.dungeonInstanceId || null,
-        bossDefeatedInActiveRun: Boolean(activeInst?.bossDefeated),
-      });
+      const [snap, liveStats] = await Promise.all([
+        this.sink.loadCharacterQuestAndProgression(characterId, {
+          worldEntered: true,
+          activeDungeonInstanceId: live?.dungeonInstanceId || null,
+          bossDefeatedInActiveRun: Boolean(activeInst?.bossDefeated),
+        }),
+        this.sink.loadCharacterLiveStatsAndInventory(characterId),
+      ]);
       if (!snap) return;
       if (live && live.characterId === characterId) {
         live.level = snap.level;
         live.exp = snap.exp;
         live.attributePoints = snap.attributePoints;
         live.gold = snap.gold;
+        if (liveStats) {
+          live.baseStats = liveStats.baseStats;
+          live.finalStats = liveStats.finalStats;
+          live.equippedItemIds = [...liveStats.equippedItemIds];
+          live.hp = Math.min(live.hp, liveStats.finalStats.maxHp);
+          live.mp = Math.min(live.mp, liveStats.finalStats.maxMp);
+        }
         this.syncWorldStateToSchema();
+      }
+      if (liveStats) {
+        const now = Date.now();
+        this.sendToCharacter(characterId, SERVER_EVENT_TYPES.CHARACTER_PROGRESSION_SYNC, {
+          characterId,
+          baseStats: {
+            ...liveStats.baseStats,
+            currentHp: live ? Math.round(live.hp) : liveStats.baseStats.currentHp,
+            currentMp: live ? Math.floor(live.mp) : liveStats.baseStats.currentMp,
+          },
+          finalStats: liveStats.finalStats,
+          progression: liveStats.progression,
+          inventory: liveStats.inventory,
+          gold: liveStats.gold,
+          reason: "CHARACTER_STATE_SYNC",
+          timestamp: now,
+        } satisfies ServerCharacterProgressionSyncDTO);
       }
       const dto: ServerQuestProgressSyncDTO = {
         characterId,

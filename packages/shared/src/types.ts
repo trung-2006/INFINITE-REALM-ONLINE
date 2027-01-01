@@ -216,6 +216,7 @@ export interface PersistedBaseStatsDTO {
   readonly dex: number;
   readonly currentHp: number;
   readonly currentMp: number;
+  readonly diedAt?: string | null;
 }
 
 export interface ComputedFinalStatsDTO {
@@ -758,5 +759,97 @@ export interface ServerDungeonEntryResultDTO {
   readonly message: string;
   readonly unlockStatus?: DungeonUnlockStatusDTO;
   readonly gameplayState?: AuthoritativeGameplayStateSnapshotDTO;
+  readonly timestamp: number;
+}
+
+// ==========================================
+// Task 020-D-PRE — Core Gameplay Recovery, Potions & Attribute Allocation DTOs
+// ==========================================
+
+export type AllocatableAttributeKeyDTO = "str" | "vit" | "agi" | "dex";
+
+export interface ClientUseConsumablePayload {
+  readonly slotIndex: number;
+}
+
+export interface ClientAllocateAttributePayload {
+  readonly attribute: AllocatableAttributeKeyDTO;
+}
+
+export type PlayerLifeStateSyncReasonDTO =
+  | "INITIAL_JOIN"
+  | "PLAYER_DIED"
+  | "PLAYER_RESPAWNED"
+  | "RECONNECT_DEAD"
+  | "RECONNECT_RESPAWNED";
+
+export interface ServerPlayerLifeStateSyncDTO {
+  readonly characterId: string;
+  readonly lifeState: "ALIVE" | "DEAD";
+  readonly isDead: boolean;
+  readonly diedAt: number | null;
+  readonly respawnAt: number | null;
+  readonly countdownSecondsRemaining: number;
+  readonly respawnZoneKey: string;
+  readonly respawnZoneName: string;
+  readonly position: { readonly x: number; readonly y: number; readonly z: number; readonly rotationY: number };
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly mp: number;
+  readonly maxMp: number;
+  readonly killerName?: string;
+  readonly dungeonFailed?: boolean;
+  readonly reason: PlayerLifeStateSyncReasonDTO;
+  readonly timestamp: number;
+}
+
+export type PlayerResourceSyncReasonDTO =
+  | "INITIAL_JOIN"
+  | "COMBAT_DAMAGE"
+  | "OOC_HP_REGEN"
+  | "MP_REGEN"
+  | "CONSUMABLE_USED"
+  | "RESPAWN"
+  | "ATTRIBUTE_ALLOCATED"
+  | "CHARACTER_STATE_SYNC";
+
+export interface ServerPlayerResourceSyncDTO {
+  readonly characterId: string;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly mp: number;
+  readonly maxMp: number;
+  readonly isDead: boolean;
+  readonly isRegeneratingHp: boolean;
+  readonly inCombat: boolean;
+  readonly oocSecondsRemaining: number;
+  readonly regenRatePerSecond: number;
+  readonly lastUsedItem?: {
+    readonly slotIndex: number;
+    readonly itemId: string;
+    readonly itemName: string;
+    readonly healedHp: number;
+    readonly restoredMp: number;
+  };
+  readonly reason: PlayerResourceSyncReasonDTO;
+  readonly timestamp: number;
+}
+
+export type CharacterProgressionSyncReasonDTO =
+  | "INITIAL_JOIN"
+  | "ATTRIBUTE_ALLOCATED"
+  | "CONSUMABLE_USED"
+  | "LEVEL_UP"
+  | "CHARACTER_STATE_SYNC";
+
+export interface ServerCharacterProgressionSyncDTO {
+  readonly characterId: string;
+  readonly baseStats: PersistedBaseStatsDTO;
+  readonly finalStats: ComputedFinalStatsDTO;
+  readonly progression: PersistedProgressionDTO;
+  readonly inventory?: PersistedInventoryDTO;
+  readonly gold?: number;
+  readonly allocatedAttribute?: AllocatableAttributeKeyDTO;
+  readonly reason: CharacterProgressionSyncReasonDTO;
   readonly timestamp: number;
 }

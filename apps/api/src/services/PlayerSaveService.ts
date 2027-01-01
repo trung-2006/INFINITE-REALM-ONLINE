@@ -275,7 +275,7 @@ export class PlayerSaveService {
         record.stats,
         record.equipments.map((e) => e.itemId),
       );
-      if (record.stats.currentHp <= 0) {
+      if (record.stats.currentHp <= 0 || record.stats.diedAt !== null) {
         throw new AppError(409, "PLAYER_DEAD", "Không thể dùng vật phẩm khi nhân vật đã DEAD.");
       }
 

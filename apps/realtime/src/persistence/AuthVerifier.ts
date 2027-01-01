@@ -139,6 +139,7 @@ export class AuthVerifier {
         dex: record.stats.dex,
         currentHp: Math.min(finalStats.maxHp, record.stats.currentHp),
         currentMp: Math.min(finalStats.maxMp, record.stats.currentMp),
+        diedAt: record.stats.diedAt ? record.stats.diedAt.toISOString() : null,
       },
       finalStats,
       progression: {

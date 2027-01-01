@@ -1,0 +1,44 @@
+{
+  "task": "020-D-PRE",
+  "suite": "chrome_gpu_2client_e2e",
+  "timestamp": "2027-01-01T11:44:17.449Z",
+  "gpuRenderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "fps": 2,
+  "consoleErrors": 0,
+  "pageErrors": 0,
+  "passed": 5,
+  "failed": 0,
+  "total": 5,
+  "results": [
+    {
+      "id": "E2E01",
+      "name": "Attribute Allocation (5->0, Zero Reset, PG Persisted)",
+      "pass": true,
+      "detail": "UI pts 5->0, STR 10->15, DMG 25->30, disabled=true, PG pts=0 STR=15"
+    },
+    {
+      "id": "E2E02",
+      "name": "Health & Mana Potions in ONLINE Mode (No 1-Frame Revert, PG Synced)",
+      "pass": true,
+      "detail": "HP 61->100, MP 76->100, HealthPot 3->2(PG=2), ManaPot 3->2(PG=2)"
+    },
+    {
+      "id": "E2E03",
+      "name": "Out-of-Combat HP Regeneration (2%/s Climbing + HUD Indicator)",
+      "pass": true,
+      "detail": "HP 64->73/100, isRegen=true, rate=2/s, badge=\"✦ +2.0/s\""
+    },
+    {
+      "id": "E2E04",
+      "name": "Overworld Fatal Hit -> 5s Countdown + Dead Lock -> Auto-Respawn Sanctuary Plaza (0,0,-7)",
+      "pass": true,
+      "detail": "killer=Forest Wolf, countdown=\"Hồi sinh tại Sanctuary Plaza sau 2.4s\", deadMove=0.00m, respawn=(0.0,-7.0), HP=100/100, postRespawnMove=4.37m"
+    },
+    {
+      "id": "E2E05",
+      "name": "Reload Persistence + 2-Client Isolation + Real GPU Telemetry (0 Errors)",
+      "pass": true,
+      "detail": "Reload A: pts=0 STR=15 pots=2/2; Client B: online=2 STR=10 isolated=true; GPU=\"ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)\" FPS=2 errors=0/0"
+    }
+  ]
+}

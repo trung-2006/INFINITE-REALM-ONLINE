@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { PLAYER_RECOVERY_CONFIG } from "@infinite-realm/shared";
 import {
   PROGRESSION_RULES,
   SIM_SKILL_BY_SLOT,
@@ -34,7 +35,7 @@ export class SkillSimulation {
     this.eventBus = eventBus;
   }
 
-  public tickPlayerResources(player: SimPlayer, dt: number): void {
+  public tickPlayerResources(player: SimPlayer, dt: number, nowMs = Date.now()): void {
     if (player.attackCooldownRemaining > 0) {
       player.attackCooldownRemaining = Math.max(0, player.attackCooldownRemaining - dt);
     }
@@ -46,11 +47,44 @@ export class SkillSimulation {
     if (player.battleFocusRemaining > 0) {
       player.battleFocusRemaining = Math.max(0, player.battleFocusRemaining - dt);
     }
-    if (!player.isDead && player.mp < player.finalStats.maxMp) {
+
+    // Strictly disable HP and MP regeneration while DEAD (Task 020-D-PRE)
+    if (player.isDead || player.hp <= 0) {
+      player.isRegeneratingHp = false;
+      player.hpRegenCarry = 0;
+      return;
+    }
+
+    if (player.mp < player.finalStats.maxMp) {
       player.mp = Math.min(
         player.finalStats.maxMp,
         player.mp + PROGRESSION_RULES.mpRegenPerSecond * dt,
       );
+    }
+
+    // Out-of-Combat HP Regeneration: 2% Max HP / s after 8s with no damage taken OR dealt (dt-independent)
+    const oocDelayMs = PLAYER_RECOVERY_CONFIG.HP_REGEN_OOC_DELAY_SECONDS * 1000;
+    const elapsedSinceCombatMs =
+      player.lastCombatAt > 0 ? Math.max(0, nowMs - player.lastCombatAt) : Number.POSITIVE_INFINITY;
+
+    if (elapsedSinceCombatMs >= oocDelayMs && player.hp < player.finalStats.maxHp) {
+      player.isRegeneratingHp = true;
+      const healDelta =
+        player.finalStats.maxHp * PLAYER_RECOVERY_CONFIG.HP_REGEN_PERCENT_PER_SECOND * dt;
+      player.hpRegenCarry += healDelta;
+      const wholeHeal = Math.floor(player.hpRegenCarry + 1e-9);
+      if (wholeHeal >= 1) {
+        player.hp = Math.min(player.finalStats.maxHp, player.hp + wholeHeal);
+        player.hpRegenCarry = Math.max(0, player.hpRegenCarry - wholeHeal);
+      }
+      if (player.hp >= player.finalStats.maxHp) {
+        player.hp = player.finalStats.maxHp;
+        player.hpRegenCarry = 0;
+        player.isRegeneratingHp = false;
+      }
+    } else {
+      player.isRegeneratingHp = false;
+      player.hpRegenCarry = 0;
     }
   }
 

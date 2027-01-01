@@ -116,6 +116,7 @@ export class PlayerLoadService {
       dex: PROGRESSION_RULES.initialStats.dex,
       currentHp: 100,
       currentMp: PROGRESSION_RULES.maxMp,
+      diedAt: null,
     };
     const prog = record.progression ?? {
       level: 1,
@@ -152,6 +153,7 @@ export class PlayerLoadService {
         dex: stats.dex,
         currentHp: clampedHp,
         currentMp: clampedMp,
+        diedAt: stats.diedAt ? stats.diedAt.toISOString() : null,
       },
       finalStats,
       progression: {
