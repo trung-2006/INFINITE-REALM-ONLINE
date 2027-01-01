@@ -1,6 +1,6 @@
 # DEVELOPMENT STATUS — INFINITE REALM ONLINE
 
-- **Cập nhật lần cuối:** 2026-12-31
+- **Cập nhật lần cuối:** 2027-01-01
 - **Đường dẫn chính thức:** `C:\Projects\INFINITE-REALM-ONLINE` (Game Director phê duyệt Phương án 2; máy không có ổ `D:`)
 - **Ghi chú chuyển đường dẫn:** Toàn bộ project nằm tại đường dẫn chính thức `C:\Projects\INFINITE-REALM-ONLINE`. Thư mục cũ `C:\Users\Admin\.gemini\antigravity\scratch\INFINITE-REALM-ONLINE` chỉ còn bản gốc `docs/PROJECT_AUDIT.md` và được giữ nguyên chưa xóa.
 
@@ -50,6 +50,7 @@
 | Task 019-HF | Atmosphere Transition & Indoor Weather Integration | **Completed / Accepted** | Game Director đã nghiệm thu (`0c0bee62`); chuyển đổi Day/Night & Weather mượt độc lập FPS (`1 - e^(-k*dt)`, diff `0.00000`), runtime API `setAtmosphereIndoorOverride(isIndoor)` (`docs/TASK_019HF_REPORT.md`) |
 | Task 019-I | World Interaction & Exploration System | **Hardened in 019-I-HF** | Hệ thống World Interaction & Exploration tái sử dụng 100 Floor (`packages/shared/src/world/worldInteractables.ts`, `apps/web/src/game/interaction/`, `apps/realtime/src/simulation/WorldInteractionSimulation.ts`, bảng PostgreSQL `player_world_discoveries`), 16 đối tượng Floor 1 trên 4 biome (`docs/TASK_019I_REPORT.md`) |
 | Task 019-I-HF | World Interaction Security & Persistence Hardening | **Chờ nghiệm thu** | Gia cố 3 lỗ hổng bảo mật & persistence của Task 019-I: (1) Gather lifecycle 1-active-per-session (`Start A → Start B` nhả A → `AVAILABLE`, tự nhả khi chết/disconnect/evict/vào Dungeon/vượt range/timeout `12s`); (2) Cổng hydration readiness `discoveryReady` + retry có giới hạn (`DISCOVERY_NOT_READY`, không cho bypass qua sync, chống race reconnect mở trùng rương); (3) Chính sách strict atomic `INVENTORY_FULL` (`planMultiItemInventoryPlacement` tiền kiểm tra đa vật phẩm + 2-pha `prepare → PostgreSQL $transaction → commit/rollback` qua `PersistenceQueue.enqueueAndWait`, 0 silent discard, 0 mất rương, 0 lệch client/DB); **15/15** unit/DB + **5/5** browser/MP PASS, **10/10** & **8/8** 019-I PASS, full regression PASS (gồm `014-A`, `012–013`, `015-A`, `017–018`, `019-E/F/G/H/HF`), 20-cycle post-GC **0 leak** (`+0.53 MB`), 5/5 build/typecheck, Graphify **0 import cycles** (`docs/TASK_019I_HF_REPORT.md`, `docs/evidence/task019i-hf/`) |
+| Task 020-A | Floor 1 Gameplay Integration Architecture | **Chờ nghiệm thu** | Kiểm toán toàn diện 22 hệ thống & thiết kế kiến trúc tích hợp Floor 1 Vertical Slice (chỉ tài liệu kiến trúc, 0 sửa runtime): luồng 18 bước end-to-end, lớp nối Quest-to-Gameplay (8 objective types không viết lại Task 012), máy trạng thái 10 bước server-derived (`INITIALIZING` → `BOSS_DEFEATED`), hợp đồng Shared DTO/REST/Colyseus/Persistence/Idempotency/MP, phân tích 8 gaps thực tế (`G1`–`G8` gồm lệch NPC ID/tọa độ, triplicated catalog, thiếu hook Gather/Discovery/Boss→Quest & cổng `DUNGEON_UNLOCKED`), lộ trình `020-B`→`020-E`; Graphify `5,300` nodes / `0` import cycles / `0` boundary violations, `5/5` build/typecheck PASS (`docs/TASK_020A_INTEGRATION_ARCHITECTURE.md`, `docs/TASK_020A_GAMEPLAY_FLOW.md`, `docs/TASK_020A_EVENT_CONTRACTS.md`, `docs/TASK_020A_GAP_ANALYSIS.md`, `docs/TASK_020A_IMPLEMENTATION_ROADMAP.md`, `docs/TASK_020A_REPORT.md`) |
 
 ---
 
@@ -103,4 +104,4 @@
 2. Game Director kiểm tra và nghiệm thu **Task 019-C-HF** (`docs/TASK_019C_HF_AUDIT.md`, `docs/TASK_019C_HF_DESIGN.md`, `docs/TASK_019C_HF_REPORT.md`, `docs/evidence/task019c-hf/`).
 3. Game Director kiểm tra và nghiệm thu **Task 019-D-PRE** (`docs/world/*`, `docs/TASK_019D_PRE_REPORT.md`).
 4. Game Director kiểm tra và nghiệm thu **Task 019-I & Task 019-I-HF** (`docs/TASK_019I_REPORT.md`, `docs/TASK_019I_HF_REPORT.md`, `docs/evidence/task019i-hf/`).
-5. Chờ chỉ đạo chính thức cho **Task 020** (không tự triển khai trước khi Task 019-I / 019-I-HF được nghiệm thu).
+5. Game Director kiểm tra và nghiệm thu **Task 020-A** (`docs/TASK_020A_INTEGRATION_ARCHITECTURE.md`, `docs/TASK_020A_GAMEPLAY_FLOW.md`, `docs/TASK_020A_EVENT_CONTRACTS.md`, `docs/TASK_020A_GAP_ANALYSIS.md`, `docs/TASK_020A_IMPLEMENTATION_ROADMAP.md`, `docs/TASK_020A_REPORT.md`) trước khi mở **Task 020-B**.
