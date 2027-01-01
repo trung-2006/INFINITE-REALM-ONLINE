@@ -44,7 +44,50 @@ export class PersistenceQueue {
     this.chains.set(partitionKey, next);
   }
 
+  /**
+   * Enqueues a job in strict per-character FIFO order and returns a Promise that resolves
+   * ONLY after the PostgreSQL transaction commits, or rejects with the exact error
+   * (e.g. PermanentPersistenceError("INVENTORY_FULL") or dead-letter failure).
+   */
+  public enqueueAndWait(partitionKey: string, job: QueuedJob): Promise<void> {
+    this.enqueued += 1;
+    this.pending += 1;
+
+    const prev = this.chains.get(partitionKey) ?? Promise.resolve();
+    let resolveResult!: () => void;
+    let rejectResult!: (err: unknown) => void;
+    const outcome = new Promise<void>((res, rej) => {
+      resolveResult = res;
+      rejectResult = rej;
+    });
+
+    const next = prev
+      .catch(() => {})
+      .then(async () => {
+        try {
+          await this.runWithRetryStrict(job);
+          resolveResult();
+        } catch (err) {
+          rejectResult(err);
+        }
+      })
+      .finally(() => {
+        this.pending = Math.max(0, this.pending - 1);
+      });
+
+    this.chains.set(partitionKey, next);
+    return outcome;
+  }
+
   private async runWithRetry(job: QueuedJob): Promise<void> {
+    try {
+      await this.runWithRetryStrict(job);
+    } catch {
+      // Already logged & accounted for in metrics
+    }
+  }
+
+  private async runWithRetryStrict(job: QueuedJob): Promise<void> {
     let attempt = 0;
     while (attempt <= this.maxRetries) {
       try {
@@ -58,7 +101,7 @@ export class PersistenceQueue {
             `[realtime:persistence] Permanent failure (${job.label}, eventId=${job.eventId}): ${err.code} — ${err.message}`,
           );
           job.onPermanentError?.(err);
-          return;
+          throw err;
         }
 
         attempt += 1;
@@ -68,7 +111,7 @@ export class PersistenceQueue {
             `[realtime:persistence] DEAD-LETTER after ${this.maxRetries} retries (${job.label}, eventId=${job.eventId}):`,
             err instanceof Error ? err.message : err,
           );
-          return;
+          throw err;
         }
 
         this.retried += 1;

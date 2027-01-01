@@ -20,6 +20,7 @@ import { GameplayEventBus } from "../events/GameplayEventBus.js";
 import {
   AuthoritativeGameplaySink,
   createRealtimeTrustedContext,
+  PermanentPersistenceError,
 } from "../persistence/AuthoritativeGameplaySink.js";
 import { AuthVerifier } from "../persistence/AuthVerifier.js";
 import { PersistenceQueue } from "../persistence/PersistenceQueue.js";
@@ -93,6 +94,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
 
   private readonly characterToSession = new Map<string, string>();
   private readonly evictedTransferSessions = new Set<string>();
+  private readonly discoveryHydrationInFlight = new Set<string>();
   private messagesReceived = 0;
   private messagesRejected = 0;
 
@@ -162,6 +164,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           this.evictedTransferSessions.add(expectedSessionId);
         }
         const oldClient = this.clients.find((cl) => cl.sessionId === expectedSessionId);
+        const releasedNode = this.worldInteractionSim.removeSession(expectedSessionId);
+        if (releasedNode) {
+          this.broadcast(SERVER_EVENT_TYPES.WORLD_INTERACTABLE_STATE, { nodes: [releasedNode] });
+        }
         this.simulation.removePlayer(expectedSessionId);
         this.rateLimiter.clearSession(expectedSessionId);
         this.state.players.delete(expectedSessionId);
@@ -192,7 +198,16 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (this.partyTickAccumulatorMs >= 500) {
         this.partyTickAccumulatorMs = 0;
         this.processPartyMaintenanceTick();
-        const changedNodes = this.worldInteractionSim.tick(Date.now());
+        const changedNodes = this.worldInteractionSim.tick(Date.now(), (sessionId) => {
+          const p = this.simulation.players.get(sessionId);
+          if (!p) return null;
+          return {
+            x: p.x,
+            z: p.z,
+            alive: !p.isDead,
+            inDungeon: Boolean(p.dungeonInstanceId),
+          };
+        });
         if (changedNodes.length > 0) {
           this.broadcast(SERVER_EVENT_TYPES.WORLD_INTERACTABLE_STATE, { nodes: changedNodes });
         }
@@ -368,39 +383,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         console.warn("[realtime] Guild presence load failed:", err instanceof Error ? err.message : String(err));
       });
 
-      // Task 019-I: Hydrate persisted World Exploration & Discovery state from PostgreSQL
-      void prisma.playerWorldDiscovery
-        .findMany({
-          where: { characterId: simPlayer.characterId },
-          orderBy: { firstClaimedAt: "asc" },
-        })
-        .then((rows) => {
-          this.worldInteractionSim.hydrateCharacterDiscoveries(
-            simPlayer.characterId,
-            rows.map((r) => ({
-              interactableId: r.interactableId,
-              floorId: r.floorId,
-              mapId: r.mapId,
-              zoneId: r.zoneId,
-              kind: r.kind,
-              count: r.count,
-              firstClaimedAt: r.firstClaimedAt.toISOString(),
-            })),
-          );
-          client.send(
-            SERVER_EVENT_TYPES.WORLD_DISCOVERY_SYNC,
-            this.worldInteractionSim.getDiscoveryProgress(simPlayer.characterId),
-          );
-          client.send(SERVER_EVENT_TYPES.WORLD_INTERACTABLE_STATE, {
-            nodes: this.worldInteractionSim.getAllNodeSnapshots(),
-          });
-        })
-        .catch((err) => {
-          console.warn(
-            "[realtime] World discovery hydration failed:",
-            err instanceof Error ? err.message : String(err),
-          );
-        });
+      // Task 019-I / 019-I-HF: Mark discovery pending and hydrate strictly from PostgreSQL with bounded retry
+      this.worldInteractionSim.markCharacterHydrationPending(simPlayer.characterId);
+      void this.hydratePlayerDiscoveriesWithRetry(client, simPlayer.characterId, 3);
 
       console.log(
         `[realtime] Authenticated player joined: ${simPlayer.name} (char=${simPlayer.characterId.slice(0, 8)}, instance=${this.instanceKey}, transfer=${Boolean(consumedTransfer)})`,
@@ -692,7 +677,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       }
     });
 
-    // 5b. Task 019-I: Server-authoritative World Interaction & Exploration (Gather / Explore / Chest)
+    // 5b. Task 019-I / 019-I-HF: Hardened Server-Authoritative World Interaction & Exploration
     this.onMessage(CLIENT_MESSAGE_TYPES.WORLD_INTERACT_START, (client, raw) => {
       this.messagesReceived += 1;
       if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.WORLD_INTERACT_START)) {
@@ -709,6 +694,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         this.rejectClient(client, "PLAYER_NOT_FOUND", "Không tìm thấy người chơi.");
         return;
       }
+      if (player.dungeonInstanceId) {
+        this.rejectClient(client, "INTERACTABLE_NOT_FOUND", "Không thể tương tác tài nguyên thế giới trong Dungeon.");
+        return;
+      }
       const outcome = this.worldInteractionSim.startInteraction({
         sessionId: client.sessionId,
         characterId: player.characterId || client.sessionId,
@@ -717,18 +706,22 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         playerAlive: !player.isDead,
         interactableId: parsed.data.interactableId,
         requestId: parsed.data.requestId,
+        requiresHydration: player.authenticated,
       });
       if (!outcome.ok) {
+        if (outcome.changedNodes && outcome.changedNodes.length > 0) {
+          this.broadcast(SERVER_EVENT_TYPES.WORLD_INTERACTABLE_STATE, { nodes: outcome.changedNodes });
+        }
         this.rejectClient(client, outcome.code, outcome.message);
         return;
       }
       client.send(SERVER_EVENT_TYPES.WORLD_INTERACT_STARTED, outcome.started);
-      if (outcome.nodeSnapshot) {
-        this.broadcast(SERVER_EVENT_TYPES.WORLD_INTERACTABLE_STATE, { nodes: [outcome.nodeSnapshot] });
+      if (outcome.changedNodes.length > 0) {
+        this.broadcast(SERVER_EVENT_TYPES.WORLD_INTERACTABLE_STATE, { nodes: outcome.changedNodes });
       }
     });
 
-    this.onMessage(CLIENT_MESSAGE_TYPES.WORLD_INTERACT_COMPLETE, (client, raw) => {
+    this.onMessage(CLIENT_MESSAGE_TYPES.WORLD_INTERACT_COMPLETE, async (client, raw) => {
       this.messagesReceived += 1;
       if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.WORLD_INTERACT_COMPLETE)) {
         this.rejectClient(client, "RATE_LIMITED", "Hoàn tất tương tác quá nhanh.");
@@ -744,8 +737,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         this.rejectClient(client, "PLAYER_NOT_FOUND", "Không tìm thấy người chơi.");
         return;
       }
+      if (player.dungeonInstanceId) {
+        this.rejectClient(client, "INTERACTABLE_NOT_FOUND", "Không thể hoàn tất tương tác thế giới trong Dungeon.");
+        return;
+      }
       const charKey = player.characterId || client.sessionId;
-      const outcome = this.worldInteractionSim.completeInteraction({
+      const prep = this.worldInteractionSim.prepareCompleteInteraction({
         sessionId: client.sessionId,
         characterId: charKey,
         playerX: player.x,
@@ -753,61 +750,92 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         playerAlive: !player.isDead,
         interactableId: parsed.data.interactableId,
         requestId: parsed.data.requestId,
+        requiresHydration: player.authenticated,
       });
-      if (!outcome.ok) {
-        this.rejectClient(client, outcome.code, outcome.message);
+      if (!prep.ok) {
+        if (prep.changedNodes && prep.changedNodes.length > 0) {
+          this.broadcast(SERVER_EVENT_TYPES.WORLD_INTERACTABLE_STATE, { nodes: prep.changedNodes });
+        }
+        this.rejectClient(client, prep.code, prep.message);
         return;
       }
 
-      if (outcome.result.expGained > 0) {
+      const prepared = prep.prepared;
+
+      // Authenticated path: commit strictly AFTER PostgreSQL transaction succeeds!
+      if (player.authenticated && player.characterId) {
+        const ctx = createRealtimeTrustedContext(
+          "COLYSEUS_WORLD_ROOM",
+          this.roomId,
+          prepared.result.eventId,
+        );
+        try {
+          await this.persistenceQueue.enqueueAndWait(player.characterId, {
+            eventId: ctx.eventId,
+            label: `WORLD_INTERACT:${prepared.definition.id}`,
+            execute: () =>
+              this.sink.persistWorldInteractionReward(ctx, {
+                characterId: player.characterId,
+                floorId: prepared.definition.floorId,
+                mapId: prepared.definition.mapId,
+                zoneId: prepared.definition.zoneId,
+                interactableId: prepared.definition.id,
+                kind: prepared.definition.kind,
+                oneTime: isOneTimeWorldInteractable(prepared.definition.kind),
+                expGained: prepared.result.expGained,
+                goldGained: prepared.result.goldGained,
+                items: prepared.result.items.map((it) => ({
+                  itemId: it.itemId,
+                  quantity: it.quantity,
+                })),
+              }),
+          });
+        } catch (err) {
+          const rolledBack = this.worldInteractionSim.rollbackPreparedInteraction(prepared);
+          if (rolledBack.changedNodes.length > 0) {
+            this.broadcast(SERVER_EVENT_TYPES.WORLD_INTERACTABLE_STATE, {
+              nodes: rolledBack.changedNodes,
+            });
+          }
+          const code =
+            err instanceof PermanentPersistenceError ? err.code : "PERSISTENCE_FAILED";
+          const message =
+            err instanceof PermanentPersistenceError
+              ? err.message
+              : "Không thể lưu phần thưởng tương tác lên cơ sở dữ liệu.";
+          if (code === "ALREADY_CLAIMED") {
+            void this.hydratePlayerDiscoveriesWithRetry(client, player.characterId, 2);
+          }
+          this.rejectClient(client, code, message);
+          return;
+        }
+      }
+
+      const committed = this.worldInteractionSim.commitPreparedInteraction(prepared);
+      if (prepared.result.expGained > 0) {
         const nextProg = applySimExpGain(
           player.level,
           player.exp,
           player.attributePoints,
-          outcome.result.expGained,
+          prepared.result.expGained,
         );
         player.level = nextProg.level;
         player.exp = nextProg.exp;
         player.attributePoints = nextProg.attributePoints;
       }
-      if (outcome.result.goldGained > 0) {
-        player.gold += outcome.result.goldGained;
+      if (prepared.result.goldGained > 0) {
+        player.gold += prepared.result.goldGained;
       }
 
-      client.send(SERVER_EVENT_TYPES.WORLD_INTERACT_RESULT, outcome.result);
-      client.send(
+      const liveClient = this.clients.find((c) => c.sessionId === client.sessionId);
+      liveClient?.send(SERVER_EVENT_TYPES.WORLD_INTERACT_RESULT, prepared.result);
+      liveClient?.send(
         SERVER_EVENT_TYPES.WORLD_DISCOVERY_SYNC,
         this.worldInteractionSim.getDiscoveryProgress(charKey),
       );
-      if (outcome.nodeSnapshot) {
-        this.broadcast(SERVER_EVENT_TYPES.WORLD_INTERACTABLE_STATE, { nodes: [outcome.nodeSnapshot] });
-      }
-
-      if (player.authenticated && player.characterId) {
-        const ctx = createRealtimeTrustedContext(
-          "COLYSEUS_WORLD_ROOM",
-          this.roomId,
-          outcome.result.eventId,
-        );
-        this.persistenceQueue.enqueue(player.characterId, {
-          eventId: ctx.eventId,
-          label: `WORLD_INTERACT:${outcome.definition.id}`,
-          execute: () =>
-            this.sink.persistWorldInteractionReward(ctx, {
-              characterId: player.characterId,
-              floorId: outcome.definition.floorId,
-              mapId: outcome.definition.mapId,
-              zoneId: outcome.definition.zoneId,
-              interactableId: outcome.definition.id,
-              kind: outcome.definition.kind,
-              oneTime: isOneTimeWorldInteractable(outcome.definition.kind),
-              expGained: outcome.result.expGained,
-              goldGained: outcome.result.goldGained,
-              items: outcome.result.items.map((it) => ({
-                itemId: it.itemId,
-                quantity: it.quantity,
-              })),
-            }),
+      if (committed.changedNodes.length > 0) {
+        this.broadcast(SERVER_EVENT_TYPES.WORLD_INTERACTABLE_STATE, {
+          nodes: committed.changedNodes,
         });
       }
     });
@@ -825,6 +853,16 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       }
       const player = this.simulation.players.get(client.sessionId);
       const charKey = player?.characterId || client.sessionId;
+      if (player?.authenticated && player.characterId && !this.worldInteractionSim.isCharacterHydrationReady(player.characterId)) {
+        // NEVER bypass hydration via sync request — trigger safe bounded retry instead
+        void this.hydratePlayerDiscoveriesWithRetry(client, player.characterId, 2);
+        this.rejectClient(
+          client,
+          "DISCOVERY_NOT_READY",
+          "Dữ liệu khám phá đang được đồng bộ từ cơ sở dữ liệu.",
+        );
+        return;
+      }
       client.send(
         SERVER_EVENT_TYPES.WORLD_DISCOVERY_SYNC,
         this.worldInteractionSim.getDiscoveryProgress(charKey),
@@ -845,6 +883,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (!parsed.ok) {
         this.rejectClient(client, parsed.code, parsed.message);
         return;
+      }
+      const releasedNode = this.worldInteractionSim.removeSession(client.sessionId);
+      if (releasedNode) {
+        this.broadcast(SERVER_EVENT_TYPES.WORLD_INTERACTABLE_STATE, { nodes: [releasedNode] });
       }
       const res = this.simulation.handleDungeonEnter(client.sessionId, parsed.data.dungeonId);
       if (!res.ok) {
@@ -2019,6 +2061,66 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (!activeIds.has(id)) {
         this.state.dungeons.delete(id);
       }
+    }
+  }
+
+  /**
+   * Task 019-I-HF: Hydrates per-character world discoveries from PostgreSQL with bounded retry.
+   * Character remains blocked (DISCOVERY_NOT_READY) until hydration succeeds; failed hydration
+   * never falsely marks the character ready.
+   */
+  private async hydratePlayerDiscoveriesWithRetry(
+    client: Client,
+    characterId: string,
+    maxAttempts = 3,
+  ): Promise<void> {
+    if (this.discoveryHydrationInFlight.has(characterId)) {
+      return;
+    }
+    this.discoveryHydrationInFlight.add(characterId);
+    try {
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+          const rows = await prisma.playerWorldDiscovery.findMany({
+            where: { characterId },
+            orderBy: { firstClaimedAt: "asc" },
+          });
+          this.worldInteractionSim.hydrateCharacterDiscoveries(
+            characterId,
+            rows.map((r) => ({
+              interactableId: r.interactableId,
+              floorId: r.floorId,
+              mapId: r.mapId,
+              zoneId: r.zoneId,
+              kind: r.kind,
+              count: r.count,
+              firstClaimedAt: r.firstClaimedAt.toISOString(),
+            })),
+          );
+          const liveClient = this.clients.find((c) => c.sessionId === client.sessionId);
+          if (liveClient) {
+            liveClient.send(
+              SERVER_EVENT_TYPES.WORLD_DISCOVERY_SYNC,
+              this.worldInteractionSim.getDiscoveryProgress(characterId),
+            );
+            liveClient.send(SERVER_EVENT_TYPES.WORLD_INTERACTABLE_STATE, {
+              nodes: this.worldInteractionSim.getAllNodeSnapshots(),
+            });
+          }
+          return;
+        } catch (err) {
+          console.warn(
+            `[realtime] World discovery hydration attempt ${attempt}/${maxAttempts} failed for ${characterId.slice(0, 8)}:`,
+            err instanceof Error ? err.message : String(err),
+          );
+          if (attempt < maxAttempts) {
+            await new Promise((r) => setTimeout(r, 150 * Math.pow(2, attempt - 1)));
+          }
+        }
+      }
+      this.worldInteractionSim.markCharacterHydrationFailed(characterId);
+    } finally {
+      this.discoveryHydrationInFlight.delete(characterId);
     }
   }
 }

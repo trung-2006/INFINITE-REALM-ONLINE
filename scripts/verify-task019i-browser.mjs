@@ -189,13 +189,13 @@ async function walkToTarget(br, tx, tz, tolerance = 2.0, maxMs = 15000) {
     const dist = Math.hypot(dx, dz);
     if (dist <= tolerance) break;
     await setKeys({
-      KeyW: dz > 0.5,
-      KeyS: dz < -0.5,
-      KeyD: dx > 0.5,
-      KeyA: dx < -0.5,
-      ShiftLeft: dist > 3.5,
+      KeyW: dz > 0.4,
+      KeyS: dz < -0.4,
+      KeyD: dx > 0.4,
+      KeyA: dx < -0.4,
+      ShiftLeft: dist > 5.5,
     });
-    await sleep(120);
+    await sleep(90);
   }
   await setKeys({ KeyW: false, KeyS: false, KeyA: false, KeyD: false, ShiftLeft: false });
   await sleep(300);
@@ -222,7 +222,7 @@ try {
   );
 
   // WIB02: Walk to Sanctuary Capital Exploration Point (6.5, -14.5), inspect lore & verify PG persistence
-  await walkToTarget(brA, 6.5, -14.5, 2.2, 12000);
+  await walkToTarget(brA, 6.5, -14.5, 1.8, 14000);
   const promptExp = await brA.evalJs(`document.querySelector('[data-testid="world-interact-prompt"]')?.textContent ?? ""`);
   await brA.evalJs(`window.__IRO_ENGINE__.triggerNearestWorldInteract()`);
   const loreShown = await waitFor(
@@ -318,8 +318,11 @@ try {
     `treeDepleted=${Boolean(treeDone)}, hasTimber=${hasTimber}`,
   );
 
-  // WIB06: Reload / Reconnect restores discovery progress from PostgreSQL & prevents duplicate rewards
+  // WIB06: Reload / Reconnect cleanly in Sanctuary Plaza restores discovery progress from PostgreSQL & prevents duplicate rewards
   const goldBeforeReload = charAfterTree.character.gold;
+  await brA.cdp("Page.navigate", { url: "about:blank" });
+  await sleep(600);
+  await apiJson(`/api/characters/${pA.character.id}`, "PATCH", { zoneId: "STARTING_CITY", posX: 10.5, posY: 0, posZ: 21.0 }, pA.token);
   await loginIntoWorld(brA, pA.token);
   const afterReloadDiag = await brA.evalJs(`window.__IRO_ENGINE__.getWorldInteractionDiagnostics()`);
   await brA.evalJs(`window.__IRO_ENGINE__.realtimeClient.sendWorldInteractComplete("int_f1_city_chest_common_01", "post_reload_dup_1")`);
@@ -335,14 +338,14 @@ try {
   );
 
   // Disconnect & close client B cleanly, then wait for remotePlayerCount === 0 before Strict 1P bench & 20-cycle snapshot
-  await brB.evalJs(`window.__IRO_ENGINE__?.realtimeClient?.disconnect?.()`).catch(() => {});
+  await brB.evalJs(`window.__IRO_ENGINE__?.realtimeClient?.room?.leave?.(true)`).catch(() => {});
   brB.close();
   await waitFor(
     () => brA.evalJs(`window.__IRO_ENGINE__.getAuthorityDiagnostics().remotePlayerCount === 0`),
     15000,
     200,
   );
-  await sleep(500);
+  await sleep(600);
 
   // Benchmark City Day Strict 1P + 20-cycle Post-GC Resource Lifecycle
   await brA.evalJs(`window.__IRO_ENGINE__.setDebugCameraLookAt(0, 4, 2, -Math.PI / 2, 1.22, 28)`);

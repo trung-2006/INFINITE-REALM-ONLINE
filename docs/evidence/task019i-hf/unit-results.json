@@ -1,0 +1,95 @@
+{
+  "timestamp": "2027-01-01T04:24:34.967Z",
+  "results": [
+    {
+      "id": "IHU01",
+      "name": "Gather A -> Gather B releases node A, locks node B, blocks mismatch & replaced request",
+      "pass": true,
+      "detail": "snapA=AVAILABLE, snapB=GATHERING, mismatch=INTERACT_NOT_STARTED, oldA=INTERACT_NOT_STARTED"
+    },
+    {
+      "id": "IHU02",
+      "name": "Gather cancellation releases node to AVAILABLE and invalidates active request",
+      "pass": true,
+      "detail": "released=AVAILABLE, afterCancel=INTERACT_NOT_STARTED"
+    },
+    {
+      "id": "IHU03",
+      "name": "Player death during gathering immediately releases locked node to AVAILABLE",
+      "pass": true,
+      "detail": "tickReleased=1, state=AVAILABLE"
+    },
+    {
+      "id": "IHU04",
+      "name": "Disconnect during gathering releases locked node to AVAILABLE",
+      "pass": true,
+      "detail": "released=AVAILABLE, active=null"
+    },
+    {
+      "id": "IHU05",
+      "name": "Moving out of range during gathering releases locked node to AVAILABLE",
+      "pass": true,
+      "detail": "tickReleased=1, state=AVAILABLE"
+    },
+    {
+      "id": "IHU06",
+      "name": "Gather timeout (>12s) releases stale node back to AVAILABLE",
+      "pass": true,
+      "detail": "before=0, after=1, state=AVAILABLE"
+    },
+    {
+      "id": "IHU07",
+      "name": "Before hydration ready, authenticated START/COMPLETE return DISCOVERY_NOT_READY (guests unaffected)",
+      "pass": true,
+      "detail": "start=DISCOVERY_NOT_READY, complete=DISCOVERY_NOT_READY, guest=true"
+    },
+    {
+      "id": "IHU08",
+      "name": "Hydration success marks character ready, enforces DB chest state & permits new interactions",
+      "pass": true,
+      "detail": "ready=true, chest=CHEST_ALREADY_OPENED, tree=true"
+    },
+    {
+      "id": "IHU09",
+      "name": "Hydration failure never marks character ready and keeps interactions safely blocked",
+      "pass": true,
+      "detail": "ready=false, code=DISCOVERY_NOT_READY"
+    },
+    {
+      "id": "IHU10",
+      "name": "Reconnect race right after opening chest blocks pre-hydration & post-hydration duplicate claims",
+      "pass": true,
+      "detail": "raceStart=DISCOVERY_NOT_READY, raceComp=DISCOVERY_NOT_READY, post=CHEST_ALREADY_OPENED"
+    },
+    {
+      "id": "IHU11",
+      "name": "Inventory planner rejects completely full inventory and full-stack overflow with zero silent discard",
+      "pass": true,
+      "detail": "full=false, fullStack=false, overflow=item_aethelgard_timberx2"
+    },
+    {
+      "id": "IHU12",
+      "name": "Inventory planner handles 1-slot multi-item rejection, partial-stack merge, and sufficient-slot placement",
+      "pass": true,
+      "detail": "1slot2items=false, partialMerge=true(qty=53), 2slotsOk=true"
+    },
+    {
+      "id": "IHU13",
+      "name": "PostgreSQL transaction rolls back EXP, Gold, Items & Discovery atomically on INVENTORY_FULL",
+      "pass": true,
+      "detail": "err=INVENTORY_FULL, postRollback(gold=0, exp=0, disc=0)"
+    },
+    {
+      "id": "IHU14",
+      "name": "PostgreSQL commits full reward once slots free & prevents duplicate event/one-time claims",
+      "pass": true,
+      "detail": "gold=25, exp=40, disc=1, dupErr=ALREADY_CLAIMED"
+    },
+    {
+      "id": "IHU15",
+      "name": "Two players competing on one resource + target switch + DB rollback recovery keep zero locks",
+      "pass": true,
+      "detail": "p2Busy=INTERACTABLE_BUSY, p2TakeA=true, p2Done=true, rollbackB=AVAILABLE"
+    }
+  ]
+}

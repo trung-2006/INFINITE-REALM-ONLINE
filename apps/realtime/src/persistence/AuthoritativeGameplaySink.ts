@@ -50,6 +50,97 @@ export class PermanentPersistenceError extends Error {
   }
 }
 
+export interface InventorySlotItemSnapshot {
+  readonly id: string;
+  readonly slotIndex: number;
+  readonly itemId: string;
+  readonly quantity: number;
+}
+
+export interface InventoryPlacementPlan {
+  readonly ok: boolean;
+  readonly updates: readonly { readonly rowId: string; readonly nextQuantity: number }[];
+  readonly creates: readonly { readonly slotIndex: number; readonly itemId: string; readonly quantity: number }[];
+  readonly overflowItemId?: string;
+  readonly overflowQuantity?: number;
+}
+
+/**
+ * Pure multi-item inventory capacity planner (Task 019-I-HF).
+ * Simulates stacking into existing partial stacks AND allocating empty slots across ALL
+ * incoming reward items atomically BEFORE any DB write. Never silently discards overflow.
+ */
+export function planMultiItemInventoryPlacement(
+  capacity: number,
+  existingItems: readonly InventorySlotItemSnapshot[],
+  incomingItems: readonly { readonly itemId: string; readonly quantity: number }[],
+  stackRules: Readonly<Record<string, { readonly name: string; readonly stackable: boolean; readonly maxStack: number }>> = SIM_ITEM_STACK_RULES,
+): InventoryPlacementPlan {
+  const virtualRows = existingItems.map((row) => ({ ...row }));
+  const occupiedSlots = new Set<number>(virtualRows.map((r) => r.slotIndex));
+  const updatedByRowId = new Map<string, number>();
+  const creates: { slotIndex: number; itemId: string; quantity: number }[] = [];
+
+  for (const drop of incomingItems) {
+    const spec = stackRules[drop.itemId];
+    if (!spec || !Number.isInteger(drop.quantity) || drop.quantity <= 0) {
+      return {
+        ok: false,
+        updates: [],
+        creates: [],
+        overflowItemId: drop.itemId,
+        overflowQuantity: drop.quantity,
+      };
+    }
+
+    let remaining = drop.quantity;
+
+    // 1. Fill existing partial stacks (including newly created stacks from earlier drops in the same reward)
+    if (spec.stackable) {
+      for (const row of virtualRows) {
+        if (remaining <= 0) break;
+        if (row.itemId === drop.itemId && row.quantity < spec.maxStack) {
+          const add = Math.min(remaining, spec.maxStack - row.quantity);
+          row.quantity += add;
+          if (row.id) {
+            updatedByRowId.set(row.id, row.quantity);
+          } else {
+            const pendingCreate = creates.find((c) => c.slotIndex === row.slotIndex);
+            if (pendingCreate) pendingCreate.quantity = row.quantity;
+          }
+          remaining -= add;
+        }
+      }
+    }
+
+    // 2. Allocate empty slots 0..(capacity - 1)
+    for (let slot = 0; slot < capacity && remaining > 0; slot++) {
+      if (occupiedSlots.has(slot)) continue;
+      const add = spec.stackable ? Math.min(remaining, spec.maxStack) : 1;
+      occupiedSlots.add(slot);
+      creates.push({ slotIndex: slot, itemId: drop.itemId, quantity: add });
+      virtualRows.push({ id: "", slotIndex: slot, itemId: drop.itemId, quantity: add });
+      remaining -= add;
+    }
+
+    if (remaining > 0) {
+      return {
+        ok: false,
+        updates: [],
+        creates: [],
+        overflowItemId: drop.itemId,
+        overflowQuantity: remaining,
+      };
+    }
+  }
+
+  const updates = [...updatedByRowId.entries()].map(([rowId, nextQuantity]) => ({
+    rowId,
+    nextQuantity,
+  }));
+  return { ok: true, updates, creates };
+}
+
 /**
  * Authoritative Realtime -> PostgreSQL 17 Gameplay Sink (Task 015).
  *
@@ -538,8 +629,15 @@ export class AuthoritativeGameplaySink {
   }
 
   /**
-   * Task 019-I: Authoritative PostgreSQL persistence for World Interaction, Gathering,
-   * Exploration Discovery & Treasure Chest rewards (FOR UPDATE lock + idempotency).
+   * Task 019-I / 019-I-HF: Strictly atomic PostgreSQL persistence for World Interaction,
+   * Gathering, Exploration Discovery & Treasure Chest rewards.
+   *
+   * Enforces:
+   * - Character FOR UPDATE row lock
+   * - Strict multi-item inventory pre-validation (throws PermanentPersistenceError("INVENTORY_FULL")
+   *   BEFORE mutating Discovery, EXP, Gold, or Inventory — zero silent discard, zero partial writes)
+   * - One-time unique claim guard (DB check + Prisma P2002 fallback)
+   * - Event-level idempotency across PersistenceQueue retries
    */
   public async persistWorldInteractionReward(
     ctx: RealtimeTrustedContext,
@@ -559,52 +657,101 @@ export class AuthoritativeGameplaySink {
     assertRealtimeTrustedContext(ctx);
     if (this.processedEventIds.has(ctx.eventId)) return;
 
-    await prisma.$transaction(async (tx) => {
-      const locked = await this.lockCharacter(input.characterId, tx);
-      if (!locked) {
-        throw new PermanentPersistenceError("CHARACTER_NOT_FOUND", "Nhân vật không tồn tại.");
-      }
-
-      const existing = await tx.playerWorldDiscovery.findUnique({
-        where: {
-          characterId_interactableId: {
-            characterId: input.characterId,
-            interactableId: input.interactableId,
-          },
-        },
-      });
-
-      if (input.oneTime && existing) {
+    // Validate all reward item specs before opening transaction
+    for (const drop of input.items) {
+      const spec = SIM_ITEM_STACK_RULES[drop.itemId];
+      if (!spec || !Number.isInteger(drop.quantity) || drop.quantity <= 0) {
         throw new PermanentPersistenceError(
-          "ALREADY_CLAIMED",
-          `Đối tượng ${input.interactableId} đã được nhận thưởng trước đó.`,
+          "INVALID_REWARD_ITEM",
+          `Vật phẩm thưởng không hợp lệ: ${drop.itemId}`,
         );
       }
+    }
 
-      if (existing) {
-        await tx.playerWorldDiscovery.update({
-          where: { id: existing.id },
-          data: { count: { increment: 1 } },
-        });
-      } else {
-        await tx.playerWorldDiscovery.create({
-          data: {
-            characterId: input.characterId,
-            floorId: input.floorId,
-            mapId: input.mapId,
-            zoneId: input.zoneId,
-            interactableId: input.interactableId,
-            kind: input.kind,
-            count: 1,
+    try {
+      await prisma.$transaction(async (tx) => {
+        const locked = await this.lockCharacter(input.characterId, tx);
+        if (!locked) {
+          throw new PermanentPersistenceError("CHARACTER_NOT_FOUND", "Nhân vật không tồn tại.");
+        }
+
+        const existing = await tx.playerWorldDiscovery.findUnique({
+          where: {
+            characterId_interactableId: {
+              characterId: input.characterId,
+              interactableId: input.interactableId,
+            },
           },
         });
-      }
 
-      if (input.expGained > 0) {
-        const prog = await tx.characterProgression.findUnique({
-          where: { characterId: input.characterId },
-        });
-        if (prog) {
+        if (input.oneTime && existing) {
+          throw new PermanentPersistenceError(
+            "ALREADY_CLAIMED",
+            `Đối tượng ${input.interactableId} đã được nhận thưởng trước đó.`,
+          );
+        }
+
+        // Pre-validate full multi-item inventory capacity BEFORE any writes!
+        let placementPlan: InventoryPlacementPlan | null = null;
+        let inventoryId: string | null = null;
+        if (input.items.length > 0) {
+          const inventory = await tx.inventory.findUnique({
+            where: { characterId: input.characterId },
+            include: { items: { orderBy: { slotIndex: "asc" } } },
+          });
+          if (!inventory) {
+            throw new PermanentPersistenceError("INVENTORY_NOT_FOUND", "Không tìm thấy túi đồ nhân vật.");
+          }
+          inventoryId = inventory.id;
+          placementPlan = planMultiItemInventoryPlacement(
+            inventory.capacity,
+            inventory.items.map((r) => ({
+              id: r.id,
+              slotIndex: r.slotIndex,
+              itemId: r.itemId,
+              quantity: r.quantity,
+            })),
+            input.items,
+          );
+          if (!placementPlan.ok) {
+            const overflowSpec = placementPlan.overflowItemId
+              ? SIM_ITEM_STACK_RULES[placementPlan.overflowItemId]
+              : undefined;
+            throw new PermanentPersistenceError(
+              "INVENTORY_FULL",
+              `Túi đồ đã đầy (${inventory.capacity} ô) — hãy dọn trống ô trước khi nhận ${overflowSpec?.name ?? placementPlan.overflowItemId ?? "vật phẩm"}.`,
+            );
+          }
+        }
+
+        // 1. Write / increment discovery record
+        if (existing) {
+          await tx.playerWorldDiscovery.update({
+            where: { id: existing.id },
+            data: { count: { increment: 1 } },
+          });
+        } else {
+          await tx.playerWorldDiscovery.create({
+            data: {
+              characterId: input.characterId,
+              floorId: input.floorId,
+              mapId: input.mapId,
+              zoneId: input.zoneId,
+              interactableId: input.interactableId,
+              kind: input.kind,
+              count: 1,
+            },
+          });
+        }
+
+        // 2. Write EXP progression
+        if (input.expGained > 0) {
+          const prog = await tx.characterProgression.findUnique({
+            where: { characterId: input.characterId },
+          });
+          if (!prog) {
+            throw new PermanentPersistenceError("CHARACTER_NOT_FOUND", "Thiếu bảng progression.");
+          }
           const next = applySimExpGain(prog.level, prog.exp, prog.attributePoints, input.expGained);
           await tx.characterProgression.update({
             where: { characterId: input.characterId },
@@ -616,61 +763,49 @@ export class AuthoritativeGameplaySink {
             },
           });
         }
-      }
 
-      if (input.items.length > 0) {
-        const inventory = await tx.inventory.findUnique({
-          where: { characterId: input.characterId },
-          include: { items: { orderBy: { slotIndex: "asc" } } },
-        });
-        if (inventory) {
-          const occupied = new Map(inventory.items.map((r) => [r.slotIndex, r]));
-          for (const drop of input.items) {
-            const spec = SIM_ITEM_STACK_RULES[drop.itemId];
-            if (!spec || !Number.isInteger(drop.quantity) || drop.quantity <= 0) continue;
-            let remaining = drop.quantity;
-            if (spec.stackable) {
-              for (const row of inventory.items) {
-                if (remaining <= 0) break;
-                if (row.itemId === drop.itemId && row.quantity < spec.maxStack) {
-                  const add = Math.min(remaining, spec.maxStack - row.quantity);
-                  await tx.inventoryItem.update({
-                    where: { id: row.id },
-                    data: { quantity: row.quantity + add },
-                  });
-                  row.quantity += add;
-                  remaining -= add;
-                }
-              }
-            }
-            for (let slot = 0; slot < inventory.capacity && remaining > 0; slot++) {
-              if (occupied.has(slot)) continue;
-              const add = spec.stackable ? Math.min(remaining, spec.maxStack) : 1;
-              const created = await tx.inventoryItem.create({
-                data: {
-                  inventoryId: inventory.id,
-                  slotIndex: slot,
-                  itemId: drop.itemId,
-                  quantity: add,
-                  metadata: { source: "WORLD_INTERACTION", interactableId: input.interactableId },
-                },
-              });
-              occupied.set(slot, created);
-              inventory.items.push(created);
-              remaining -= add;
-            }
+        // 3. Apply pre-validated inventory mutations (guaranteed zero overflow)
+        if (placementPlan && inventoryId) {
+          for (const upd of placementPlan.updates) {
+            await tx.inventoryItem.update({
+              where: { id: upd.rowId },
+              data: { quantity: upd.nextQuantity },
+            });
+          }
+          for (const crt of placementPlan.creates) {
+            await tx.inventoryItem.create({
+              data: {
+                inventoryId,
+                slotIndex: crt.slotIndex,
+                itemId: crt.itemId,
+                quantity: crt.quantity,
+                metadata: { source: "WORLD_INTERACTION", interactableId: input.interactableId },
+              },
+            });
           }
         }
-      }
 
-      await tx.character.update({
-        where: { id: input.characterId },
-        data: {
-          ...(input.goldGained > 0 ? { gold: { increment: input.goldGained } } : {}),
-          version: { increment: 1 },
-        },
+        // 4. Write Gold & bump version
+        await tx.character.update({
+          where: { id: input.characterId },
+          data: {
+            ...(input.goldGained > 0 ? { gold: { increment: input.goldGained } } : {}),
+            version: { increment: 1 },
+          },
+        });
       });
-    });
+    } catch (err) {
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === "P2002"
+      ) {
+        throw new PermanentPersistenceError(
+          "ALREADY_CLAIMED",
+          `Đối tượng ${input.interactableId} đã được nhận thưởng trước đó.`,
+        );
+      }
+      throw err;
+    }
 
     this.markProcessed(ctx.eventId);
   }

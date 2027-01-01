@@ -286,8 +286,13 @@ export class WorldInteractionService {
       code.startsWith("INTERACT") ||
       code === "CHEST_ALREADY_OPENED" ||
       code === "ALREADY_DISCOVERED" ||
+      code === "ALREADY_CLAIMED" ||
       code === "GATHER_TOO_EARLY" ||
-      code === "DUPLICATE_REQUEST"
+      code === "DUPLICATE_REQUEST" ||
+      code === "DISCOVERY_NOT_READY" ||
+      code === "INVENTORY_FULL" ||
+      code === "PLAYER_DEAD" ||
+      code === "PERSISTENCE_FAILED"
     ) {
       this.activeGather = null;
       this.feedback.showNotice("Không thể tương tác", message, "warning");

@@ -1,0 +1,103 @@
+{
+  "timestamp": "2027-01-01T04:32:23.086Z",
+  "gpuRenderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "browser": "Google Chrome (ANGLE D3D11 WebGL2)",
+  "resolution": "1366x768",
+  "dbEvidence": {
+    "ihb01_clientBDiscoveries": [
+      {
+        "id": "int_f1_city_relic_01",
+        "count": 1
+      }
+    ],
+    "ihb02_reconnectChest": {
+      "beforeGold": 25,
+      "afterGold": 25,
+      "beforeExp": 40,
+      "afterExp": 40,
+      "discoveryCount": 1
+    },
+    "ihb03_inventoryFull": {
+      "beforeFull": {
+        "gold": 5,
+        "exp": 15,
+        "disc": 1,
+        "slots": 30
+      },
+      "afterReject": {
+        "gold": 5,
+        "exp": 15,
+        "disc": 1,
+        "chestState": "UNLOCKED",
+        "toast": "Không thể tương tácTúi đồ đã đầy (30 ô) — hãy dọn trống ô trước khi nhận Minor Health Potion."
+      },
+      "afterFreeOpen": {
+        "gold": 30,
+        "exp": 55,
+        "disc": 2,
+        "slots": 30
+      }
+    }
+  },
+  "lifecycle20Cycles": {
+    "before20": {
+      "heapMB": 194.15,
+      "meshes": 1240,
+      "geometries": 570,
+      "materials": 220,
+      "textures": 68,
+      "lights": 2,
+      "colliders": {
+        "platformCount": 5,
+        "boxColliderCount": 149,
+        "cylinderColliderCount": 129
+      }
+    },
+    "after20": {
+      "heapMB": 194.68,
+      "meshes": 1240,
+      "geometries": 570,
+      "materials": 220,
+      "textures": 68,
+      "lights": 2,
+      "colliders": {
+        "platformCount": 5,
+        "boxColliderCount": 149,
+        "cylinderColliderCount": 129
+      }
+    },
+    "heapDeltaMB": 0.53
+  },
+  "results": [
+    {
+      "id": "IHB01",
+      "name": "Client A switches target -> Client B observes Node A released GATHERING->AVAILABLE & gathers it cleanly",
+      "pass": true,
+      "detail": "bSawGathering=true, bSawReleased=true, bGathered=true, dbB=1"
+    },
+    {
+      "id": "IHB02",
+      "name": "Immediate reconnect chest spam produces zero duplicate Gold/EXP/Discovery in PostgreSQL",
+      "pass": true,
+      "detail": "gold=25->25, exp=40->40, disc=1"
+    },
+    {
+      "id": "IHB03",
+      "name": "Full 30/30 inventory rejects chest cleanly (0 partial DB writes, chest preserved) & succeeds once slots freed",
+      "pass": true,
+      "detail": "rejectState=UNLOCKED, toast=\"Không thể tương tácTúi đồ đã đầy (30 ô) — \", gold=5->reject:5->freeOpen:30, disc=1->2"
+    },
+    {
+      "id": "IHB04",
+      "name": "20-cycle Floor 1 <-> Dungeon post-GC resource counts stable & 0 leaks",
+      "pass": true,
+      "detail": "meshes=1240->1240, mats=220->220, lights=2, heap=194.15->194.68MB (0.53MB)"
+    },
+    {
+      "id": "IHB05",
+      "name": "Zero console errors and zero uncaught page errors across both clients",
+      "pass": true,
+      "detail": "errA=0/0, errB=0/0"
+    }
+  ]
+}
