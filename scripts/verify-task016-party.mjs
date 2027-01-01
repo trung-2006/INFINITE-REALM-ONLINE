@@ -476,18 +476,23 @@ try {
     assert.ok(aSeenByB);
     assert.ok(aSeenByB.mp < 100, `Expected B to see A's MP drop below 100, got ${aSeenByB.mp}`);
 
-    // Now reposition A into Outskirts wolf aggro so A takes REAL HP damage from server Forest Wolf!
+    // Now reposition A right beside a live Outskirts Forest Wolf so A takes REAL HP damage!
     await cA.leave();
-    await sleep(150);
+    await sleep(300);
+    const liveWolf = [...cB.room.state.enemies.values()].find(
+      (e) => !e.dungeonInstanceId && e.hp > 0 && e.aiState !== "DEAD",
+    );
+    const wolfX = liveWolf ? liveWolf.x : 7.5;
+    const wolfZ = liveWolf ? liveWolf.z : 49.6;
     await apiJson(`/api/characters/${cA.account.character.id}`, {
       method: "PATCH",
       token: cA.account.token,
-      body: { zoneId: "OUTSKIRTS", posX: 7.5, posY: 0, posZ: 49.6 },
+      body: { zoneId: "OUTSKIRTS", posX: wolfX, posY: 0, posZ: wolfZ },
     });
     await cA.join();
-    // Wait up to 3.5s for Forest Wolf melee hit to reduce A's HP < 100
+    // Wait up to 4.5s for Forest Wolf melee hit to reduce A's HP < 100
     let syncedHpOnB = 100;
-    for (let i = 0; i < 25; i++) {
+    for (let i = 0; i < 30; i++) {
       const m = cB.partyState?.members.find((x) => x.memberId === cA.account.character.id);
       if (m && m.hp < m.maxHp) {
         syncedHpOnB = m.hp;
@@ -574,6 +579,38 @@ try {
   // =========================================================================
   // #19 & #20 — PARTY DUNGEON (Start, Join, Outsider Block, Late-Join Block, Boss Kill, Independent Double-Claim Protection)
   // =========================================================================
+  // Task 020-C Dungeon Unlock prerequisite fixture: satisfy Q1 COMPLETED + Q6 ACTIVE for Party Dungeon testers
+  for (const fighter of [cB, cC, cD, cF, cE]) {
+    await prisma.characterQuest.upsert({
+      where: {
+        characterId_questId: {
+          characterId: fighter.account.character.id,
+          questId: "quest_welcome_aethelgard",
+        },
+      },
+      update: { state: "COMPLETED" },
+      create: {
+        characterId: fighter.account.character.id,
+        questId: "quest_welcome_aethelgard",
+        state: "COMPLETED",
+      },
+    });
+    await prisma.characterQuest.upsert({
+      where: {
+        characterId_questId: {
+          characterId: fighter.account.character.id,
+          questId: "quest_ancient_ruins_trial",
+        },
+      },
+      update: { state: "ACTIVE" },
+      create: {
+        characterId: fighter.account.character.id,
+        questId: "quest_ancient_ruins_trial",
+        state: "ACTIVE",
+      },
+    });
+  }
+
   // Equip starter gear on B, C, D, F via real PLAYER_ACTION API so a 4-member Party conquers Ancient Ruins cleanly!
   const starterGear = [
     "item_apprentice_sword",

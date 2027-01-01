@@ -673,6 +673,92 @@ export class PartyManager {
     return { ok: true, data: { party, message } };
   }
 
+  /**
+   * Task 020-C-HF2: Minimal Party state rehydration strictly for a persisted ACTIVE Party Dungeon
+   * after Realtime Server restart. Restores exact partyId, leaderId, and authorized members ONLY
+   * (never expired invitations, never outsiders, never previously kicked/exited members).
+   * Idempotent: if the Party is already hydrated, updates dungeon state without duplicating members.
+   */
+  public rehydratePartyForActiveDungeon(
+    input: {
+      readonly partyId: string;
+      readonly leaderCharacterId: string;
+      readonly dungeonId: string;
+      readonly simulationInstanceId: string;
+      readonly joinLocked: boolean;
+      readonly members: readonly {
+        readonly characterId: string;
+        readonly name: string;
+        readonly level: number;
+        readonly mapId: string;
+        readonly zoneId: string;
+        readonly instanceKey: string;
+        readonly hp: number;
+        readonly maxHp: number;
+        readonly mp: number;
+        readonly maxMp: number;
+        readonly isLeader: boolean;
+      }[];
+    },
+    nowMs = Date.now(),
+  ): InternalParty {
+    const existing = this.parties.get(input.partyId);
+    if (existing) {
+      existing.state.activeDungeonInstanceId = input.simulationInstanceId;
+      existing.state.activeDungeonId = input.dungeonId;
+      existing.state.dungeonJoinLocked = input.joinLocked;
+      existing.state.updatedAt = nowMs;
+      return existing;
+    }
+
+    const state = new PartyState();
+    state.partyId = input.partyId;
+    state.leaderId = input.leaderCharacterId;
+    state.activeDungeonInstanceId = input.simulationInstanceId;
+    state.activeDungeonId = input.dungeonId;
+    state.dungeonJoinLocked = input.joinLocked;
+    state.updatedAt = nowMs;
+
+    const memberOfflineSince = new Map<string, number>();
+    for (const m of input.members) {
+      // If character had any stale mapping, clean it before rebinding to recovered party
+      const prevPid = this.characterToPartyId.get(m.characterId);
+      if (prevPid && prevPid !== input.partyId) {
+        const prevParty = this.parties.get(prevPid);
+        prevParty?.state.members.delete(m.characterId);
+      }
+
+      const ms = new PartyMemberState();
+      ms.memberId = m.characterId;
+      ms.memberName = m.name;
+      ms.level = m.level;
+      ms.mapId = m.mapId;
+      ms.zoneId = m.zoneId;
+      ms.instanceId = m.instanceKey;
+      ms.dungeonInstanceId = input.simulationInstanceId;
+      ms.hp = Math.round(m.hp);
+      ms.maxHp = Math.max(1, Math.round(m.maxHp));
+      ms.mp = Math.round(m.mp);
+      ms.maxMp = Math.max(1, Math.round(m.maxMp));
+      ms.isOnline = false;
+      ms.isDead = m.hp <= 0;
+      ms.isLeader = m.isLeader || m.characterId === input.leaderCharacterId;
+      ms.joinedAt = nowMs;
+      state.members.set(m.characterId, ms);
+      memberOfflineSince.set(m.characterId, nowMs);
+      this.characterToPartyId.set(m.characterId, input.partyId);
+    }
+
+    const party: InternalParty = {
+      partyId: input.partyId,
+      state,
+      memberOfflineSince,
+      createdAt: nowMs,
+    };
+    this.parties.set(input.partyId, party);
+    return party;
+  }
+
   public setPartyDungeonState(
     partyId: string,
     dungeonInstanceId: string,
@@ -851,10 +937,14 @@ export class PartyManager {
     // 3. Handle offline leader transfer & offline member grace expiry
     for (const party of [...this.parties.values()]) {
       let changed = false;
+      // Preserve rehydrated parties awaiting post-restart Dungeon reconnect for up to 5 minutes
+      const effectiveOfflineGraceMs = party.state.activeDungeonInstanceId
+        ? Math.max(this.offlineGraceMs, 5 * 60_000)
+        : this.offlineGraceMs;
 
-      // Remove members offline longer than offlineGraceMs
+      // Remove members offline longer than effectiveOfflineGraceMs
       for (const [charId, offlineAt] of [...party.memberOfflineSince.entries()]) {
-        if (nowMs - offlineAt >= this.offlineGraceMs) {
+        if (nowMs - offlineAt >= effectiveOfflineGraceMs) {
           party.state.members.delete(charId);
           party.memberOfflineSince.delete(charId);
           this.characterToPartyId.delete(charId);

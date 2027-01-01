@@ -275,7 +275,10 @@ export class GameSimulation {
     return player;
   }
 
-  public removePlayer(sessionId: string): void {
+  public removePlayer(
+    sessionId: string,
+    options?: { readonly preserveDungeonRun?: boolean },
+  ): void {
     const player = this.players.get(sessionId);
     if (!player) return;
 
@@ -283,7 +286,11 @@ export class GameSimulation {
       this.emitCheckpoint(player);
     }
     if (player.dungeonInstanceId) {
-      this.dungeonSim.exitInstance(player, this.enemies, this.lootDrops);
+      if (options?.preserveDungeonRun) {
+        this.dungeonSim.detachSessionForReconnect(player);
+      } else {
+        this.dungeonSim.exitInstance(player, this.enemies, this.lootDrops);
+      }
     }
 
     // Clear enemy aggro referencing removed player
@@ -463,7 +470,11 @@ export class GameSimulation {
   public handleDungeonEnter(
     sessionId: string,
     dungeonId: string,
-    recovered?: { readonly instanceId: string; readonly wavesCleared: number },
+    recovered?: {
+      readonly instanceId: string;
+      readonly wavesCleared: number;
+      readonly bossDefeated?: boolean;
+    },
   ): { readonly ok: true; readonly instance: SimDungeonInstance } | { readonly ok: false; readonly code: string; readonly message: string } {
     const player = this.players.get(sessionId);
     if (!player || player.isDead) {
@@ -485,6 +496,7 @@ export class GameSimulation {
       enemies: this.enemies,
       recoveredInstanceId: recovered?.instanceId,
       recoveredWavesCleared: recovered?.wavesCleared,
+      recoveredBossDefeated: recovered?.bossDefeated,
     });
     return { ok: true, instance };
   }
@@ -534,6 +546,27 @@ export class GameSimulation {
       player,
       instanceId,
       playerPartyId,
+    });
+  }
+
+  public handleRecoveredPartyParticipantAttach(
+    sessionId: string,
+    simulationInstanceId: string,
+    dbInstanceId: string,
+  ): { readonly ok: true; readonly instance: SimDungeonInstance } | { readonly ok: false; readonly code: string; readonly message: string } {
+    const player = this.players.get(sessionId);
+    if (!player || !player.authenticated) {
+      return {
+        ok: false,
+        code: "PARTY_AUTH_REQUIRED",
+        message: "Cần nhân vật đã xác thực để khôi phục vào Party Dungeon.",
+      };
+    }
+    return this.dungeonSim.reattachRecoveredPartyParticipant({
+      player,
+      instanceId: simulationInstanceId,
+      dbInstanceId,
+      players: this.players,
     });
   }
 

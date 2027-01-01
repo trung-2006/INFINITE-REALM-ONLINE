@@ -48,6 +48,7 @@ export class DungeonSimulation {
     readonly enemies: Map<string, SimEnemy>;
     readonly recoveredInstanceId?: string;
     readonly recoveredWavesCleared?: number;
+    readonly recoveredBossDefeated?: boolean;
     readonly partyId?: string | null;
     readonly allowedPartyCharacterIds?: readonly string[];
   }): SimDungeonInstance {
@@ -66,6 +67,7 @@ export class DungeonSimulation {
         ? `dng_pty_${crypto.randomBytes(10).toString("hex")}`
         : `dng_srv_${crypto.randomBytes(12).toString("hex")}`);
     const wavesCleared = Math.max(0, Math.min(3, input.recoveredWavesCleared ?? 0));
+    const recoveredBossDefeated = Boolean(input.recoveredBossDefeated && wavesCleared >= 3);
     const gateSanctuaryOpen = wavesCleared >= 2;
     const gateBossOpen = wavesCleared >= 3;
 
@@ -107,8 +109,8 @@ export class DungeonSimulation {
       totalWaves: DUNGEON_WAVE_SPECS.length,
       gateSanctuaryOpen,
       gateBossOpen,
-      bossSpawned: false,
-      bossDefeated: false,
+      bossSpawned: recoveredBossDefeated,
+      bossDefeated: recoveredBossDefeated,
       rewardClaimed: false,
       startedAt: Date.now(),
     };
@@ -120,7 +122,7 @@ export class DungeonSimulation {
 
     if (wavesCleared < instance.totalWaves) {
       this.spawnWaveEnemies(instance, wavesCleared + 1, input.enemies);
-    } else {
+    } else if (!recoveredBossDefeated) {
       this.spawnBoss(instance, input.enemies);
     }
 
@@ -224,6 +226,148 @@ export class DungeonSimulation {
     return { ok: true, instance };
   }
 
+  /**
+   * Task 020-C-HF2: Idempotently restores a persisted ACTIVE Party Dungeon instance from PostgreSQL
+   * without creating duplicate instances, duplicate participants, or duplicate DB start events.
+   */
+  public restoreRecoveredPartyInstance(input: {
+    readonly simulationInstanceId: string;
+    readonly dungeonId: string;
+    readonly partyId: string;
+    readonly leaderCharacterId: string;
+    readonly allowedCharacterIds: readonly string[];
+    readonly joinedParticipants: readonly {
+      readonly characterId: string;
+      readonly dbInstanceId: string;
+    }[];
+    readonly wavesCleared: number;
+    readonly bossDefeated: boolean;
+    readonly joinLocked: boolean;
+    readonly startedAtMs: number;
+    readonly enemies: Map<string, SimEnemy>;
+  }): SimDungeonInstance {
+    const existing = this.instances.get(input.simulationInstanceId);
+    if (existing) {
+      return existing;
+    }
+
+    const wavesCleared = Math.max(0, Math.min(DUNGEON_WAVE_SPECS.length, input.wavesCleared));
+    const bossDefeated = Boolean(input.bossDefeated && wavesCleared >= DUNGEON_WAVE_SPECS.length);
+    const gateSanctuaryOpen = wavesCleared >= 2;
+    const gateBossOpen = wavesCleared >= 3;
+
+    const allowedSet = new Set<string>(input.allowedCharacterIds);
+    const participantCharacterIds = new Set<string>();
+    const participantCompletionIds = new Map<string, string>();
+    for (const p of input.joinedParticipants) {
+      allowedSet.add(p.characterId);
+      participantCharacterIds.add(p.characterId);
+      participantCompletionIds.set(p.characterId, p.dbInstanceId);
+    }
+
+    const instance: SimDungeonInstance = {
+      instanceId: input.simulationInstanceId,
+      dungeonId: input.dungeonId,
+      partyId: input.partyId,
+      ownerCharacterId: input.leaderCharacterId,
+      ownerSessionId: "",
+      ownerAuthenticated: true,
+      allowedCharacterIds: allowedSet,
+      participantSessionIds: new Set<string>(),
+      participantCharacterIds,
+      participantCompletionIds,
+      physics: ServerPhysicsWorld.createDungeonInstance(gateSanctuaryOpen, gateBossOpen),
+      state: "ACTIVE",
+      joinLocked: input.joinLocked || wavesCleared > 0 || bossDefeated,
+      currentWave: Math.min(DUNGEON_WAVE_SPECS.length, wavesCleared + 1),
+      wavesCleared,
+      totalWaves: DUNGEON_WAVE_SPECS.length,
+      gateSanctuaryOpen,
+      gateBossOpen,
+      bossSpawned: bossDefeated,
+      bossDefeated,
+      rewardClaimed: false,
+      startedAt: input.startedAtMs,
+    };
+
+    this.instances.set(instance.instanceId, instance);
+
+    if (wavesCleared < instance.totalWaves) {
+      this.spawnWaveEnemies(instance, wavesCleared + 1, input.enemies);
+    } else if (!bossDefeated) {
+      this.spawnBoss(instance, input.enemies);
+    }
+    // If bossDefeated === true: DO NOT respawn Boss! Keep bossDefeated=true for safe completion recovery.
+
+    return instance;
+  }
+
+  /**
+   * Task 020-C-HF2: Idempotently reattaches a reconnecting authorized participant to a recovered
+   * Party Dungeon instance without duplicating participants or emitting a new DUNGEON_STARTED event.
+   */
+  public reattachRecoveredPartyParticipant(input: {
+    readonly player: SimPlayer;
+    readonly instanceId: string;
+    readonly dbInstanceId: string;
+    readonly players: Map<string, SimPlayer>;
+  }): { readonly ok: true; readonly instance: SimDungeonInstance } | { readonly ok: false; readonly code: string; readonly message: string } {
+    const instance = this.instances.get(input.instanceId);
+    if (!instance || instance.state !== "ACTIVE") {
+      return {
+        ok: false,
+        code: "DUNGEON_INSTANCE_NOT_FOUND",
+        message: "Phiên Party Dungeon không còn hoạt động để khôi phục.",
+      };
+    }
+
+    if (!instance.participantCompletionIds.has(input.player.characterId)) {
+      return {
+        ok: false,
+        code: "DUNGEON_NOT_ALLOWED_MEMBER",
+        message: "Nhân vật không nằm trong danh sách thành viên đang tham gia phiên Party Dungeon này.",
+      };
+    }
+
+    // Remove any stale sessionId for this same characterId (guards concurrent / repeated reconnect)
+    for (const sid of [...instance.participantSessionIds]) {
+      const existingPlayer = input.players.get(sid);
+      if (!existingPlayer || existingPlayer.characterId === input.player.characterId) {
+        if (sid !== input.player.sessionId) {
+          instance.participantSessionIds.delete(sid);
+        }
+      }
+    }
+
+    const alreadyAttached =
+      input.player.dungeonInstanceId === instance.instanceId &&
+      instance.participantSessionIds.has(input.player.sessionId);
+
+    const slotOffset = instance.participantSessionIds.size;
+    instance.participantSessionIds.add(input.player.sessionId);
+    instance.participantCharacterIds.add(input.player.characterId);
+    instance.participantCompletionIds.set(input.player.characterId, input.dbInstanceId);
+
+    if (!alreadyAttached) {
+      this.placePlayerAtDungeonEntrance(input.player, instance.instanceId, slotOffset);
+    }
+
+    return { ok: true, instance };
+  }
+
+  /**
+   * Task 020-C-HF2: Finalizes a recovered Dungeon instance whose Boss was already defeated
+   * prior to a server crash, emitting DUNGEON_COMPLETED for every eligible JOINED participant.
+   */
+  public finalizeBossDefeatedInstance(instanceId: string): boolean {
+    const instance = this.instances.get(instanceId);
+    if (!instance || instance.state !== "ACTIVE" || !instance.bossDefeated) {
+      return false;
+    }
+    this.emitDungeonCompletedForInstance(instance);
+    return true;
+  }
+
   public lockInstanceJoin(instanceId: string): SimDungeonInstance | null {
     const instance = this.instances.get(instanceId);
     if (!instance || instance.joinLocked) return null;
@@ -264,6 +408,20 @@ export class DungeonSimulation {
     player.rotY = 0;
   }
 
+  /**
+   * Detaches a replaced WebSocket session from an active Dungeon instance WITHOUT terminating
+   * the player's authoritative DB run or closing the instance (used during SESSION_REPLACED reconnects).
+   */
+  public detachSessionForReconnect(player: SimPlayer): void {
+    const instId = player.dungeonInstanceId;
+    if (!instId) return;
+    const instance = this.instances.get(instId);
+    if (instance) {
+      instance.participantSessionIds.delete(player.sessionId);
+    }
+    player.dungeonInstanceId = "";
+  }
+
   public exitInstance(
     player: SimPlayer,
     enemies: Map<string, SimEnemy>,
@@ -280,6 +438,7 @@ export class DungeonSimulation {
       instance.participantSessionIds.delete(player.sessionId);
 
       // If exiting before Boss is defeated, remove from reward eligibility and mark their DB run FAILED
+      const willClose = instance.participantSessionIds.size === 0;
       if (instance.state === "ACTIVE") {
         instance.participantCharacterIds.delete(player.characterId);
         const dbInstId = instance.participantCompletionIds.get(player.characterId);
@@ -291,12 +450,14 @@ export class DungeonSimulation {
             characterId: player.characterId,
             authenticated: true,
             instanceId: dbInstId,
+            simulationInstanceId: instId,
+            instanceClosed: willClose,
             timestamp: Date.now(),
           });
         }
       }
 
-      if (instance.participantSessionIds.size === 0) {
+      if (willClose) {
         if (instance.state === "ACTIVE") {
           instance.state = "FAILED";
         }
@@ -330,36 +491,31 @@ export class DungeonSimulation {
 
     if (enemy.spec.isBoss) {
       instance.bossDefeated = true;
-      instance.state = "COMPLETED";
-      const elapsedSeconds = Math.max(1, Math.round((Date.now() - instance.startedAt) / 1000));
       const now = Date.now();
+      const participants: { readonly characterId: string; readonly dbInstanceId: string }[] =
+        instance.participantCompletionIds.size > 0
+          ? [...instance.participantCompletionIds.entries()].map(([characterId, dbInstanceId]) => ({
+              characterId,
+              dbInstanceId,
+            }))
+          : instance.ownerAuthenticated && instance.ownerCharacterId
+            ? [{ characterId: instance.ownerCharacterId, dbInstanceId: instance.instanceId }]
+            : [];
 
-      // Emit authoritative DUNGEON_COMPLETED for EVERY eligible participant still part of this run!
-      if (instance.participantCompletionIds.size > 0) {
-        for (const [charId, dbInstId] of instance.participantCompletionIds.entries()) {
-          this.eventBus.emit({
-            type: "DUNGEON_COMPLETED",
-            eventId: `dcomp_${dbInstId}`,
-            characterId: charId,
-            authenticated: true,
-            instanceId: dbInstId,
-            dungeonId: instance.dungeonId,
-            completionTimeSeconds: elapsedSeconds,
-            timestamp: now,
-          });
-        }
-      } else {
+      // Persist Boss Defeat FIRST (while state=ACTIVE) so a crash before completion still preserves bossDefeated=true!
+      if (participants.length > 0) {
         this.eventBus.emit({
-          type: "DUNGEON_COMPLETED",
-          eventId: `dcomp_${instance.instanceId}`,
-          characterId: instance.ownerCharacterId,
-          authenticated: instance.ownerAuthenticated,
-          instanceId: instance.instanceId,
+          type: "DUNGEON_BOSS_DEFEATED",
+          eventId: `dboss_${instance.instanceId}`,
+          simulationInstanceId: instance.instanceId,
           dungeonId: instance.dungeonId,
-          completionTimeSeconds: elapsedSeconds,
+          isPartyRun: Boolean(instance.partyId),
+          participants,
           timestamp: now,
         });
       }
+
+      this.emitDungeonCompletedForInstance(instance);
       return;
     }
 
@@ -423,6 +579,40 @@ export class DungeonSimulation {
       } else if (!instance.bossSpawned) {
         this.spawnBoss(instance, enemies);
       }
+    }
+  }
+
+  private emitDungeonCompletedForInstance(instance: SimDungeonInstance): void {
+    instance.state = "COMPLETED";
+    const elapsedSeconds = Math.max(1, Math.round((Date.now() - instance.startedAt) / 1000));
+    const now = Date.now();
+
+    if (instance.participantCompletionIds.size > 0) {
+      for (const [charId, dbInstId] of instance.participantCompletionIds.entries()) {
+        this.eventBus.emit({
+          type: "DUNGEON_COMPLETED",
+          eventId: `dcomp_${dbInstId}`,
+          characterId: charId,
+          authenticated: true,
+          instanceId: dbInstId,
+          simulationInstanceId: instance.instanceId,
+          dungeonId: instance.dungeonId,
+          completionTimeSeconds: elapsedSeconds,
+          timestamp: now,
+        });
+      }
+    } else {
+      this.eventBus.emit({
+        type: "DUNGEON_COMPLETED",
+        eventId: `dcomp_${instance.instanceId}`,
+        characterId: instance.ownerCharacterId,
+        authenticated: instance.ownerAuthenticated,
+        instanceId: instance.instanceId,
+        simulationInstanceId: instance.instanceId,
+        dungeonId: instance.dungeonId,
+        completionTimeSeconds: elapsedSeconds,
+        timestamp: now,
+      });
     }
   }
 

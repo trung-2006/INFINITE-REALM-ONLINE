@@ -16,6 +16,7 @@ import { sharedMapInstanceManager } from "./world/MapInstanceManager.js";
 import { sharedMapTransitionManager } from "./world/MapTransitionManager.js";
 import { sharedNodeCoordinator } from "./world/RealtimeNodeCoordinator.js";
 import { sharedGuildCoordinator } from "./guild/GuildRealtimeCoordinator.js";
+import { sharedPartyDungeonRecoveryService } from "./dungeon/PartyDungeonRecoveryService.js";
 
 const SERVICE_NAME = "infinite-realm-realtime";
 const PORT = REALTIME_ENV.REALTIME_PORT;
@@ -64,6 +65,7 @@ const gameServer = new Server({
         cpuUsage: process.cpuUsage(),
         globalPlayers: sharedNodeCoordinator.getActiveGlobalCharacterCount(),
         pendingTransfers: sharedMapTransitionManager.getPendingTransferCount(),
+        recoveredPartySessions: sharedPartyDungeonRecoveryService.getRecoveredSessionCount(),
         guildMetrics: sharedGuildCoordinator.getMetrics(),
         instances: sharedMapInstanceManager.listInstances(),
         rooms: getActiveWorldRoomMetrics(),
@@ -85,6 +87,13 @@ const gameServer = new Server({
 });
 
 gameServer.define(REALTIME_ROOM_NAME, WorldRoom).filterBy(["instanceKey"]);
+
+const recoverySummary = await sharedPartyDungeonRecoveryService.recoverActiveSessionsOnStartup(
+  sharedNodeCoordinator.partyManager,
+);
+console.log(
+  `[realtime] Startup Party Dungeon recovery: scanned=${recoverySummary.scannedSessions}, recovered=${recoverySummary.recoveredSessions}, failedCorrupted=${recoverySummary.failedCorruptedSessions}, failedOrphanRuns=${recoverySummary.failedOrphanRuns}`,
+);
 
 await gameServer.listen(PORT);
 

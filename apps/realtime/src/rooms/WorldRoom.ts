@@ -53,6 +53,7 @@ import { sharedMapInstanceManager } from "../world/MapInstanceManager.js";
 import { sharedMapTransitionManager } from "../world/MapTransitionManager.js";
 import { sharedNodeCoordinator } from "../world/RealtimeNodeCoordinator.js";
 import { sharedGuildCoordinator } from "../guild/GuildRealtimeCoordinator.js";
+import { sharedPartyDungeonRecoveryService } from "../dungeon/PartyDungeonRecoveryService.js";
 
 export interface WorldRoomRuntimeMetrics {
   readonly roomId: string;
@@ -107,6 +108,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private readonly evictedTransferSessions = new Set<string>();
   private readonly discoveryHydrationInFlight = new Set<string>();
   private readonly dungeonEntryInFlight = new Set<string>();
+  private readonly pendingBossFinalizeTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private messagesReceived = 0;
   private messagesRejected = 0;
 
@@ -161,6 +163,13 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     // Shared node-level PartyManager preserves Party across all Zone Rooms without Redis!
     this.partyManager = sharedNodeCoordinator.partyManager;
 
+    // Task 020-C-HF2: Idempotently attach any PostgreSQL-validated recovered ACTIVE Party Dungeon sessions
+    sharedPartyDungeonRecoveryService.attachRecoveredSessionsToRoom(
+      this.instanceKey,
+      this.simulation.dungeonSim,
+      this.simulation.enemies,
+    );
+
     sharedNodeCoordinator.registerRoom({
       roomId: this.roomId,
       instanceKey: this.instanceKey,
@@ -180,7 +189,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         if (releasedNode) {
           this.broadcast(SERVER_EVENT_TYPES.WORLD_INTERACTABLE_STATE, { nodes: [releasedNode] });
         }
-        this.simulation.removePlayer(expectedSessionId);
+        this.simulation.removePlayer(expectedSessionId, {
+          preserveDungeonRun: reason === "SESSION_REPLACED",
+        });
         this.rateLimiter.clearSession(expectedSessionId);
         this.state.players.delete(expectedSessionId);
         sharedMapInstanceManager.removeActiveCharacter(this.instanceKey, characterId);
@@ -358,25 +369,78 @@ export class WorldRoom extends Room<{ state: WorldState }> {
               currentMp: Math.floor(simPlayer.mp),
             }),
         });
-      } else if (verified.activeDungeonRun && !verified.activeDungeonRun.instanceId.includes(":")) {
-        // Task 020-C: Verify Dungeon Unlock strictly from PostgreSQL BEFORE recovering active dungeon run!
-        const unlockCheck = evaluateDungeonUnlockStatus(
-          verified.activeDungeonRun.dungeonId,
-          verified.character.quests,
-        );
-        if (unlockCheck.unlocked) {
-          this.simulation.handleDungeonEnter(client.sessionId, verified.activeDungeonRun.dungeonId, {
-            instanceId: verified.activeDungeonRun.instanceId,
-            wavesCleared: verified.activeDungeonRun.wavesCleared,
+      } else if (verified.activeDungeonRun) {
+        const isPartyDungeonRun =
+          Boolean(verified.activeDungeonRun.partySessionId) ||
+          verified.activeDungeonRun.instanceId.includes(":");
+
+        if (isPartyDungeonRun) {
+          // Task 020-C-HF2: Authoritative Persistent Party Dungeon Recovery directly from PostgreSQL!
+          const resolved = await sharedPartyDungeonRecoveryService.resolveParticipantReconnect({
+            characterId: verified.character.id,
+            activeRunId: verified.activeDungeonRun.id,
+            activeRunInstanceId: verified.activeDungeonRun.instanceId,
+            partySessionId: verified.activeDungeonRun.partySessionId,
+            roomInstanceKey: this.instanceKey,
+            dungeonSim: this.simulation.dungeonSim,
+            enemies: this.simulation.enemies,
+            partyManager: this.partyManager,
           });
+          // Guard against client disconnecting while PostgreSQL recovery awaited
+          const liveSimPlayer = this.simulation.players.get(client.sessionId);
+          if (resolved.ok && liveSimPlayer && liveSimPlayer.characterId === verified.character.id) {
+            const attached = this.simulation.handleRecoveredPartyParticipantAttach(
+              client.sessionId,
+              resolved.instance.instanceId,
+              resolved.dbInstanceId,
+            );
+            if (attached.ok) {
+              this.partyManager.setPartyDungeonState(
+                resolved.session.partyId,
+                attached.instance.instanceId,
+                attached.instance.dungeonId,
+                attached.instance.joinLocked,
+              );
+              if (attached.instance.bossDefeated && attached.instance.state === "ACTIVE") {
+                this.scheduleRecoveredBossFinalization(
+                  attached.instance.instanceId,
+                  resolved.session.joinedParticipants.length,
+                );
+              }
+            }
+          }
         } else {
-          // Unauthorized / tampered active dungeon run -> fail safely in PG and spawn in Overworld
-          void this.sink
-            .failUnauthorizedActiveDungeonRun(
-              verified.character.id,
-              verified.activeDungeonRun.instanceId,
-            )
-            .catch(() => {});
+          // Task 020-C: Verify Dungeon Unlock strictly from PostgreSQL BEFORE recovering Solo active dungeon run!
+          const unlockCheck = evaluateDungeonUnlockStatus(
+            verified.activeDungeonRun.dungeonId,
+            verified.character.quests,
+          );
+          if (unlockCheck.unlocked) {
+            const entered = this.simulation.handleDungeonEnter(
+              client.sessionId,
+              verified.activeDungeonRun.dungeonId,
+              {
+                instanceId: verified.activeDungeonRun.instanceId,
+                wavesCleared: verified.activeDungeonRun.wavesCleared,
+                bossDefeated: verified.activeDungeonRun.bossDefeated,
+              },
+            );
+            if (
+              entered.ok &&
+              entered.instance.bossDefeated &&
+              entered.instance.state === "ACTIVE"
+            ) {
+              this.scheduleRecoveredBossFinalization(entered.instance.instanceId, 1);
+            }
+          } else {
+            // Unauthorized / tampered active dungeon run -> fail safely in PG and spawn in Overworld
+            void this.sink
+              .failUnauthorizedActiveDungeonRun(
+                verified.character.id,
+                verified.activeDungeonRun.instanceId,
+              )
+              .catch(() => {});
+          }
         }
       }
 
@@ -559,6 +623,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   }
 
   override async onDispose(): Promise<void> {
+    for (const timer of this.pendingBossFinalizeTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.pendingBossFinalizeTimers.clear();
     activeRooms.delete(this);
     sharedNodeCoordinator.unregisterRoom(this.roomId);
     sharedMapInstanceManager.unregisterRoomInstance(this.instanceKey, this.roomId);
@@ -645,6 +713,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         this.rejectClient(client, parsed.code, parsed.message);
         return;
       }
+      const attacker = this.simulation.players.get(client.sessionId);
+      const prevInst = attacker?.dungeonInstanceId
+        ? this.simulation.dungeonSim.getInstance(attacker.dungeonInstanceId)
+        : undefined;
+      const wasJoinLocked = prevInst?.joinLocked ?? true;
       const res = this.simulation.handleAttackIntent(client.sessionId, parsed.data);
       if (!res.ok) {
         this.rejectClient(
@@ -653,6 +726,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           res.message ?? "Đòn đánh không hợp lệ.",
           parsed.data.seq,
         );
+      } else if (prevInst && prevInst.partyId && !wasJoinLocked && prevInst.joinLocked) {
+        this.enqueuePartyDungeonJoinLock(prevInst.instanceId, attacker?.characterId || prevInst.instanceId);
       }
     });
 
@@ -668,6 +743,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         this.rejectClient(client, parsed.code, parsed.message);
         return;
       }
+      const caster = this.simulation.players.get(client.sessionId);
+      const prevInst = caster?.dungeonInstanceId
+        ? this.simulation.dungeonSim.getInstance(caster.dungeonInstanceId)
+        : undefined;
+      const wasJoinLocked = prevInst?.joinLocked ?? true;
       const res = this.simulation.handleSkillIntent(client.sessionId, parsed.data);
       if (!res.ok) {
         this.rejectClient(
@@ -676,6 +756,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           res.message ?? "Không thể dùng kỹ năng.",
           parsed.data.seq,
         );
+      } else if (prevInst && prevInst.partyId && !wasJoinLocked && prevInst.joinLocked) {
+        this.enqueuePartyDungeonJoinLock(prevInst.instanceId, caster?.characterId || prevInst.instanceId);
       }
     });
 
@@ -1265,10 +1347,27 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         return;
       }
       const actor = this.simulation.players.get(client.sessionId);
+      const prevParty = actor?.characterId ? this.partyManager.getPartyForCharacter(actor.characterId) : undefined;
       const res = this.partyManager.leaveParty(actor);
       if (!res.ok) {
         this.rejectClient(client, res.code, res.message);
         return;
+      }
+      if (prevParty && prevParty.state.activeDungeonInstanceId && actor?.characterId) {
+        const revCtx = createRealtimeTrustedContext(
+          "COLYSEUS_DUNGEON_ROOM",
+          this.roomId,
+          `prevoke_leave_${prevParty.partyId}_${actor.characterId}`,
+        );
+        this.persistenceQueue.enqueue(actor.characterId, {
+          eventId: revCtx.eventId,
+          label: `PARTY_DUNGEON_REVOKE_LEAVE(${prevParty.partyId})`,
+          execute: () =>
+            this.sink.markPartyDungeonMemberRevoked(revCtx, {
+              partyId: prevParty.partyId,
+              characterId: actor.characterId,
+            }),
+        });
       }
       client.send(SERVER_EVENT_TYPES.PARTY_STATE, null);
       client.send(SERVER_EVENT_TYPES.PARTY_NOTIFICATION, {
@@ -1307,6 +1406,22 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (!res.ok) {
         this.rejectClient(client, res.code, res.message);
         return;
+      }
+      if (res.data.party.state.activeDungeonInstanceId) {
+        const revCtx = createRealtimeTrustedContext(
+          "COLYSEUS_DUNGEON_ROOM",
+          this.roomId,
+          `prevoke_kick_${res.data.party.partyId}_${res.data.kickedCharacterId}`,
+        );
+        this.persistenceQueue.enqueue(res.data.kickedCharacterId, {
+          eventId: revCtx.eventId,
+          label: `PARTY_DUNGEON_REVOKE_KICK(${res.data.party.partyId})`,
+          execute: () =>
+            this.sink.markPartyDungeonMemberRevoked(revCtx, {
+              partyId: res.data.party.partyId,
+              characterId: res.data.kickedCharacterId,
+            }),
+        });
       }
       this.sendToCharacter(res.data.kickedCharacterId, SERVER_EVENT_TYPES.PARTY_STATE, null);
       this.sendToCharacter(res.data.kickedCharacterId, SERVER_EVENT_TYPES.PARTY_NOTIFICATION, {
@@ -1477,6 +1592,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
 
       const characterId = actor.characterId;
       const expectedPartyId = party.partyId;
+      const initialMemberIds = this.partyManager.getMemberCharacterIds(expectedPartyId);
       const partyInstanceId = `dng_pty_${crypto.randomBytes(10).toString("hex")}`;
       const leaderDbInstanceId = DungeonSimulation.buildParticipantDbInstanceId(
         partyInstanceId,
@@ -1487,7 +1603,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       this.dungeonEntryInFlight.add(characterId);
       let dbReserved = false;
       try {
-        // Atomic PostgreSQL transaction: verify leader unlock + reserve ACTIVE run under FOR UPDATE + unique index
+        // Atomic PostgreSQL transaction: verify leader unlock + create persistent PartyDungeonSession + leader ACTIVE run
         let reservedOutcome!: ReserveDungeonRunOutcome;
         const reserveCtx = createRealtimeTrustedContext(
           "COLYSEUS_DUNGEON_ROOM",
@@ -1498,10 +1614,14 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           eventId: reserveCtx.eventId,
           label: `RESERVE_PARTY_DUNGEON_START(${leaderDbInstanceId})`,
           execute: async () => {
-            reservedOutcome = await this.sink.reserveAndStartAuthoritativeDungeonRun(reserveCtx, {
-              characterId,
+            reservedOutcome = await this.sink.reserveAndStartPartyDungeonSession(reserveCtx, {
+              partyId: expectedPartyId,
               dungeonId,
-              instanceId: leaderDbInstanceId,
+              leaderCharacterId: characterId,
+              simulationInstanceId: partyInstanceId,
+              leaderDbInstanceId,
+              roomInstanceKey: this.instanceKey,
+              memberCharacterIds: initialMemberIds,
             });
           },
         });
@@ -1529,7 +1649,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           liveActor.isDead ||
           liveActor.disconnected
         ) {
-          await this.rollbackReservedDungeonRunQueued(characterId, leaderDbInstanceId);
+          await this.rollbackReservedPartyDungeonSessionQueued(
+            characterId,
+            partyInstanceId,
+            leaderDbInstanceId,
+          );
           dbReserved = false;
           sendPartyStartFailure(
             "CANNOT_ENTER_DUNGEON",
@@ -1538,7 +1662,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           return;
         }
         if (liveActor.dungeonInstanceId) {
-          await this.rollbackReservedDungeonRunQueued(characterId, leaderDbInstanceId);
+          await this.rollbackReservedPartyDungeonSessionQueued(
+            characterId,
+            partyInstanceId,
+            leaderDbInstanceId,
+          );
           dbReserved = false;
           sendPartyStartFailure("ALREADY_IN_DUNGEON", "Trưởng nhóm đang ở trong một Dungeon khác.");
           return;
@@ -1546,7 +1674,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
 
         const liveParty = this.partyManager.getPartyForCharacter(characterId);
         if (!liveParty) {
-          await this.rollbackReservedDungeonRunQueued(characterId, leaderDbInstanceId);
+          await this.rollbackReservedPartyDungeonSessionQueued(
+            characterId,
+            partyInstanceId,
+            leaderDbInstanceId,
+          );
           dbReserved = false;
           sendPartyStartFailure(
             "PARTY_INVALID_DURING_VERIFY",
@@ -1555,7 +1687,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           return;
         }
         if (liveParty.partyId !== expectedPartyId || !liveParty.state.members.has(characterId)) {
-          await this.rollbackReservedDungeonRunQueued(characterId, leaderDbInstanceId);
+          await this.rollbackReservedPartyDungeonSessionQueued(
+            characterId,
+            partyInstanceId,
+            leaderDbInstanceId,
+          );
           dbReserved = false;
           sendPartyStartFailure(
             "PARTY_CHANGED_DURING_VERIFY",
@@ -1564,7 +1700,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           return;
         }
         if (liveParty.state.leaderId !== characterId) {
-          await this.rollbackReservedDungeonRunQueued(characterId, leaderDbInstanceId);
+          await this.rollbackReservedPartyDungeonSessionQueued(
+            characterId,
+            partyInstanceId,
+            leaderDbInstanceId,
+          );
           dbReserved = false;
           sendPartyStartFailure(
             "NOT_PARTY_LEADER",
@@ -1573,7 +1713,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           return;
         }
         if (liveParty.state.activeDungeonInstanceId) {
-          await this.rollbackReservedDungeonRunQueued(characterId, leaderDbInstanceId);
+          await this.rollbackReservedPartyDungeonSessionQueued(
+            characterId,
+            partyInstanceId,
+            leaderDbInstanceId,
+          );
           dbReserved = false;
           sendPartyStartFailure(
             "PARTY_DUNGEON_ALREADY_ACTIVE",
@@ -1595,7 +1739,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           partyInstanceId,
         );
         if (!res.ok) {
-          await this.rollbackReservedDungeonRunQueued(characterId, leaderDbInstanceId);
+          await this.rollbackReservedPartyDungeonSessionQueued(
+            characterId,
+            partyInstanceId,
+            leaderDbInstanceId,
+          );
           dbReserved = false;
           sendPartyStartFailure(res.code, res.message, reservedOutcome.unlockStatus);
           return;
@@ -1646,7 +1794,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         } satisfies ServerGameplayStateSyncDTO);
       } catch (err) {
         if (dbReserved) {
-          await this.rollbackReservedDungeonRunQueued(characterId, leaderDbInstanceId).catch(() => {});
+          await this.rollbackReservedPartyDungeonSessionQueued(
+            characterId,
+            partyInstanceId,
+            leaderDbInstanceId,
+          ).catch(() => {});
         }
         console.warn(
           `[realtime] Party dungeon start verification failed (char=${characterId.slice(0, 8)}):`,
@@ -1771,7 +1923,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       this.dungeonEntryInFlight.add(characterId);
       let dbReserved = false;
       try {
-        // Atomic PostgreSQL transaction: verify THIS member's own unlock prerequisites + reserve ACTIVE run
+        // Atomic PostgreSQL transaction: verify THIS member's unlock + ALLOWED session membership + link ACTIVE run
         let reservedOutcome!: ReserveDungeonRunOutcome;
         const reserveCtx = createRealtimeTrustedContext(
           "COLYSEUS_DUNGEON_ROOM",
@@ -1782,10 +1934,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           eventId: reserveCtx.eventId,
           label: `RESERVE_PARTY_DUNGEON_JOIN(${memberDbInstanceId})`,
           execute: async () => {
-            reservedOutcome = await this.sink.reserveAndStartAuthoritativeDungeonRun(reserveCtx, {
+            reservedOutcome = await this.sink.reserveAndJoinPartyDungeonSession(reserveCtx, {
+              simulationInstanceId: targetInstanceId,
               characterId,
               dungeonId,
-              instanceId: memberDbInstanceId,
+              memberDbInstanceId,
             });
           },
         });
@@ -1812,7 +1965,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           liveActor.isDead ||
           liveActor.disconnected
         ) {
-          await this.rollbackReservedDungeonRunQueued(characterId, memberDbInstanceId);
+          await this.rollbackReservedPartyDungeonJoinQueued(
+            targetInstanceId,
+            characterId,
+            memberDbInstanceId,
+            false,
+          );
           dbReserved = false;
           sendPartyJoinFailure(
             dungeonId,
@@ -1822,7 +1980,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           return;
         }
         if (liveActor.dungeonInstanceId) {
-          await this.rollbackReservedDungeonRunQueued(characterId, memberDbInstanceId);
+          await this.rollbackReservedPartyDungeonJoinQueued(
+            targetInstanceId,
+            characterId,
+            memberDbInstanceId,
+            false,
+          );
           dbReserved = false;
           sendPartyJoinFailure(dungeonId, "ALREADY_IN_DUNGEON", "Bạn đang ở trong một phiên Dungeon khác.");
           return;
@@ -1830,7 +1993,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
 
         const liveInst = this.simulation.dungeonSim.getInstance(targetInstanceId);
         if (!liveInst || liveInst.state !== "ACTIVE") {
-          await this.rollbackReservedDungeonRunQueued(characterId, memberDbInstanceId);
+          await this.rollbackReservedPartyDungeonJoinQueued(
+            targetInstanceId,
+            characterId,
+            memberDbInstanceId,
+            false,
+          );
           dbReserved = false;
           sendPartyJoinFailure(
             dungeonId,
@@ -1840,7 +2008,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           return;
         }
         if (liveInst.joinLocked) {
-          await this.rollbackReservedDungeonRunQueued(characterId, memberDbInstanceId);
+          await this.rollbackReservedPartyDungeonJoinQueued(
+            targetInstanceId,
+            characterId,
+            memberDbInstanceId,
+            false,
+          );
           dbReserved = false;
           sendPartyJoinFailure(
             dungeonId,
@@ -1857,7 +2030,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           liveInst.partyId !== liveParty.partyId ||
           !liveParty.state.members.has(characterId)
         ) {
-          await this.rollbackReservedDungeonRunQueued(characterId, memberDbInstanceId);
+          await this.rollbackReservedPartyDungeonJoinQueued(
+            targetInstanceId,
+            characterId,
+            memberDbInstanceId,
+            true,
+          );
           dbReserved = false;
           sendPartyJoinFailure(
             dungeonId,
@@ -1867,7 +2045,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           return;
         }
         if (!liveInst.allowedCharacterIds.has(characterId)) {
-          await this.rollbackReservedDungeonRunQueued(characterId, memberDbInstanceId);
+          await this.rollbackReservedPartyDungeonJoinQueued(
+            targetInstanceId,
+            characterId,
+            memberDbInstanceId,
+            true,
+          );
           dbReserved = false;
           sendPartyJoinFailure(
             dungeonId,
@@ -1887,7 +2070,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           liveParty.partyId,
         );
         if (!res.ok) {
-          await this.rollbackReservedDungeonRunQueued(characterId, memberDbInstanceId);
+          await this.rollbackReservedPartyDungeonJoinQueued(
+            targetInstanceId,
+            characterId,
+            memberDbInstanceId,
+            false,
+          );
           dbReserved = false;
           sendPartyJoinFailure(dungeonId, res.code, res.message, reservedOutcome.unlockStatus);
           return;
@@ -1932,7 +2120,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         } satisfies ServerGameplayStateSyncDTO);
       } catch (err) {
         if (dbReserved) {
-          await this.rollbackReservedDungeonRunQueued(characterId, memberDbInstanceId).catch(() => {});
+          await this.rollbackReservedPartyDungeonJoinQueued(
+            targetInstanceId,
+            characterId,
+            memberDbInstanceId,
+            false,
+          ).catch(() => {});
         }
         console.warn(
           `[realtime] Party dungeon join verification failed (char=${characterId.slice(0, 8)}):`,
@@ -2452,6 +2645,25 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         break;
       }
 
+      case "DUNGEON_BOSS_DEFEATED": {
+        for (const p of ev.participants) {
+          const bossEvtId = `dboss_${p.dbInstanceId}`;
+          const ctx = createRealtimeTrustedContext("COLYSEUS_DUNGEON_ROOM", this.roomId, bossEvtId);
+          this.persistenceQueue.enqueue(p.characterId, {
+            eventId: bossEvtId,
+            label: `DUNGEON_BOSS_DEFEATED(${p.dbInstanceId})`,
+            execute: () =>
+              this.sink.persistDungeonBossDefeated(ctx, {
+                simulationInstanceId: ev.simulationInstanceId,
+                dungeonId: ev.dungeonId,
+                isPartyRun: ev.isPartyRun,
+                participants: [p],
+              }),
+          });
+        }
+        break;
+      }
+
       case "DUNGEON_COMPLETED": {
         if (ev.instanceId.includes(":")) {
           this.sendToCharacter(ev.characterId, SERVER_EVENT_TYPES.DUNGEON_UPDATE, ev);
@@ -2460,16 +2672,27 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         }
         if (ev.authenticated && ev.characterId) {
           const ctx = createRealtimeTrustedContext("COLYSEUS_DUNGEON_ROOM", this.roomId, ev.eventId);
+          const testCompletionDelayMs = Math.max(
+            0,
+            Number(process.env.IRO_TEST_DELAY_COMPLETION_MS ?? 0) || 0,
+          );
           this.persistenceQueue.enqueue(ev.characterId, {
             eventId: ev.eventId,
             label: `DUNGEON_COMPLETED(${ev.instanceId})`,
             execute: async () => {
+              if (testCompletionDelayMs > 0) {
+                await new Promise((r) => setTimeout(r, testCompletionDelayMs));
+              }
               const questUpdate = await this.sink.persistDungeonCompleted(ctx, {
                 characterId: ev.characterId,
                 instanceId: ev.instanceId,
+                simulationInstanceId: ev.simulationInstanceId,
                 dungeonId: ev.dungeonId,
                 completionTimeSeconds: ev.completionTimeSeconds,
               });
+              if (ev.simulationInstanceId) {
+                sharedPartyDungeonRecoveryService.notifySessionClosed(ev.simulationInstanceId);
+              }
               if (questUpdate) {
                 this.emitQuestProgressSync(
                   ev.characterId,
@@ -2486,6 +2709,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       }
 
       case "DUNGEON_EXITED": {
+        if (ev.instanceClosed && ev.simulationInstanceId) {
+          sharedPartyDungeonRecoveryService.notifySessionClosed(ev.simulationInstanceId);
+        }
         if (ev.authenticated && ev.characterId) {
           const ctx = createRealtimeTrustedContext("COLYSEUS_DUNGEON_ROOM", this.roomId, ev.eventId);
           this.persistenceQueue.enqueue(ev.characterId, {
@@ -2495,6 +2721,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
               this.sink.persistDungeonExited(ctx, {
                 characterId: ev.characterId,
                 instanceId: ev.instanceId,
+                simulationInstanceId: ev.simulationInstanceId,
+                instanceClosed: ev.instanceClosed,
               }),
           });
         }
@@ -2548,6 +2776,88 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           instanceId: dbInstanceId,
         }),
     });
+  }
+
+  private async rollbackReservedPartyDungeonSessionQueued(
+    leaderCharacterId: string,
+    simulationInstanceId: string,
+    leaderDbInstanceId: string,
+  ): Promise<void> {
+    const rbCtx = createRealtimeTrustedContext(
+      "COLYSEUS_DUNGEON_ROOM",
+      this.roomId,
+      `dprb_${simulationInstanceId}_${crypto.randomBytes(4).toString("hex")}`,
+    );
+    await this.persistenceQueue.enqueueAndWait(leaderCharacterId, {
+      eventId: rbCtx.eventId,
+      label: `ROLLBACK_PARTY_DUNGEON_START(${simulationInstanceId})`,
+      execute: () =>
+        this.sink.rollbackReservedPartyDungeonSession(rbCtx, {
+          leaderCharacterId,
+          simulationInstanceId,
+          leaderDbInstanceId,
+        }),
+    });
+  }
+
+  private async rollbackReservedPartyDungeonJoinQueued(
+    simulationInstanceId: string,
+    characterId: string,
+    memberDbInstanceId: string,
+    revokeAccess: boolean,
+  ): Promise<void> {
+    const rbCtx = createRealtimeTrustedContext(
+      "COLYSEUS_DUNGEON_ROOM",
+      this.roomId,
+      `dpjrb_${memberDbInstanceId}_${crypto.randomBytes(4).toString("hex")}`,
+    );
+    await this.persistenceQueue.enqueueAndWait(characterId, {
+      eventId: rbCtx.eventId,
+      label: `ROLLBACK_PARTY_DUNGEON_JOIN(${memberDbInstanceId})`,
+      execute: () =>
+        this.sink.rollbackReservedPartyDungeonJoin(rbCtx, {
+          simulationInstanceId,
+          characterId,
+          memberDbInstanceId,
+          revokeAccess,
+        }),
+    });
+  }
+
+  private enqueuePartyDungeonJoinLock(simulationInstanceId: string, partitionKey: string): void {
+    const evtId = `djlock_${simulationInstanceId}`;
+    const ctx = createRealtimeTrustedContext("COLYSEUS_DUNGEON_ROOM", this.roomId, evtId);
+    this.persistenceQueue.enqueue(partitionKey, {
+      eventId: evtId,
+      label: `PARTY_DUNGEON_JOIN_LOCKED(${simulationInstanceId})`,
+      execute: () => this.sink.persistPartyDungeonJoinLocked(ctx, { simulationInstanceId }),
+    });
+  }
+
+  private scheduleRecoveredBossFinalization(
+    simulationInstanceId: string,
+    expectedJoinedCount: number,
+  ): void {
+    const inst = this.simulation.dungeonSim.getInstance(simulationInstanceId);
+    if (!inst || inst.state !== "ACTIVE" || !inst.bossDefeated) return;
+
+    const existingTimer = this.pendingBossFinalizeTimers.get(simulationInstanceId);
+    const allJoinedPresent = inst.participantSessionIds.size >= Math.max(1, expectedJoinedCount);
+    const delayMs = allJoinedPresent ? 200 : 1200;
+
+    if (existingTimer) {
+      if (!allJoinedPresent) return;
+      clearTimeout(existingTimer);
+    }
+
+    const timer = setTimeout(() => {
+      this.pendingBossFinalizeTimers.delete(simulationInstanceId);
+      const finalized = this.simulation.dungeonSim.finalizeBossDefeatedInstance(simulationInstanceId);
+      if (finalized) {
+        this.syncWorldStateToSchema();
+      }
+    }, delayMs);
+    this.pendingBossFinalizeTimers.set(simulationInstanceId, timer);
   }
 
   private broadcastToInstance(dungeonInstanceId: string, type: string, payload: unknown): void {

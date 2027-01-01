@@ -594,9 +594,13 @@ try {
         where: { characterId: unlockedLeader.charId },
       });
 
+      const beforeSessionCount = await prisma.partyDungeonSession.count({
+        where: { leaderCharacterId: unlockedLeader.charId },
+      });
+
       // Instrument sink to pause 120ms AFTER PostgreSQL reservation so we deterministically mutate Party mid-flight!
-      const origReserve = worldRoom.sink.reserveAndStartAuthoritativeDungeonRun.bind(worldRoom.sink);
-      worldRoom.sink.reserveAndStartAuthoritativeDungeonRun = async (ctx, input) => {
+      const origReserve = worldRoom.sink.reserveAndStartPartyDungeonSession.bind(worldRoom.sink);
+      worldRoom.sink.reserveAndStartPartyDungeonSession = async (ctx, input) => {
         const out = await origReserve(ctx, input);
         await delay(120);
         return out;
@@ -615,7 +619,7 @@ try {
         assert.equal(res.ok, false, "Expected PARTY_DUNGEON_START to fail after mid-flight leader transfer");
         assert.equal(res.code, "NOT_PARTY_LEADER", `Expected NOT_PARTY_LEADER, got ${res.code}`);
       } finally {
-        worldRoom.sink.reserveAndStartAuthoritativeDungeonRun = origReserve;
+        worldRoom.sink.reserveAndStartPartyDungeonSession = origReserve;
       }
 
       await delay(150);
@@ -625,8 +629,12 @@ try {
       const afterCount = await prisma.dungeonCompletion.count({
         where: { characterId: unlockedLeader.charId },
       });
+      const afterSessionCount = await prisma.partyDungeonSession.count({
+        where: { leaderCharacterId: unlockedLeader.charId },
+      });
       assert.equal(activeCount, 0, "Reserved DB row must be rolled back (0 ACTIVE)");
       assert.equal(afterCount, beforeCount, `Zero orphan DB rows allowed (before=${beforeCount}, after=${afterCount})`);
+      assert.equal(afterSessionCount, beforeSessionCount, `Zero orphan PartyDungeonSession rows allowed`);
       assert.equal([...worldRoom.simulation.dungeonSim.getInstances()].length, 0, "0 dungeon instances must exist");
 
       const party = worldRoom.partyManager.getPartyForCharacter(memberUser.charId);
@@ -653,8 +661,8 @@ try {
         where: { characterId: unlockedLeader.charId },
       });
 
-      const origReserve = worldRoom.sink.reserveAndStartAuthoritativeDungeonRun.bind(worldRoom.sink);
-      worldRoom.sink.reserveAndStartAuthoritativeDungeonRun = async (ctx, input) => {
+      const origReserve = worldRoom.sink.reserveAndJoinPartyDungeonSession.bind(worldRoom.sink);
+      worldRoom.sink.reserveAndJoinPartyDungeonSession = async (ctx, input) => {
         const out = await origReserve(ctx, input);
         await delay(120);
         return out;
@@ -673,7 +681,7 @@ try {
         assert.equal(res.ok, false, "Expected PARTY_DUNGEON_JOIN to abort after mid-flight kick");
         assert.equal(res.code, "DUNGEON_NOT_IN_PARTY", `Expected DUNGEON_NOT_IN_PARTY, got ${res.code}`);
       } finally {
-        worldRoom.sink.reserveAndStartAuthoritativeDungeonRun = origReserve;
+        worldRoom.sink.reserveAndJoinPartyDungeonSession = origReserve;
       }
 
       await delay(150);

@@ -1,9 +1,9 @@
 # TASK 020-C REPORT — DUNGEON UNLOCK & AUTHORITATIVE GAMEPLAY STATE MACHINE
 
 - **Dự án:** INFINITE REALM ONLINE
-- **Task:** Task 020-C + Task 020-C-HF — Dungeon Unlock, Authoritative Gameplay State Machine, Concurrency & Party Authority Hardening
+- **Task:** Task 020-C + Task 020-C-HF + Task 020-C-HF2 — Dungeon Unlock, Authoritative Gameplay State Machine, Concurrency, Party Authority & Persistent Party Dungeon Recovery
 - **Trạng thái:** **Chờ Game Director nghiệm thu** *(không tự đánh dấu Accepted)*
-- **Baseline commit:** `772e55ecf44f4f3c05cca1c89d501dae5f5976d8` (Task 020-B — Accepted) → `2c58aab9f0b2e90fac906eab0beac37a4672b647` (Task 020-C) → **Task 020-C-HF**
+- **Baseline commit:** `772e55ecf44f4f3c05cca1c89d501dae5f5976d8` (Task 020-B — Accepted) → `2c58aab9f0b2e90fac906eab0beac37a4672b647` (Task 020-C) → `4778fc589f2fa236d4e916d41a708ae42d93f180` (Task 020-C-HF) → **Task 020-C-HF2**
 - **Phạm vi kiểm soát:** Chỉ triển khai State Machine 10 trạng thái, cổng Server-Authoritative Dungeon Unlock Floor 1 trên toàn bộ điểm truy cập, và đồng bộ Realtime point-to-point. **Không** triển khai Guided HUD (`020-D`), **không** triển khai Full Vertical Slice E2E mở rộng (`020-E`), **không** xây Enhancement/Shop/Floor 2–100/Redis.
 
 ---
@@ -131,8 +131,8 @@ Evidence: `docs/evidence/task020c/performance-summary.json`
 2. **Chưa chạy Full Vertical Slice 18-step E2E mở rộng** — thuộc **Task 020-E**.
 3. **Chưa triển khai Enhancement `+1..+15`, Shop/Trading, Floor 2–100 hoặc Redis multi-node.**
 4. **Giới hạn độ mịn khôi phục sau restart giữa đợt quái (intra-wave granularity):** PostgreSQL `dungeon_completions` lưu mốc theo cấp độ đợt (`wavesCleared`, `bossDefeated`, `state`, `instanceId`), không lưu snapshot HP từng con quái lẻ trong đợt đang đánh dở. Nếu `apps/api` hoặc `apps/realtime` restart giữa chừng Wave 2 (ví dụ mới giết 1/4 quái của Wave 2), cơ chế khôi phục sẽ giữ chính xác `instanceId`, `wavesCleared = 1` và tái tạo lại từ đầu Wave 2; các đợt đã hoàn tất (`wavesCleared`) và trạng thái hạ Boss (`bossDefeated = true`) được bảo toàn 100% qua restart.
-5. **Phạm vi khôi phục Party Dungeon sau restart tiến trình Realtime:** `WorldRoom.onJoin` khôi phục tự động solo `ACTIVE` run (không chứa dấu `:` trong `instanceId`); Party Dungeon instance dạng ephemeral (`dng_pty_*:${charId8}`) gắn với phiên `PartyManager` in-memory hiện chưa tái tạo lại tổ đội sau khi toàn bộ tiến trình `apps/realtime` sập (thuộc kiến trúc multi-node / Redis tương lai).
-6. *Lưu ý kỹ thuật nhỏ về regression test cũ:* 3 script test viết trước khi có Dungeon Unlock (`verify-task014a-security.mjs`, `verify-task015a-worldstate.mjs`, `verify-task017-world.mjs`) đã được cập nhật phần thiết lập fixture (hoàn thành Q1 + nhận Q6 hợp lệ trước khi thử vào Dungeon) để phản ánh đúng cổng bảo mật bắt buộc mới mà **không** tắt kiểm tra trên production và **không** hạ bất kỳ tiêu chuẩn kiểm thử nào.
+5. **Phạm vi khôi phục Party khi không ở trong Dungeon:** Task 020-C-HF2 chỉ persist & rehydrate ngữ cảnh Party gắn với **Party Dungeon `ACTIVE`** (không xây hệ thống Persistent Party tổng quát cho Party ngoài Overworld và không dùng Redis/multi-node). Khi tất cả thành viên đang ở Overworld (không có Party Dungeon `ACTIVE`) mà tiến trình `apps/realtime` restart, Party thường ở Overworld vẫn ở RAM theo đúng phạm vi giới hạn Task.
+6. *Lưu ý kỹ thuật nhỏ về regression test cũ:* 4 script test viết trước khi có Dungeon Unlock (`verify-task014a-security.mjs`, `verify-task015a-worldstate.mjs`, `verify-task016-party.mjs`, `verify-task017-world.mjs`) đã được cập nhật phần thiết lập fixture (hoàn thành Q1 + nhận Q6 hợp lệ trước khi thử vào Dungeon) để phản ánh đúng cổng bảo mật bắt buộc mới mà **không** tắt kiểm tra trên production và **không** hạ bất kỳ tiêu chuẩn kiểm thử nào.
 
 ---
 
@@ -211,3 +211,67 @@ Evidence: `docs/evidence/task020c/hf-hardening-results.json`
 | **Task 020-C-HF Concurrency, Party & Recovery (`verify-task020c-hf.mjs`)** | **13/13 PASS** |
 | **`npm run typecheck` & `npm run build`** | **5/5 PASS** (`@infinite-realm/shared`, `database`, `api`, `realtime`, `web`, Vite `3,613` modules in `1.75s`) |
 | **Graphify (`--update --code-only`)** | `5,521` nodes, `14,485` edges, **`0` import cycles**, **`0` `apps/web/src` → server boundary violations** |
+
+---
+
+## 12. TASK 020-C-HF2 — Persistent Party Dungeon Recovery (Real Process Restart)
+
+Triển khai trên baseline `4778fc589f2fa236d4e916d41a708ae42d93f180` để khắc phục hoàn toàn việc Party Dungeon không thể phục hồi sau khi toàn bộ tiến trình `apps/realtime` khởi động lại (100% PostgreSQL 17, không Redis, không viết lại Party System).
+
+### 12.1. Prisma Schema & Migration (PostgreSQL 17)
+
+- Migration: `packages/database/prisma/migrations/20270101160000_persistent_party_dungeon_sessions/migration.sql` (đã deploy trực tiếp lên PostgreSQL 17.12).
+- Bổ sung 2 bảng quan hệ chuẩn hóa + enum `PartyDungeonParticipantStatus` (`ALLOWED | JOINED | EXITED | COMPLETED | FAILED`):
+  - `party_dungeon_sessions`: `id`, `party_id`, `dungeon_id`, `leader_character_id`, `simulation_instance_id` (`@unique`), `room_instance_key`, `state` (`DungeonRunState`), `waves_cleared`, `boss_defeated`, `join_locked`, `failure_reason`, `started_at`, `completed_at`, `updated_at`, kèm partial unique index `party_dungeon_sessions_party_id_active_unique` (`WHERE state = 'ACTIVE'`) chống tạo 2 session `ACTIVE` cho cùng một Party.
+  - `party_dungeon_participants`: `id`, `session_id`, `character_id`, `dungeon_completion_id` (`@unique` FK → `dungeon_completions.id`), `db_instance_id` (`@unique`), `status`, `is_leader`, `joined_at`, `exited_at`, kèm `@@unique([sessionId, characterId])` chống nhân bản thành viên.
+
+### 12.2. Kiến trúc Phục hồi & Atomic Failure Recovery
+
+- **Startup Recovery (`apps/realtime/src/dungeon/PartyDungeonRecoveryService.ts` + `apps/realtime/src/index.ts`):**
+  - Chạy trước `gameServer.listen(PORT)`: quét toàn bộ `party_dungeon_sessions` (`state = ACTIVE`) và các `dungeon_completions` mồ côi chứa `:`.
+  - Xác minh toàn bộ session (dungeonId hợp lệ, ≥1 `JOINED` participant, Leader tồn tại, mỗi `JOINED` participant khớp đúng `dungeon_completions` `ACTIVE` & vẫn đạt điều kiện Q1+Q6, và không có dữ liệu hỏng như `bossDefeated = true` khi `wavesCleared < 3`).
+  - **Failure Recovery nguyên tử (`failCorruptedSessionAtomic`):** bất kỳ session hỏng nào đều bị chuyển `state = FAILED` cùng toàn bộ `party_dungeon_participants` (`FAILED`) và toàn bộ `dungeon_completions` `ACTIVE` liên quan (`FAILED`) trong **1 PostgreSQL transaction duy nhất**, không cấp EXP/Gold/Item, ghi log rõ `sessionId` + `reason`, giải phóng hoàn toàn để người chơi vào Dungeon mới.
+  - **Minimal Party Rehydration (`PartyManager.rehydratePartyForActiveDungeon`):** chỉ khôi phục đúng `partyId`, `leaderId` và danh sách thành viên hợp lệ của Party Dungeon `ACTIVE` từ PostgreSQL (không khôi phục invitation hết hạn, không thêm người ngoài, không mở lại quyền cho thành viên `EXITED`/bị kick).
+- **`WorldRoom.onJoin` & Concurrency Safety (`apps/realtime/src/rooms/WorldRoom.ts`):**
+  - Không còn bỏ qua active run chứa `:`; tra cứu & đối soát trực tiếp từ PostgreSQL qua `resolveParticipantReconnect()` có hàng đợi tuần tự hóa theo `simulationInstanceId` (chống race khi 2 thành viên reconnect cùng millisecond).
+  - Bảo toàn phiên Dungeon khi `SESSION_REPLACED` (`DungeonSimulation.detachSessionForReconnect`): khi cùng một nhân vật mở kết nối mới thay thế socket cũ chưa kịp đóng, server tách session cũ mà **không** đánh `FAILED` bản ghi `ACTIVE` trong DB.
+  - `persistDungeonBossDefeated()` lưu `bossDefeated = true, wavesCleared = 3` (khi `state = ACTIVE`) trước `persistDungeonCompleted()` trong FIFO queue; `persistDungeonCompleted()` & `persistDungeonExited()` dùng `SELECT ... FROM party_dungeon_sessions ... FOR UPDATE` để tránh race condition khi 2 thành viên hoàn tất/rời Dungeon cùng lúc; `persistDungeonCompleted()` cập nhật cả `CLEAR_DUNGEON` và `DEFEAT_BOSS` idempotent cho từng participant.
+
+### 12.3. Phân loại Rõ Loại Kiểm thử Restart (Trung thực 100%)
+
+| Loại kiểm thử | Phạm vi thực hiện | Bằng chứng |
+| --- | --- | --- |
+| **Registry Reset Simulation (`clearAllForTest`)** | Task 020-C-HF (`HF11`, `HF12`) kiểm thử `ServerDungeonStateRegistry` trong `apps/api`. | `docs/evidence/task020c/hf-hardening-results.json` |
+| **Realtime Process Restart THẬT (`taskkill /F /T` / `SIGKILL` + spawn tiến trình mới)** | **Task 020-C-HF2 (`HF2-A`, `HF2-B`, `HF2-C`, `HF2-D`, `HF2-E2E`)** — kill thật `node apps/realtime/dist/index.js` bằng OS PID, spawn tiến trình mới với PID mới, kiểm chứng logs trước & sau restart. | `docs/evidence/task020c/hf2-recovery-results.json`, `hf2-realtime-logs.txt`, `hf2-postgres-records.json`, 2 Chrome GPU screenshots |
+| **Database Restart** | *Không thực hiện restart service PostgreSQL trong task này* (PostgreSQL 17.12 chạy liên tục như nguồn sự thật bền vững). | — |
+
+### 12.4. Kết quả Kiểm thử Real-Process Restart (`scripts/verify-task020c-hf2.mjs`) — **5/5 PASS**
+
+Evidence: `docs/evidence/task020c/hf2-recovery-results.json`, `docs/evidence/task020c/hf2-postgres-records.json`, `docs/evidence/task020c/hf2-realtime-logs.txt`, `docs/evidence/task020c/hf2_01_clientA_leader_reconnected_party_dungeon.png`, `docs/evidence/task020c/hf2_02_clientB_member_reconnected_party_dungeon.png`.
+
+| Mã test | Kịch bản | Kết quả | Bằng chứng thực thi thật |
+| --- | --- | --- | --- |
+| `HF2-A` | **Test A — Restart thật giữa Wave 2** | **PASS** | 2 thành viên mở/vào Party Dungeon, hoàn thành Wave 1 + hạ quái đầu Wave 2 → `SIGKILL` tiến trình thật (`PID 2376`) → khởi động tiến trình mới (`PID 18692`) → cả 2 reconnect khôi phục đúng `partyId`, `leaderId`, `simulationInstanceId`, `2/2` participants, `wavesCleared=1`, `currentWave=2`, `0` DB runs mới → tiếp tục chiến đấu hoàn tất Wave 2 live trên tiến trình mới! |
+| `HF2-B` | **Test B — Restart thật sau Boss Defeat (trước completion)** | **PASS** | Hoàn tất 3 waves + hạ Boss → xác nhận PostgreSQL đã lưu `bossDefeated=true, wavesCleared=3, state=ACTIVE` cho cả session & 2 participant → `SIGKILL` tiến trình thật (`PID 8992`) trước khi commit completion → khởi động tiến trình mới (`PID 19080`) → khôi phục với `bossDefeated=true`, **Boss KHÔNG spawn lại**, tự hoàn tất `COMPLETED` trong PostgreSQL, **cập nhật Q6 `COMPLETED` cho CẢ HAI thành viên**, claim Dungeon & Q6 đúng 1 lần mỗi người (`200` → `409`). |
+| `HF2-C` | **Test C — Invalid / Corrupted Party Sessions** | **PASS** | Kiểm chứng 6 trường hợp (0 `JOINED` participants, dữ liệu hỏng `bossDefeated=true & wavesCleared=1`, bản ghi `ACTIVE` mồ côi gắn session `FAILED`/`EXITED`, giả mạo `characterId` xuyên tài khoản, outsider): startup recovery chuyển `FAILED` nguyên tử, `0` dòng `ACTIVE` còn sót, `0` Gold/EXP/Item cấp nhầm, nhân vật được giải phóng vào được Dungeon mới ngay lập tức. |
+| `HF2-D` | **Test D — Duplicate & Concurrency** | **PASS** | 2 thành viên reconnect đồng thời (`Promise.all`) sau restart thật → đúng `1` instance, `2` thành viên (không trùng); reconnect lặp lại → `0` duplicate; gọi REST API (`409 DUNGEON_ALREADY_ACTIVE`) & Realtime `PARTY_DUNGEON_START` (`ALREADY_IN_DUNGEON`) khi session cũ đang `ACTIVE` đều bị chặn, `DB runs delta = 0`. |
+| `HF2-E2E` | **2-Client Chrome GPU Reconnect** | **PASS** | 2 tiến trình Chrome GPU độc lập (`Leader A` & `Member B`) reconnect vào đúng Party Dungeon đã khôi phục sau restart thật (`2/2 online`, `DUNGEON_ACTIVE`, `Party Chat (2)`, `0` console/page errors), chụp 2 ảnh bằng chứng (`hf2_01_*`, `hf2_02_*`). |
+
+### 12.5. Regression Toàn phần, Build/Typecheck & Graphify sau Task 020-C-HF2 (**190/190 PASS**)
+
+| Suite | Kết quả |
+| --- | --- |
+| Task 012 / 012-A & 013 (`verify-task012-013-regression.mjs`) | **6/6 PASS** |
+| Task 014-A Security & Authority (`verify-task014a-security.mjs`) | **14/14 PASS** |
+| Task 015-A WorldState & 20x Reconnect (`verify-task015a-worldstate.mjs`) | **9/9 PASS** |
+| Task 016 Party & Social (`verify-task016-party.mjs`) | **25/25 PASS** (4-member Party Dungeon clear, double-claim 409, Chrome GPU `42 FPS`) |
+| Task 017 World Expansion & Zone Transfer (`verify-task017-world.mjs`) | **23/23 PASS** (Chrome GPU `85 FPS`, `0` console errors) |
+| Task 018 Persistent Guild (`verify-task018-guild.mjs`) | **35/35 PASS** (Chrome GPU `75 FPS`, `0` console errors) |
+| Task 019-I-HF World Interaction Hardening (`verify-task019i-hf-unit.mjs`) | **15/15 PASS** |
+| Task 020-B Shared Catalog & Quest Wiring (`verify-task020b-unit-db-realtime.mjs`) | **19/19 PASS** |
+| Task 020-C Unit + DB + Realtime + Recovery (`verify-task020c-unit-db-realtime.mjs`) | **20/20 PASS** |
+| Task 020-C Chrome GPU 2-Client Browser E2E (`verify-task020c-browser.mjs`) | **6/6 PASS** (`0` leak, `0` console/page errors) |
+| Task 020-C-HF Concurrency, Party & Registry Recovery (`verify-task020c-hf.mjs`) | **13/13 PASS** |
+| **Task 020-C-HF2 Persistent Party Dungeon Real-Process Recovery (`verify-task020c-hf2.mjs`)** | **5/5 PASS** |
+| **`npm run typecheck` & `npm run build`** | **5/5 PASS** (`@infinite-realm/shared`, `database`, `api`, `realtime`, `web`; Vite `3,613` modules / `1.81s`) |
+| **Graphify (`--update --code-only`)** | `5,587` nodes, `14,668` edges, **`0` import cycles**, **`0` `apps/web/src` → server boundary violations** |

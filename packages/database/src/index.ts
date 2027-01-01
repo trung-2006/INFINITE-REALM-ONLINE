@@ -30,6 +30,7 @@ export {
   EquipmentSlot,
   QuestState,
   DungeonRunState,
+  PartyDungeonParticipantStatus,
 } from "@prisma/client";
 export type {
   User,
@@ -45,4 +46,6 @@ export type {
   CharacterQuestObjective,
   DungeonProgress,
   DungeonCompletion,
+  PartyDungeonSession,
+  PartyDungeonParticipant,
 } from "@prisma/client";

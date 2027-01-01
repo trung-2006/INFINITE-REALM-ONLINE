@@ -1,0 +1,165 @@
+[2027-01-01T08:57:33.144Z] [RT_BOOT_1:stderr] ◇ injected env (0) from ..\..\.env
+[2027-01-01T08:57:33.276Z] [RT_BOOT_1:stdout] ✅ .env loaded.
+[2027-01-01T08:57:33.639Z] [RT_BOOT_1:stdout] [realtime] Startup Party Dungeon recovery: scanned=0, recovered=0, failedCorrupted=0, failedOrphanRuns=0
+[2027-01-01T08:57:33.641Z] [RT_BOOT_1:stdout]    ___      _                                   ___   _  ___  
+[2027-01-01T08:57:33.641Z] [RT_BOOT_1:stdout]   / __\___ | |_   _ ___  ___ _   _ ___  __   __/ _ \ / |( _ ) 
+[2027-01-01T08:57:33.641Z] [RT_BOOT_1:stdout]  / /  / _ \| | | | / __|/ _ \ | | / __| \ \ / / | | || |/ _ \ 
+[2027-01-01T08:57:33.641Z] [RT_BOOT_1:stdout] / /__| (_) | | |_| \__ \  __/ |_| \__ \  \ V /| |_| || | (_) |
+[2027-01-01T08:57:33.641Z] [RT_BOOT_1:stdout] \____/\___/|_|\__, |___/\___|\__,_|___/   \_/  \___(_)_|\___/ 
+[2027-01-01T08:57:33.641Z] [RT_BOOT_1:stdout]               |___/                                           
+[2027-01-01T08:57:33.641Z] [RT_BOOT_1:stdout]              · Multiplayer Framework for Node.js ·
+[2027-01-01T08:57:33.641Z] [RT_BOOT_1:stdout] 💖 Consider becoming a Sponsor on GitHub → https://github.com/sponsors/endel
+[2027-01-01T08:57:33.641Z] [RT_BOOT_1:stdout] 🌟 Give us a star on GitHub → https://github.com/colyseus/colyseus
+[2027-01-01T08:57:33.641Z] [RT_BOOT_1:stdout] ☁️  Deploy and scale your project on Colyseus Cloud → https://cloud.colyseus.io
+[2027-01-01T08:57:33.643Z] [RT_BOOT_1:stdout] [realtime] INFINITE REALM ONLINE authoritative server listening on ws://localhost:2567 (20 Hz)
+[2027-01-01T08:57:33.643Z] [RT_BOOT_1:stdout] [realtime] Room "world" registered · health: http://localhost:2567/health · metrics: http://localhost:2567/metrics
+[2027-01-01T08:57:33.814Z] [RT_BOOT_1:stdout] [realtime] Authoritative WorldRoom mzy1s_NV3 created (instance=floor_01_shared, zone=SANCTUARY_PLAZA, cap=50, 20 Hz)
+[2027-01-01T08:57:33.850Z] [RT_BOOT_1:stdout] [realtime] Authenticated player joined: H2_testA_L_ezdu (char=9302a83c, instance=floor_01_shared, transfer=false)
+[2027-01-01T08:57:33.875Z] [RT_BOOT_1:stdout] [realtime] Authenticated player joined: H2_testA_M_ezdu (char=aa7cc2d2, instance=floor_01_shared, transfer=false)
+[2027-01-01T08:57:44.419Z] [HARNESS] Hard-killing REAL apps/realtime PID=2376
+[2027-01-01T08:57:45.235Z] [RT_BOOT_2:stderr] ◇ injected env (0) from ..\..\.env
+[2027-01-01T08:57:45.370Z] [RT_BOOT_2:stdout] ✅ .env loaded.
+[2027-01-01T08:57:45.645Z] [RT_BOOT_2:stdout] [realtime:party-recovery] RECOVERED sessionId=41496e69-8270-4a9e-8add-5bb4312fc378 partyId=pty_16b71cd4c84f4c29 simInstanceId=dng_pty_004bf1df98ca6289776b room=floor_01_shared waves=1 bossDefeated=false joined=2
+[2027-01-01T08:57:45.647Z] [RT_BOOT_2:stdout] [realtime] Startup Party Dungeon recovery: scanned=1, recovered=1, failedCorrupted=0, failedOrphanRuns=0
+[2027-01-01T08:57:45.649Z] [RT_BOOT_2:stdout]    ___      _                                   ___   _  ___  
+[2027-01-01T08:57:45.649Z] [RT_BOOT_2:stdout]   / __\___ | |_   _ ___  ___ _   _ ___  __   __/ _ \ / |( _ ) 
+[2027-01-01T08:57:45.649Z] [RT_BOOT_2:stdout]  / /  / _ \| | | | / __|/ _ \ | | / __| \ \ / / | | || |/ _ \ 
+[2027-01-01T08:57:45.649Z] [RT_BOOT_2:stdout] / /__| (_) | | |_| \__ \  __/ |_| \__ \  \ V /| |_| || | (_) |
+[2027-01-01T08:57:45.649Z] [RT_BOOT_2:stdout] \____/\___/|_|\__, |___/\___|\__,_|___/   \_/  \___(_)_|\___/ 
+[2027-01-01T08:57:45.649Z] [RT_BOOT_2:stdout]               |___/                                           
+[2027-01-01T08:57:45.649Z] [RT_BOOT_2:stdout]              · Multiplayer Framework for Node.js ·
+[2027-01-01T08:57:45.649Z] [RT_BOOT_2:stdout] 💖 Consider becoming a Sponsor on GitHub → https://github.com/sponsors/endel
+[2027-01-01T08:57:45.649Z] [RT_BOOT_2:stdout] 🌟 Give us a star on GitHub → https://github.com/colyseus/colyseus
+[2027-01-01T08:57:45.649Z] [RT_BOOT_2:stdout] ☁️  Deploy and scale your project on Colyseus Cloud → https://cloud.colyseus.io
+[2027-01-01T08:57:45.652Z] [RT_BOOT_2:stdout] [realtime] INFINITE REALM ONLINE authoritative server listening on ws://localhost:2567 (20 Hz)
+[2027-01-01T08:57:45.652Z] [RT_BOOT_2:stdout] [realtime] Room "world" registered · health: http://localhost:2567/health · metrics: http://localhost:2567/metrics
+[2027-01-01T08:57:45.716Z] [RT_BOOT_2:stdout] [realtime] Authoritative WorldRoom h_OTEFAhT created (instance=floor_01_shared, zone=SANCTUARY_PLAZA, cap=50, 20 Hz)
+[2027-01-01T08:57:45.752Z] [RT_BOOT_2:stdout] [realtime] Authenticated player joined: H2_testA_L_ezdu (char=9302a83c, instance=floor_01_shared, transfer=false)
+[2027-01-01T08:57:45.847Z] [RT_BOOT_2:stdout] [realtime] Authenticated player joined: H2_testA_M_ezdu (char=aa7cc2d2, instance=floor_01_shared, transfer=false)
+[2027-01-01T08:57:45.990Z] [RT_BOOT_2:stderr] ServerError 524: seat reservation expired.
+[2027-01-01T08:57:45.991Z] [RT_BOOT_2:stderr] ServerError 524: seat reservation expired.
+[2027-01-01T08:57:52.258Z] [RT_BOOT_2:stdout] [realtime] Player left: H2_testA_L_ezdu (ltup39-1T, instance=floor_01_shared)
+[2027-01-01T08:57:52.260Z] [RT_BOOT_2:stdout] [realtime] Player left: H2_testA_M_ezdu (fXpzTvsv9, instance=floor_01_shared)
+[2027-01-01T08:57:52.274Z] [RT_BOOT_2:stdout] [realtime] WorldRoom h_OTEFAhT (floor_01_shared) disposed cleanly
+[2027-01-01T08:57:52.747Z] [HARNESS] Hard-killing REAL apps/realtime PID=18692
+[2027-01-01T08:57:53.529Z] [RT_BOOT_3:stderr] ◇ injected env (0) from ..\..\.env
+[2027-01-01T08:57:53.664Z] [RT_BOOT_3:stdout] ✅ .env loaded.
+[2027-01-01T08:57:53.923Z] [RT_BOOT_3:stdout] [realtime] Startup Party Dungeon recovery: scanned=0, recovered=0, failedCorrupted=0, failedOrphanRuns=0
+[2027-01-01T08:57:53.925Z] [RT_BOOT_3:stdout]    ___      _                                   ___   _  ___  
+[2027-01-01T08:57:53.925Z] [RT_BOOT_3:stdout]   / __\___ | |_   _ ___  ___ _   _ ___  __   __/ _ \ / |( _ ) 
+[2027-01-01T08:57:53.925Z] [RT_BOOT_3:stdout]  / /  / _ \| | | | / __|/ _ \ | | / __| \ \ / / | | || |/ _ \ 
+[2027-01-01T08:57:53.925Z] [RT_BOOT_3:stdout] / /__| (_) | | |_| \__ \  __/ |_| \__ \  \ V /| |_| || | (_) |
+[2027-01-01T08:57:53.925Z] [RT_BOOT_3:stdout] \____/\___/|_|\__, |___/\___|\__,_|___/   \_/  \___(_)_|\___/ 
+[2027-01-01T08:57:53.925Z] [RT_BOOT_3:stdout]               |___/                                           
+[2027-01-01T08:57:53.925Z] [RT_BOOT_3:stdout]              · Multiplayer Framework for Node.js ·
+[2027-01-01T08:57:53.925Z] [RT_BOOT_3:stdout] 💖 Consider becoming a Sponsor on GitHub → https://github.com/sponsors/endel
+[2027-01-01T08:57:53.925Z] [RT_BOOT_3:stdout] 🌟 Give us a star on GitHub → https://github.com/colyseus/colyseus
+[2027-01-01T08:57:53.925Z] [RT_BOOT_3:stdout] ☁️  Deploy and scale your project on Colyseus Cloud → https://cloud.colyseus.io
+[2027-01-01T08:57:53.927Z] [RT_BOOT_3:stdout] [realtime] INFINITE REALM ONLINE authoritative server listening on ws://localhost:2567 (20 Hz)
+[2027-01-01T08:57:53.927Z] [RT_BOOT_3:stdout] [realtime] Room "world" registered · health: http://localhost:2567/health · metrics: http://localhost:2567/metrics
+[2027-01-01T08:57:54.032Z] [RT_BOOT_3:stdout] [realtime] Authoritative WorldRoom 1YrcrtSfT created (instance=floor_01_shared, zone=SANCTUARY_PLAZA, cap=50, 20 Hz)
+[2027-01-01T08:57:54.068Z] [RT_BOOT_3:stdout] [realtime] Authenticated player joined: H2_testB_L_ezdu (char=3f38615b, instance=floor_01_shared, transfer=false)
+[2027-01-01T08:57:54.086Z] [RT_BOOT_3:stdout] [realtime] Authenticated player joined: H2_testB_M_ezdu (char=8e964ba4, instance=floor_01_shared, transfer=false)
+[2027-01-01T08:58:13.665Z] [HARNESS] Hard-killing REAL apps/realtime PID=8992
+[2027-01-01T08:58:14.462Z] [RT_BOOT_4:stderr] ◇ injected env (0) from ..\..\.env
+[2027-01-01T08:58:14.601Z] [RT_BOOT_4:stdout] ✅ .env loaded.
+[2027-01-01T08:58:14.865Z] [RT_BOOT_4:stdout] [realtime:party-recovery] RECOVERED sessionId=1928180c-3032-44e5-aebf-1e2114fb1785 partyId=pty_7ad25cd3fa63029d simInstanceId=dng_pty_4b470711d4ab4c0697cf room=floor_01_shared waves=3 bossDefeated=true joined=2
+[2027-01-01T08:58:14.867Z] [RT_BOOT_4:stdout] [realtime] Startup Party Dungeon recovery: scanned=1, recovered=1, failedCorrupted=0, failedOrphanRuns=0
+[2027-01-01T08:58:14.869Z] [RT_BOOT_4:stdout]    ___      _                                   ___   _  ___  
+[2027-01-01T08:58:14.869Z] [RT_BOOT_4:stdout]   / __\___ | |_   _ ___  ___ _   _ ___  __   __/ _ \ / |( _ ) 
+[2027-01-01T08:58:14.869Z] [RT_BOOT_4:stdout]  / /  / _ \| | | | / __|/ _ \ | | / __| \ \ / / | | || |/ _ \ 
+[2027-01-01T08:58:14.869Z] [RT_BOOT_4:stdout] / /__| (_) | | |_| \__ \  __/ |_| \__ \  \ V /| |_| || | (_) |
+[2027-01-01T08:58:14.869Z] [RT_BOOT_4:stdout] \____/\___/|_|\__, |___/\___|\__,_|___/   \_/  \___(_)_|\___/ 
+[2027-01-01T08:58:14.869Z] [RT_BOOT_4:stdout]               |___/                                           
+[2027-01-01T08:58:14.869Z] [RT_BOOT_4:stdout]              · Multiplayer Framework for Node.js ·
+[2027-01-01T08:58:14.869Z] [RT_BOOT_4:stdout] 💖 Consider becoming a Sponsor on GitHub → https://github.com/sponsors/endel
+[2027-01-01T08:58:14.869Z] [RT_BOOT_4:stdout] 🌟 Give us a star on GitHub → https://github.com/colyseus/colyseus
+[2027-01-01T08:58:14.869Z] [RT_BOOT_4:stdout] ☁️  Deploy and scale your project on Colyseus Cloud → https://cloud.colyseus.io
+[2027-01-01T08:58:14.870Z] [RT_BOOT_4:stdout] [realtime] INFINITE REALM ONLINE authoritative server listening on ws://localhost:2567 (20 Hz)
+[2027-01-01T08:58:14.870Z] [RT_BOOT_4:stdout] [realtime] Room "world" registered · health: http://localhost:2567/health · metrics: http://localhost:2567/metrics
+[2027-01-01T08:58:14.937Z] [RT_BOOT_4:stdout] [realtime] Authoritative WorldRoom RQo310IUA created (instance=floor_01_shared, zone=SANCTUARY_PLAZA, cap=50, 20 Hz)
+[2027-01-01T08:58:14.969Z] [RT_BOOT_4:stdout] [realtime] Authenticated player joined: H2_testB_L_ezdu (char=3f38615b, instance=floor_01_shared, transfer=false)
+[2027-01-01T08:58:15.059Z] [RT_BOOT_4:stdout] [realtime] Authenticated player joined: H2_testB_M_ezdu (char=8e964ba4, instance=floor_01_shared, transfer=false)
+[2027-01-01T08:58:15.203Z] [RT_BOOT_4:stderr] ServerError 524: seat reservation expired.
+[2027-01-01T08:58:15.205Z] [RT_BOOT_4:stderr] ServerError 524: seat reservation expired.
+[2027-01-01T08:58:15.493Z] [RT_BOOT_4:stdout] [realtime] Player left: H2_testB_L_ezdu (a8sKITolk, instance=floor_01_shared)
+[2027-01-01T08:58:15.494Z] [RT_BOOT_4:stdout] [realtime] Player left: H2_testB_M_ezdu (X4wdzFPeL, instance=floor_01_shared)
+[2027-01-01T08:58:15.495Z] [RT_BOOT_4:stdout] [realtime] WorldRoom RQo310IUA (floor_01_shared) disposed cleanly
+[2027-01-01T08:58:16.270Z] [HARNESS] Hard-killing REAL apps/realtime PID=19080
+[2027-01-01T08:58:17.089Z] [RT_BOOT_5:stderr] ◇ injected env (0) from ..\..\.env
+[2027-01-01T08:58:17.218Z] [RT_BOOT_5:stdout] ✅ .env loaded.
+[2027-01-01T08:58:17.493Z] [RT_BOOT_5:stderr] [realtime:party-recovery] ATOMIC_FAIL_RECOVERY sessionId=29131878-8d0f-4e55-a9fe-deb0f7c71306 simInstanceId=dng_pty_zero_mycrezdu reason=NO_JOINED_PARTICIPANTS releasedRuns=0
+[2027-01-01T08:58:17.500Z] [RT_BOOT_5:stderr] [realtime:party-recovery] ATOMIC_FAIL_RECOVERY sessionId=8c65f633-1098-467e-8960-18d162207b26 simInstanceId=dng_pty_corrupt_mycrezdu reason=CORRUPTED_BOSS_DEFEATED_BEFORE_WAVES releasedRuns=2
+[2027-01-01T08:58:17.502Z] [RT_BOOT_5:stderr] [realtime:party-recovery] CLEANED_ORPHAN_PARTY_RUNS count=1 ids=dng_pty_dead_mycrezdu:09d7f2b4
+[2027-01-01T08:58:17.502Z] [RT_BOOT_5:stdout] [realtime] Startup Party Dungeon recovery: scanned=2, recovered=0, failedCorrupted=2, failedOrphanRuns=1
+[2027-01-01T08:58:17.504Z] [RT_BOOT_5:stdout]    ___      _                                   ___   _  ___  
+[2027-01-01T08:58:17.504Z] [RT_BOOT_5:stdout]   / __\___ | |_   _ ___  ___ _   _ ___  __   __/ _ \ / |( _ ) 
+[2027-01-01T08:58:17.504Z] [RT_BOOT_5:stdout]  / /  / _ \| | | | / __|/ _ \ | | / __| \ \ / / | | || |/ _ \ 
+[2027-01-01T08:58:17.504Z] [RT_BOOT_5:stdout] / /__| (_) | | |_| \__ \  __/ |_| \__ \  \ V /| |_| || | (_) |
+[2027-01-01T08:58:17.504Z] [RT_BOOT_5:stdout] \____/\___/|_|\__, |___/\___|\__,_|___/   \_/  \___(_)_|\___/ 
+[2027-01-01T08:58:17.504Z] [RT_BOOT_5:stdout]               |___/                                           
+[2027-01-01T08:58:17.504Z] [RT_BOOT_5:stdout]              · Multiplayer Framework for Node.js ·
+[2027-01-01T08:58:17.504Z] [RT_BOOT_5:stdout] 💖 Consider becoming a Sponsor on GitHub → https://github.com/sponsors/endel
+[2027-01-01T08:58:17.504Z] [RT_BOOT_5:stdout] 🌟 Give us a star on GitHub → https://github.com/colyseus/colyseus
+[2027-01-01T08:58:17.504Z] [RT_BOOT_5:stdout] ☁️  Deploy and scale your project on Colyseus Cloud → https://cloud.colyseus.io
+[2027-01-01T08:58:17.505Z] [RT_BOOT_5:stdout] [realtime] INFINITE REALM ONLINE authoritative server listening on ws://localhost:2567 (20 Hz)
+[2027-01-01T08:58:17.505Z] [RT_BOOT_5:stdout] [realtime] Room "world" registered · health: http://localhost:2567/health · metrics: http://localhost:2567/metrics
+[2027-01-01T08:58:17.533Z] [RT_BOOT_5:stdout] [realtime] Authoritative WorldRoom ZkH6YRXoi created (instance=floor_01_shared, zone=SANCTUARY_PLAZA, cap=50, 20 Hz)
+[2027-01-01T08:58:17.558Z] [RT_BOOT_5:stdout] [realtime] WorldRoom ZkH6YRXoi (floor_01_shared) disposed cleanly
+[2027-01-01T08:58:17.558Z] [RT_BOOT_5:stderr] RealtimeAuthError: Không có quyền điều khiển nhân vật thuộc tài khoản khác.
+[2027-01-01T08:58:17.558Z] [RT_BOOT_5:stderr]     at AuthVerifier.verifyCharacterJoin (file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/dist/persistence/AuthVerifier.js:61:19)
+[2027-01-01T08:58:17.558Z] [RT_BOOT_5:stderr]     at async WorldRoom.onJoin (file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/dist/rooms/WorldRoom.js:182:30)
+[2027-01-01T08:58:17.558Z] [RT_BOOT_5:stderr]     at async WorldRoom._onJoin (file:///C:/Projects/INFINITE-REALM-ONLINE/node_modules/@colyseus/core/build/Room.mjs:1192:11)
+[2027-01-01T08:58:17.558Z] [RT_BOOT_5:stderr]     at async connectClientToRoom (file:///C:/Projects/INFINITE-REALM-ONLINE/node_modules/@colyseus/core/build/Transport.mjs:141:3)
+[2027-01-01T08:58:17.558Z] [RT_BOOT_5:stderr]     at async WebSocketServer.onConnection (file:///C:/Projects/INFINITE-REALM-ONLINE/node_modules/@colyseus/ws-transport/build/WebSocketTransport.mjs:192:7)
+[2027-01-01T08:58:17.562Z] [RT_BOOT_5:stdout] [realtime] Authoritative WorldRoom PnWCA9Mio created (instance=floor_01_shared, zone=SANCTUARY_PLAZA, cap=50, 20 Hz)
+[2027-01-01T08:58:17.572Z] [RT_BOOT_5:stdout] [realtime] Authenticated player joined: H2_testC_1_ezdu (char=8833021c, instance=floor_01_shared, transfer=false)
+[2027-01-01T08:58:17.908Z] [RT_BOOT_5:stdout] [realtime] Player left: H2_testC_1_ezdu (nTB5IeKSc, instance=floor_01_shared)
+[2027-01-01T08:58:17.925Z] [RT_BOOT_5:stdout] [realtime] WorldRoom PnWCA9Mio (floor_01_shared) disposed cleanly
+[2027-01-01T08:58:18.356Z] [RT_BOOT_5:stdout] [realtime] Authoritative WorldRoom lnqAlBh5_ created (instance=floor_01_shared, zone=SANCTUARY_PLAZA, cap=50, 20 Hz)
+[2027-01-01T08:58:18.376Z] [RT_BOOT_5:stdout] [realtime] Authenticated player joined: H2_testD_L_ezdu (char=cb085469, instance=floor_01_shared, transfer=false)
+[2027-01-01T08:58:18.407Z] [RT_BOOT_5:stdout] [realtime] Authenticated player joined: H2_testD_M_ezdu (char=b649e6e3, instance=floor_01_shared, transfer=false)
+[2027-01-01T08:58:18.659Z] [HARNESS] Hard-killing REAL apps/realtime PID=15672
+[2027-01-01T08:58:19.431Z] [RT_BOOT_6:stderr] ◇ injected env (0) from ..\..\.env
+[2027-01-01T08:58:19.560Z] [RT_BOOT_6:stdout] ✅ .env loaded.
+[2027-01-01T08:58:19.820Z] [RT_BOOT_6:stdout] [realtime:party-recovery] RECOVERED sessionId=16b802f6-147d-4986-99dd-e0c7cb6b065a partyId=pty_261bd5dc2b38e2e6 simInstanceId=dng_pty_bd4e4be4ef1417095461 room=floor_01_shared waves=0 bossDefeated=false joined=2
+[2027-01-01T08:58:19.822Z] [RT_BOOT_6:stdout] [realtime] Startup Party Dungeon recovery: scanned=1, recovered=1, failedCorrupted=0, failedOrphanRuns=0
+[2027-01-01T08:58:19.824Z] [RT_BOOT_6:stdout]    ___      _                                   ___   _  ___  
+[2027-01-01T08:58:19.824Z] [RT_BOOT_6:stdout]   / __\___ | |_   _ ___  ___ _   _ ___  __   __/ _ \ / |( _ ) 
+[2027-01-01T08:58:19.824Z] [RT_BOOT_6:stdout]  / /  / _ \| | | | / __|/ _ \ | | / __| \ \ / / | | || |/ _ \ 
+[2027-01-01T08:58:19.824Z] [RT_BOOT_6:stdout] / /__| (_) | | |_| \__ \  __/ |_| \__ \  \ V /| |_| || | (_) |
+[2027-01-01T08:58:19.824Z] [RT_BOOT_6:stdout] \____/\___/|_|\__, |___/\___|\__,_|___/   \_/  \___(_)_|\___/ 
+[2027-01-01T08:58:19.824Z] [RT_BOOT_6:stdout]               |___/                                           
+[2027-01-01T08:58:19.824Z] [RT_BOOT_6:stdout]              · Multiplayer Framework for Node.js ·
+[2027-01-01T08:58:19.824Z] [RT_BOOT_6:stdout] 💖 Consider becoming a Sponsor on GitHub → https://github.com/sponsors/endel
+[2027-01-01T08:58:19.824Z] [RT_BOOT_6:stdout] 🌟 Give us a star on GitHub → https://github.com/colyseus/colyseus
+[2027-01-01T08:58:19.824Z] [RT_BOOT_6:stdout] ☁️  Deploy and scale your project on Colyseus Cloud → https://cloud.colyseus.io
+[2027-01-01T08:58:19.825Z] [RT_BOOT_6:stdout] [realtime] INFINITE REALM ONLINE authoritative server listening on ws://localhost:2567 (20 Hz)
+[2027-01-01T08:58:19.825Z] [RT_BOOT_6:stdout] [realtime] Room "world" registered · health: http://localhost:2567/health · metrics: http://localhost:2567/metrics
+[2027-01-01T08:58:19.925Z] [RT_BOOT_6:stdout] [realtime] Authoritative WorldRoom pFGza0Rnw created (instance=floor_01_shared, zone=SANCTUARY_PLAZA, cap=50, 20 Hz)
+[2027-01-01T08:58:19.961Z] [RT_BOOT_6:stdout] [realtime] Authenticated player joined: H2_testD_L_ezdu (char=cb085469, instance=floor_01_shared, transfer=false)
+[2027-01-01T08:58:20.027Z] [RT_BOOT_6:stdout] [realtime] Authenticated player joined: H2_testD_M_ezdu (char=b649e6e3, instance=floor_01_shared, transfer=false)
+[2027-01-01T08:58:20.504Z] [RT_BOOT_6:stdout] [realtime] Authenticated player joined: H2_testD_M_ezdu (char=b649e6e3, instance=floor_01_shared, transfer=false)
+[2027-01-01T08:58:20.867Z] [HARNESS] Hard-killing REAL apps/realtime PID=11284
+[2027-01-01T08:58:21.642Z] [RT_BOOT_7:stderr] ◇ injected env (0) from ..\..\.env
+[2027-01-01T08:58:21.782Z] [RT_BOOT_7:stdout] ✅ .env loaded.
+[2027-01-01T08:58:22.043Z] [RT_BOOT_7:stdout] [realtime:party-recovery] RECOVERED sessionId=16b802f6-147d-4986-99dd-e0c7cb6b065a partyId=pty_261bd5dc2b38e2e6 simInstanceId=dng_pty_bd4e4be4ef1417095461 room=floor_01_shared waves=0 bossDefeated=false joined=2
+[2027-01-01T08:58:22.044Z] [RT_BOOT_7:stdout] [realtime] Startup Party Dungeon recovery: scanned=1, recovered=1, failedCorrupted=0, failedOrphanRuns=0
+[2027-01-01T08:58:22.047Z] [RT_BOOT_7:stdout]    ___      _                                   ___   _  ___  
+[2027-01-01T08:58:22.047Z] [RT_BOOT_7:stdout]   / __\___ | |_   _ ___  ___ _   _ ___  __   __/ _ \ / |( _ ) 
+[2027-01-01T08:58:22.047Z] [RT_BOOT_7:stdout]  / /  / _ \| | | | / __|/ _ \ | | / __| \ \ / / | | || |/ _ \ 
+[2027-01-01T08:58:22.047Z] [RT_BOOT_7:stdout] / /__| (_) | | |_| \__ \  __/ |_| \__ \  \ V /| |_| || | (_) |
+[2027-01-01T08:58:22.047Z] [RT_BOOT_7:stdout] \____/\___/|_|\__, |___/\___|\__,_|___/   \_/  \___(_)_|\___/ 
+[2027-01-01T08:58:22.047Z] [RT_BOOT_7:stdout]               |___/                                           
+[2027-01-01T08:58:22.047Z] [RT_BOOT_7:stdout]              · Multiplayer Framework for Node.js ·
+[2027-01-01T08:58:22.047Z] [RT_BOOT_7:stdout] 💖 Consider becoming a Sponsor on GitHub → https://github.com/sponsors/endel
+[2027-01-01T08:58:22.047Z] [RT_BOOT_7:stdout] 🌟 Give us a star on GitHub → https://github.com/colyseus/colyseus
+[2027-01-01T08:58:22.047Z] [RT_BOOT_7:stdout] ☁️  Deploy and scale your project on Colyseus Cloud → https://cloud.colyseus.io
+[2027-01-01T08:58:22.048Z] [RT_BOOT_7:stdout] [realtime] INFINITE REALM ONLINE authoritative server listening on ws://localhost:2567 (20 Hz)
+[2027-01-01T08:58:22.048Z] [RT_BOOT_7:stdout] [realtime] Room "world" registered · health: http://localhost:2567/health · metrics: http://localhost:2567/metrics
+[2027-01-01T08:58:29.105Z] [RT_BOOT_7:stdout] [realtime] Authoritative WorldRoom dGe9zG-lk created (instance=floor_01_shared, zone=SANCTUARY_PLAZA, cap=50, 20 Hz)
+[2027-01-01T08:58:29.878Z] [RT_BOOT_7:stdout] [realtime] Authenticated player joined: H2_testD_L_ezdu (char=cb085469, instance=floor_01_shared, transfer=false)
+[2027-01-01T08:58:39.679Z] [RT_BOOT_7:stdout] [realtime] Authenticated player joined: H2_testD_M_ezdu (char=b649e6e3, instance=floor_01_shared, transfer=false)
+[2027-01-01T08:58:43.589Z] [RT_BOOT_7:stdout] [realtime] Player H2_testD_L_ezdu disconnected unexpectedly; holding 15s reconnection window
+[2027-01-01T08:58:43.589Z] [RT_BOOT_7:stdout] [realtime] Player H2_testD_M_ezdu disconnected unexpectedly; holding 15s reconnection window
+[2027-01-01T08:58:44.031Z] [HARNESS] Hard-killing REAL apps/realtime PID=15448

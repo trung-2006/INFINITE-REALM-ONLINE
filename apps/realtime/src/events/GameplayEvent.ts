@@ -95,11 +95,24 @@ export type GameplayEvent =
       readonly timestamp: number;
     }
   | {
+      readonly type: "DUNGEON_BOSS_DEFEATED";
+      readonly eventId: string;
+      readonly simulationInstanceId: string;
+      readonly dungeonId: string;
+      readonly isPartyRun: boolean;
+      readonly participants: readonly {
+        readonly characterId: string;
+        readonly dbInstanceId: string;
+      }[];
+      readonly timestamp: number;
+    }
+  | {
       readonly type: "DUNGEON_COMPLETED";
       readonly eventId: string;
       readonly characterId: string;
       readonly authenticated: boolean;
       readonly instanceId: string;
+      readonly simulationInstanceId?: string;
       readonly dungeonId: string;
       readonly completionTimeSeconds: number;
       readonly timestamp: number;
@@ -110,6 +123,8 @@ export type GameplayEvent =
       readonly characterId: string;
       readonly authenticated: boolean;
       readonly instanceId: string;
+      readonly simulationInstanceId?: string;
+      readonly instanceClosed?: boolean;
       readonly timestamp: number;
     }
   | {

@@ -16,9 +16,13 @@ export interface VerifiedJoinResult {
   readonly sessionId: string;
   readonly character: FullCharacterSnapshotDTO;
   readonly activeDungeonRun: {
+    readonly id: string;
     readonly instanceId: string;
     readonly dungeonId: string;
     readonly wavesCleared: number;
+    readonly bossDefeated: boolean;
+    readonly partySessionId: string | null;
+    readonly partySimulationInstanceId: string | null;
   } | null;
 }
 
@@ -106,6 +110,11 @@ export class AuthVerifier {
     const activeRun = await prisma.dungeonCompletion.findFirst({
       where: { characterId: record.id, state: DungeonRunState.ACTIVE },
       orderBy: { startedAt: "desc" },
+      include: {
+        partyDungeonMembership: {
+          include: { session: { select: { id: true, simulationInstanceId: true } } },
+        },
+      },
     });
 
     const character: FullCharacterSnapshotDTO = {
@@ -184,9 +193,14 @@ export class AuthVerifier {
       character,
       activeDungeonRun: activeRun
         ? {
+            id: activeRun.id,
             instanceId: activeRun.instanceId,
             dungeonId: activeRun.dungeonId,
             wavesCleared: activeRun.wavesCleared,
+            bossDefeated: activeRun.bossDefeated,
+            partySessionId: activeRun.partyDungeonMembership?.sessionId ?? null,
+            partySimulationInstanceId:
+              activeRun.partyDungeonMembership?.session?.simulationInstanceId ?? null,
           }
         : null,
     };

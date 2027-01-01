@@ -1,5 +1,11 @@
 import crypto from "node:crypto";
-import { DungeonRunState, prisma, Prisma, QuestState } from "@infinite-realm/database";
+import {
+  DungeonRunState,
+  PartyDungeonParticipantStatus,
+  prisma,
+  Prisma,
+  QuestState,
+} from "@infinite-realm/database";
 import {
   deriveAuthoritativeGameplayState,
   doesQuestEventMatchObjective,
@@ -119,6 +125,7 @@ export type ReserveDungeonRunOutcome =
       readonly ok: true;
       readonly instanceId: string;
       readonly dungeonId: string;
+      readonly sessionId?: string;
       readonly unlockStatus: DungeonUnlockStatusDTO;
       readonly quests: readonly PersistedQuestDTO[];
       readonly dungeonProgress: readonly PersistedDungeonProgressDTO[];
@@ -129,7 +136,11 @@ export type ReserveDungeonRunOutcome =
         | "CHARACTER_NOT_FOUND"
         | "DUNGEON_NOT_FOUND"
         | "DUNGEON_LOCKED"
-        | "DUNGEON_ALREADY_ACTIVE";
+        | "DUNGEON_ALREADY_ACTIVE"
+        | "PARTY_DUNGEON_ALREADY_ACTIVE"
+        | "DUNGEON_INSTANCE_NOT_FOUND"
+        | "DUNGEON_LATE_JOIN_FORBIDDEN"
+        | "DUNGEON_NOT_ALLOWED_MEMBER";
       readonly message: string;
       readonly unlockStatus?: DungeonUnlockStatusDTO;
       readonly existingActiveInstanceId?: string;
@@ -494,6 +505,532 @@ export class AuthoritativeGameplaySink {
    * post-await session/Party validation aborts before entering the simulation instance.
    * Guarantees zero orphan ACTIVE rows in PostgreSQL.
    */
+  /**
+   * Task 020-C-HF2: Atomically creates a persistent PartyDungeonSession + PartyDungeonParticipants
+   * + Leader's ACTIVE DungeonCompletion inside a SINGLE PostgreSQL transaction with FOR UPDATE
+   * locking and DB-level unique constraints (zero duplicate sessions or active runs).
+   */
+  public async reserveAndStartPartyDungeonSession(
+    ctx: RealtimeTrustedContext,
+    input: {
+      readonly partyId: string;
+      readonly dungeonId: string;
+      readonly leaderCharacterId: string;
+      readonly simulationInstanceId: string;
+      readonly leaderDbInstanceId: string;
+      readonly roomInstanceKey: string;
+      readonly memberCharacterIds: readonly string[];
+    },
+  ): Promise<ReserveDungeonRunOutcome> {
+    assertRealtimeTrustedContext(ctx);
+    try {
+      return await prisma.$transaction(async (tx) => {
+        const locked = await this.lockCharacter(input.leaderCharacterId, tx);
+        if (!locked) {
+          return {
+            ok: false as const,
+            code: "CHARACTER_NOT_FOUND" as const,
+            message: "Không tìm thấy dữ liệu Trưởng nhóm trên máy chủ.",
+          };
+        }
+        await this.ensureCatalogQuestsInTx(input.leaderCharacterId, tx);
+
+        const [questRows, progRows, existingActiveRun, existingActiveSession] = await Promise.all([
+          tx.characterQuest.findMany({
+            where: { characterId: input.leaderCharacterId },
+            include: { objectives: true },
+          }),
+          tx.dungeonProgress.findMany({
+            where: { characterId: input.leaderCharacterId },
+          }),
+          tx.dungeonCompletion.findFirst({
+            where: { characterId: input.leaderCharacterId, state: DungeonRunState.ACTIVE },
+            orderBy: { startedAt: "desc" },
+            select: { instanceId: true },
+          }),
+          tx.partyDungeonSession.findFirst({
+            where: { partyId: input.partyId, state: DungeonRunState.ACTIVE },
+            select: { id: true, simulationInstanceId: true },
+          }),
+        ]);
+
+        const quests = mapQuestRowsToDTO(questRows);
+        const dungeonProgress: PersistedDungeonProgressDTO[] = progRows.map((dp) => ({
+          dungeonId: dp.dungeonId,
+          completionCount: dp.completionCount,
+          bestTimeSeconds: dp.bestTimeSeconds,
+          lastCompletedAt: dp.lastCompletedAt ? dp.lastCompletedAt.toISOString() : null,
+        }));
+        const unlockStatus = evaluateDungeonUnlockStatus(input.dungeonId, quests);
+
+        if (unlockStatus.reasonCode === "DUNGEON_NOT_FOUND") {
+          return {
+            ok: false as const,
+            code: "DUNGEON_NOT_FOUND" as const,
+            message: unlockStatus.message,
+            unlockStatus,
+          };
+        }
+        if (!unlockStatus.unlocked) {
+          return {
+            ok: false as const,
+            code: "DUNGEON_LOCKED" as const,
+            message: unlockStatus.message,
+            unlockStatus,
+          };
+        }
+        if (existingActiveRun) {
+          return {
+            ok: false as const,
+            code: "DUNGEON_ALREADY_ACTIVE" as const,
+            message:
+              "Bạn đang ở trong một phiên Dungeon chưa kết thúc. Không thể mở Party Dungeon mới.",
+            unlockStatus,
+            existingActiveInstanceId: existingActiveRun.instanceId,
+          };
+        }
+        if (existingActiveSession) {
+          return {
+            ok: false as const,
+            code: "PARTY_DUNGEON_ALREADY_ACTIVE" as const,
+            message: "Party hiện đã có một phiên Dungeon ACTIVE trong cơ sở dữ liệu.",
+            unlockStatus,
+            existingActiveInstanceId: existingActiveSession.simulationInstanceId,
+          };
+        }
+
+        const progress = await tx.dungeonProgress.upsert({
+          where: {
+            characterId_dungeonId: {
+              characterId: input.leaderCharacterId,
+              dungeonId: input.dungeonId,
+            },
+          },
+          update: {},
+          create: {
+            characterId: input.leaderCharacterId,
+            dungeonId: input.dungeonId,
+            completionCount: 0,
+          },
+        });
+
+        const leaderRun = await tx.dungeonCompletion.create({
+          data: {
+            dungeonProgressId: progress.id,
+            characterId: input.leaderCharacterId,
+            instanceId: input.leaderDbInstanceId,
+            dungeonId: input.dungeonId,
+            state: DungeonRunState.ACTIVE,
+            wavesCleared: 0,
+            bossDefeated: false,
+          },
+        });
+
+        const uniqueMembers = Array.from(
+          new Set([input.leaderCharacterId, ...input.memberCharacterIds.filter(Boolean)]),
+        );
+        const now = new Date();
+        const session = await tx.partyDungeonSession.create({
+          data: {
+            partyId: input.partyId,
+            dungeonId: input.dungeonId,
+            leaderCharacterId: input.leaderCharacterId,
+            simulationInstanceId: input.simulationInstanceId,
+            roomInstanceKey: input.roomInstanceKey,
+            state: DungeonRunState.ACTIVE,
+            wavesCleared: 0,
+            bossDefeated: false,
+            joinLocked: false,
+            startedAt: now,
+            participants: {
+              create: uniqueMembers.map((charId) => {
+                const isLeader = charId === input.leaderCharacterId;
+                return {
+                  characterId: charId,
+                  dungeonCompletionId: isLeader ? leaderRun.id : null,
+                  dbInstanceId: isLeader ? input.leaderDbInstanceId : null,
+                  status: isLeader
+                    ? PartyDungeonParticipantStatus.JOINED
+                    : PartyDungeonParticipantStatus.ALLOWED,
+                  isLeader,
+                  joinedAt: isLeader ? now : null,
+                };
+              }),
+            },
+          },
+        });
+
+        return {
+          ok: true as const,
+          instanceId: input.leaderDbInstanceId,
+          dungeonId: input.dungeonId,
+          sessionId: session.id,
+          unlockStatus,
+          quests,
+          dungeonProgress,
+        };
+      });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+        return {
+          ok: false as const,
+          code: "DUNGEON_ALREADY_ACTIVE" as const,
+          message:
+            "Không thể khởi tạo Party Dungeon trùng lặp khi đã có phiên ACTIVE trong PostgreSQL.",
+        };
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Task 020-C-HF2: Atomically rolls back an unstarted 0-wave PartyDungeonSession + leader
+   * DungeonCompletion if post-await Party/Leader verification aborts before simulation creation.
+   */
+  public async rollbackReservedPartyDungeonSession(
+    ctx: RealtimeTrustedContext,
+    input: {
+      readonly leaderCharacterId: string;
+      readonly simulationInstanceId: string;
+      readonly leaderDbInstanceId: string;
+    },
+  ): Promise<void> {
+    assertRealtimeTrustedContext(ctx);
+    await prisma.$transaction(async (tx) => {
+      const locked = await this.lockCharacter(input.leaderCharacterId, tx);
+      if (!locked) return;
+      await tx.partyDungeonSession.deleteMany({
+        where: {
+          simulationInstanceId: input.simulationInstanceId,
+          leaderCharacterId: input.leaderCharacterId,
+          state: DungeonRunState.ACTIVE,
+          wavesCleared: 0,
+          bossDefeated: false,
+        },
+      });
+      await tx.dungeonCompletion.deleteMany({
+        where: {
+          characterId: input.leaderCharacterId,
+          instanceId: input.leaderDbInstanceId,
+          state: DungeonRunState.ACTIVE,
+          wavesCleared: 0,
+          bossDefeated: false,
+        },
+      });
+    });
+  }
+
+  /**
+   * Task 020-C-HF2: Atomically validates member's unlock + ALLOWED session membership + creates
+   * member's linked ACTIVE DungeonCompletion and transitions participant ALLOWED -> JOINED.
+   */
+  public async reserveAndJoinPartyDungeonSession(
+    ctx: RealtimeTrustedContext,
+    input: {
+      readonly simulationInstanceId: string;
+      readonly characterId: string;
+      readonly dungeonId: string;
+      readonly memberDbInstanceId: string;
+    },
+  ): Promise<ReserveDungeonRunOutcome> {
+    assertRealtimeTrustedContext(ctx);
+    try {
+      return await prisma.$transaction(async (tx) => {
+        const locked = await this.lockCharacter(input.characterId, tx);
+        if (!locked) {
+          return {
+            ok: false as const,
+            code: "CHARACTER_NOT_FOUND" as const,
+            message: "Không tìm thấy dữ liệu nhân vật trên máy chủ.",
+          };
+        }
+        await this.ensureCatalogQuestsInTx(input.characterId, tx);
+
+        const session = await tx.partyDungeonSession.findUnique({
+          where: { simulationInstanceId: input.simulationInstanceId },
+          include: {
+            participants: {
+              where: { characterId: input.characterId },
+            },
+          },
+        });
+        if (!session || session.state !== DungeonRunState.ACTIVE) {
+          return {
+            ok: false as const,
+            code: "DUNGEON_INSTANCE_NOT_FOUND" as const,
+            message: "Phiên Party Dungeon không tồn tại hoặc đã kết thúc.",
+          };
+        }
+        if (session.joinLocked) {
+          return {
+            ok: false as const,
+            code: "DUNGEON_LATE_JOIN_FORBIDDEN" as const,
+            message: "Party Dungeon đã khóa vào muộn.",
+          };
+        }
+        const participant = session.participants[0];
+        if (!participant || participant.status !== PartyDungeonParticipantStatus.ALLOWED) {
+          return {
+            ok: false as const,
+            code: "DUNGEON_NOT_ALLOWED_MEMBER" as const,
+            message: "Bạn không còn nằm trong danh sách thành viên được phép vào Party Dungeon này.",
+          };
+        }
+
+        const [questRows, progRows, existingActive] = await Promise.all([
+          tx.characterQuest.findMany({
+            where: { characterId: input.characterId },
+            include: { objectives: true },
+          }),
+          tx.dungeonProgress.findMany({
+            where: { characterId: input.characterId },
+          }),
+          tx.dungeonCompletion.findFirst({
+            where: { characterId: input.characterId, state: DungeonRunState.ACTIVE },
+            orderBy: { startedAt: "desc" },
+            select: { instanceId: true },
+          }),
+        ]);
+
+        const quests = mapQuestRowsToDTO(questRows);
+        const dungeonProgress: PersistedDungeonProgressDTO[] = progRows.map((dp) => ({
+          dungeonId: dp.dungeonId,
+          completionCount: dp.completionCount,
+          bestTimeSeconds: dp.bestTimeSeconds,
+          lastCompletedAt: dp.lastCompletedAt ? dp.lastCompletedAt.toISOString() : null,
+        }));
+        const unlockStatus = evaluateDungeonUnlockStatus(session.dungeonId, quests);
+
+        if (!unlockStatus.unlocked) {
+          return {
+            ok: false as const,
+            code: "DUNGEON_LOCKED" as const,
+            message: unlockStatus.message,
+            unlockStatus,
+          };
+        }
+        if (existingActive) {
+          return {
+            ok: false as const,
+            code: "DUNGEON_ALREADY_ACTIVE" as const,
+            message: "Bạn đang có một phiên Dungeon ACTIVE khác chưa kết thúc.",
+            unlockStatus,
+            existingActiveInstanceId: existingActive.instanceId,
+          };
+        }
+
+        const progress = await tx.dungeonProgress.upsert({
+          where: {
+            characterId_dungeonId: {
+              characterId: input.characterId,
+              dungeonId: session.dungeonId,
+            },
+          },
+          update: {},
+          create: {
+            characterId: input.characterId,
+            dungeonId: session.dungeonId,
+            completionCount: 0,
+          },
+        });
+
+        const memberRun = await tx.dungeonCompletion.create({
+          data: {
+            dungeonProgressId: progress.id,
+            characterId: input.characterId,
+            instanceId: input.memberDbInstanceId,
+            dungeonId: session.dungeonId,
+            state: DungeonRunState.ACTIVE,
+            wavesCleared: session.wavesCleared,
+            bossDefeated: session.bossDefeated,
+          },
+        });
+
+        await tx.partyDungeonParticipant.update({
+          where: { id: participant.id },
+          data: {
+            status: PartyDungeonParticipantStatus.JOINED,
+            dungeonCompletionId: memberRun.id,
+            dbInstanceId: input.memberDbInstanceId,
+            joinedAt: new Date(),
+          },
+        });
+
+        return {
+          ok: true as const,
+          instanceId: input.memberDbInstanceId,
+          dungeonId: session.dungeonId,
+          sessionId: session.id,
+          unlockStatus,
+          quests,
+          dungeonProgress,
+        };
+      });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+        return {
+          ok: false as const,
+          code: "DUNGEON_ALREADY_ACTIVE" as const,
+          message: "Bạn đang có một phiên Dungeon ACTIVE khác chưa kết thúc.",
+        };
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Task 020-C-HF2: Rolls back a member's reserved Party Dungeon join cleanly if post-await
+   * Party/Kick/LateJoin validation fails before entering the simulation instance.
+   */
+  public async rollbackReservedPartyDungeonJoin(
+    ctx: RealtimeTrustedContext,
+    input: {
+      readonly simulationInstanceId: string;
+      readonly characterId: string;
+      readonly memberDbInstanceId: string;
+      readonly revokeAccess: boolean;
+    },
+  ): Promise<void> {
+    assertRealtimeTrustedContext(ctx);
+    await prisma.$transaction(async (tx) => {
+      const locked = await this.lockCharacter(input.characterId, tx);
+      if (!locked) return;
+      const session = await tx.partyDungeonSession.findUnique({
+        where: { simulationInstanceId: input.simulationInstanceId },
+        select: { id: true },
+      });
+      if (session) {
+        await tx.partyDungeonParticipant.updateMany({
+          where: {
+            sessionId: session.id,
+            characterId: input.characterId,
+            dbInstanceId: input.memberDbInstanceId,
+          },
+          data: {
+            status: input.revokeAccess
+              ? PartyDungeonParticipantStatus.EXITED
+              : PartyDungeonParticipantStatus.ALLOWED,
+            dungeonCompletionId: null,
+            dbInstanceId: null,
+            joinedAt: null,
+            exitedAt: input.revokeAccess ? new Date() : null,
+          },
+        });
+      }
+      await tx.dungeonCompletion.deleteMany({
+        where: {
+          characterId: input.characterId,
+          instanceId: input.memberDbInstanceId,
+          state: DungeonRunState.ACTIVE,
+          wavesCleared: 0,
+          bossDefeated: false,
+        },
+      });
+    });
+  }
+
+  /**
+   * Task 020-C-HF2: Revokes a kicked/departed member's PartyDungeonParticipant access in PostgreSQL
+   * so they cannot join or recover into the Party Dungeon after a server restart.
+   */
+  public async markPartyDungeonMemberRevoked(
+    ctx: RealtimeTrustedContext,
+    input: { readonly partyId: string; readonly characterId: string },
+  ): Promise<void> {
+    assertRealtimeTrustedContext(ctx);
+    await prisma.$transaction(async (tx) => {
+      const session = await tx.partyDungeonSession.findFirst({
+        where: { partyId: input.partyId, state: DungeonRunState.ACTIVE },
+        select: { id: true },
+      });
+      if (!session) return;
+      await tx.partyDungeonParticipant.updateMany({
+        where: {
+          sessionId: session.id,
+          characterId: input.characterId,
+          status: PartyDungeonParticipantStatus.ALLOWED,
+        },
+        data: {
+          status: PartyDungeonParticipantStatus.EXITED,
+          exitedAt: new Date(),
+        },
+      });
+    });
+  }
+
+  /**
+   * Task 020-C-HF2: Persists joinLocked=true when combat starts in a Party Dungeon so late-join
+   * stays locked across server restarts.
+   */
+  public async persistPartyDungeonJoinLocked(
+    ctx: RealtimeTrustedContext,
+    input: { readonly simulationInstanceId: string },
+  ): Promise<void> {
+    assertRealtimeTrustedContext(ctx);
+    if (this.processedEventIds.has(ctx.eventId)) return;
+    await prisma.partyDungeonSession.updateMany({
+      where: {
+        simulationInstanceId: input.simulationInstanceId,
+        state: DungeonRunState.ACTIVE,
+        joinLocked: false,
+      },
+      data: { joinLocked: true },
+    });
+    this.markProcessed(ctx.eventId);
+  }
+
+  /**
+   * Task 020-C-HF2: Atomically persists bossDefeated=true & wavesCleared=3 onto PostgreSQL
+   * (party_dungeon_sessions + every JOINED participant's ACTIVE dungeon_completions) BEFORE
+   * DUNGEON_COMPLETED runs, guaranteeing Boss defeat survives a crash mid-completion!
+   */
+  public async persistDungeonBossDefeated(
+    ctx: RealtimeTrustedContext,
+    input: {
+      readonly simulationInstanceId: string;
+      readonly dungeonId: string;
+      readonly isPartyRun: boolean;
+      readonly participants: readonly {
+        readonly characterId: string;
+        readonly dbInstanceId: string;
+      }[];
+    },
+  ): Promise<void> {
+    assertRealtimeTrustedContext(ctx);
+    if (this.processedEventIds.has(ctx.eventId)) return;
+
+    await prisma.$transaction(async (tx) => {
+      if (input.isPartyRun) {
+        await tx.partyDungeonSession.updateMany({
+          where: {
+            simulationInstanceId: input.simulationInstanceId,
+            state: DungeonRunState.ACTIVE,
+          },
+          data: {
+            wavesCleared: 3,
+            bossDefeated: true,
+            joinLocked: true,
+          },
+        });
+      }
+      for (const p of input.participants) {
+        await tx.dungeonCompletion.updateMany({
+          where: {
+            instanceId: p.dbInstanceId,
+            characterId: p.characterId,
+            state: DungeonRunState.ACTIVE,
+          },
+          data: {
+            wavesCleared: 3,
+            bossDefeated: true,
+          },
+        });
+      }
+    });
+
+    this.markProcessed(ctx.eventId);
+  }
+
   public async rollbackReservedDungeonRun(
     ctx: RealtimeTrustedContext,
     input: { readonly characterId: string; readonly instanceId: string },
@@ -784,6 +1321,23 @@ export class AuthoritativeGameplaySink {
         },
         data: { wavesCleared: input.waveNumber },
       });
+
+      // Keep persistent PartyDungeonSession in sync with wave milestones
+      const colonIdx = input.instanceId.indexOf(":");
+      if (colonIdx > 0) {
+        const simInstId = input.instanceId.slice(0, colonIdx);
+        await tx.partyDungeonSession.updateMany({
+          where: {
+            simulationInstanceId: simInstId,
+            state: DungeonRunState.ACTIVE,
+            wavesCleared: { lt: input.waveNumber },
+          },
+          data: {
+            wavesCleared: input.waveNumber,
+            joinLocked: true,
+          },
+        });
+      }
     });
 
     this.markProcessed(ctx.eventId);
@@ -794,6 +1348,7 @@ export class AuthoritativeGameplaySink {
     input: {
       readonly characterId: string;
       readonly instanceId: string;
+      readonly simulationInstanceId?: string;
       readonly dungeonId: string;
       readonly completionTimeSeconds: number;
     },
@@ -810,6 +1365,7 @@ export class AuthoritativeGameplaySink {
       });
       if (!run || run.characterId !== input.characterId) return null;
 
+      const now = new Date();
       const guard = await tx.dungeonCompletion.updateMany({
         where: {
           id: run.id,
@@ -821,7 +1377,7 @@ export class AuthoritativeGameplaySink {
           wavesCleared: Math.max(run.wavesCleared, 3),
           bossDefeated: true,
           completionTimeSeconds: input.completionTimeSeconds,
-          completedAt: new Date(),
+          completedAt: now,
         },
       });
       if (guard.count === 0) return null;
@@ -837,14 +1393,70 @@ export class AuthoritativeGameplaySink {
         data: {
           completionCount: { increment: 1 },
           bestTimeSeconds: nextBest,
-          lastCompletedAt: new Date(),
+          lastCompletedAt: now,
         },
       });
 
-      // Advance CLEAR_DUNGEON inside the SAME atomic transaction (only on first ACTIVE -> COMPLETED transition!)
+      // Update linked PartyDungeonParticipant & PartyDungeonSession consistently (serialized via FOR UPDATE!)
+      const colonIdx = input.instanceId.indexOf(":");
+      const simInstId = input.simulationInstanceId ?? (colonIdx > 0 ? input.instanceId.slice(0, colonIdx) : null);
+      if (simInstId && colonIdx > 0) {
+        const lockedSessions = await tx.$queryRaw<Array<{ id: string; state: DungeonRunState }>>`
+          SELECT id, state FROM party_dungeon_sessions
+          WHERE simulation_instance_id = ${simInstId}
+          FOR UPDATE
+        `;
+        const session = lockedSessions[0];
+        if (session) {
+          await tx.partyDungeonParticipant.updateMany({
+            where: {
+              sessionId: session.id,
+              characterId: input.characterId,
+              dbInstanceId: input.instanceId,
+            },
+            data: { status: PartyDungeonParticipantStatus.COMPLETED },
+          });
+          // Mark any remaining unjoined ALLOWED slots as EXITED and close session COMPLETED
+          // once no JOINED participants still have an ACTIVE completion row!
+          const remainingJoined = await tx.partyDungeonParticipant.count({
+            where: {
+              sessionId: session.id,
+              status: PartyDungeonParticipantStatus.JOINED,
+            },
+          });
+          if (remainingJoined === 0 && session.state === DungeonRunState.ACTIVE) {
+            await tx.partyDungeonParticipant.updateMany({
+              where: {
+                sessionId: session.id,
+                status: PartyDungeonParticipantStatus.ALLOWED,
+              },
+              data: {
+                status: PartyDungeonParticipantStatus.EXITED,
+                exitedAt: now,
+              },
+            });
+            await tx.partyDungeonSession.updateMany({
+              where: { id: session.id, state: DungeonRunState.ACTIVE },
+              data: {
+                state: DungeonRunState.COMPLETED,
+                wavesCleared: 3,
+                bossDefeated: true,
+                joinLocked: true,
+                completedAt: now,
+              },
+            });
+          }
+        }
+      }
+
+      // Advance CLEAR_DUNGEON and DEFEAT_BOSS inside the SAME atomic transaction (only on first
+      // ACTIVE -> COMPLETED transition; DEFEAT_BOSS is skipped automatically if already completed!)
       return this.applyQuestEventsInTx(
         input.characterId,
-        [{ type: "CLEAR_DUNGEON", targetId: input.dungeonId, count: 1 }],
+        [
+          { type: "CLEAR_DUNGEON", targetId: input.dungeonId, count: 1 },
+          { type: "DEFEAT_BOSS", targetId: "ancient_ruin_guardian_boss", count: 1 },
+        ],
         tx,
       );
     });
@@ -855,7 +1467,12 @@ export class AuthoritativeGameplaySink {
 
   public async persistDungeonExited(
     ctx: RealtimeTrustedContext,
-    input: { readonly characterId: string; readonly instanceId: string },
+    input: {
+      readonly characterId: string;
+      readonly instanceId: string;
+      readonly simulationInstanceId?: string;
+      readonly instanceClosed?: boolean;
+    },
   ): Promise<void> {
     assertRealtimeTrustedContext(ctx);
     if (this.processedEventIds.has(ctx.eventId)) return;
@@ -863,6 +1480,7 @@ export class AuthoritativeGameplaySink {
     await prisma.$transaction(async (tx) => {
       const locked = await this.lockCharacter(input.characterId, tx);
       if (!locked) return;
+      const now = new Date();
       await tx.dungeonCompletion.updateMany({
         where: {
           instanceId: input.instanceId,
@@ -871,9 +1489,61 @@ export class AuthoritativeGameplaySink {
         },
         data: {
           state: DungeonRunState.FAILED,
-          completedAt: new Date(),
+          completedAt: now,
         },
       });
+
+      const colonIdx = input.instanceId.indexOf(":");
+      const simInstId = input.simulationInstanceId ?? (colonIdx > 0 ? input.instanceId.slice(0, colonIdx) : null);
+      if (simInstId && colonIdx > 0) {
+        const lockedSessions = await tx.$queryRaw<Array<{ id: string; state: DungeonRunState }>>`
+          SELECT id, state FROM party_dungeon_sessions
+          WHERE simulation_instance_id = ${simInstId}
+          FOR UPDATE
+        `;
+        const session = lockedSessions[0];
+        if (session) {
+          await tx.partyDungeonParticipant.updateMany({
+            where: {
+              sessionId: session.id,
+              characterId: input.characterId,
+              dbInstanceId: input.instanceId,
+              status: PartyDungeonParticipantStatus.JOINED,
+            },
+            data: {
+              status: PartyDungeonParticipantStatus.EXITED,
+              exitedAt: now,
+            },
+          });
+
+          const remainingJoined = await tx.partyDungeonParticipant.count({
+            where: {
+              sessionId: session.id,
+              status: PartyDungeonParticipantStatus.JOINED,
+            },
+          });
+          if ((input.instanceClosed || remainingJoined === 0) && session.state === DungeonRunState.ACTIVE) {
+            await tx.partyDungeonParticipant.updateMany({
+              where: {
+                sessionId: session.id,
+                status: { in: [PartyDungeonParticipantStatus.ALLOWED, PartyDungeonParticipantStatus.JOINED] },
+              },
+              data: {
+                status: PartyDungeonParticipantStatus.FAILED,
+                exitedAt: now,
+              },
+            });
+            await tx.partyDungeonSession.updateMany({
+              where: { id: session.id, state: DungeonRunState.ACTIVE },
+              data: {
+                state: DungeonRunState.FAILED,
+                completedAt: now,
+                failureReason: "ALL_PARTICIPANTS_EXITED",
+              },
+            });
+          }
+        }
+      }
     });
 
     this.markProcessed(ctx.eventId);

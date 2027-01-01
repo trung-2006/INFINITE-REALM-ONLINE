@@ -36,6 +36,14 @@ enum DungeonRunState {
   FAILED
 }
 
+enum PartyDungeonParticipantStatus {
+  ALLOWED
+  JOINED
+  EXITED
+  COMPLETED
+  FAILED
+}
+
 enum GuildRank {
   GUILD_LEADER
   VICE_LEADER
@@ -126,8 +134,10 @@ model Character {
   ledGuilds          Guild[]               @relation("GuildLeader")
   guildMembership    GuildMember?
   sentGuildInvites   GuildInvitation[]      @relation("GuildInviteSender")
-  recvGuildInvites   GuildInvitation[]      @relation("GuildInviteTarget")
-  worldDiscoveries   PlayerWorldDiscovery[]
+  recvGuildInvites        GuildInvitation[]         @relation("GuildInviteTarget")
+  worldDiscoveries        PlayerWorldDiscovery[]
+  ledPartyDungeonSessions PartyDungeonSession[]     @relation("PartyDungeonLeader")
+  partyDungeonMemberships PartyDungeonParticipant[]
 
   @@index([userId, deletedAt])
   @@map("characters")
@@ -272,11 +282,61 @@ model DungeonCompletion {
   startedAt             DateTime        @default(now()) @map("started_at")
   completedAt           DateTime?       @map("completed_at")
 
-  dungeonProgress DungeonProgress @relation(fields: [dungeonProgressId], references: [id], onDelete: Cascade)
-  character       Character       @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  dungeonProgress        DungeonProgress          @relation(fields: [dungeonProgressId], references: [id], onDelete: Cascade)
+  character              Character                @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  partyDungeonMembership PartyDungeonParticipant?
 
   @@index([characterId, dungeonId])
   @@map("dungeon_completions")
+}
+
+// ==========================================
+// Task 020-C-HF2 — Persistent Party Dungeon Sessions
+// ==========================================
+
+model PartyDungeonSession {
+  id                   String          @id @default(uuid()) @db.Uuid
+  partyId              String          @map("party_id") @db.VarChar(64)
+  dungeonId            String          @map("dungeon_id") @db.VarChar(64)
+  leaderCharacterId    String          @map("leader_character_id") @db.Uuid
+  simulationInstanceId String          @unique @map("simulation_instance_id") @db.VarChar(96)
+  roomInstanceKey      String          @default("floor_01_shared") @map("room_instance_key") @db.VarChar(96)
+  state                DungeonRunState @default(ACTIVE)
+  wavesCleared         Int             @default(0) @map("waves_cleared")
+  bossDefeated         Boolean         @default(false) @map("boss_defeated")
+  joinLocked           Boolean         @default(false) @map("join_locked")
+  failureReason        String?         @map("failure_reason") @db.VarChar(160)
+  startedAt            DateTime        @default(now()) @map("started_at")
+  completedAt          DateTime?       @map("completed_at")
+  updatedAt            DateTime        @updatedAt @map("updated_at")
+
+  leader       Character                 @relation("PartyDungeonLeader", fields: [leaderCharacterId], references: [id], onDelete: Cascade)
+  participants PartyDungeonParticipant[]
+
+  @@index([partyId, state])
+  @@index([state, startedAt])
+  @@map("party_dungeon_sessions")
+}
+
+model PartyDungeonParticipant {
+  id                  String                        @id @default(uuid()) @db.Uuid
+  sessionId           String                        @map("session_id") @db.Uuid
+  characterId         String                        @map("character_id") @db.Uuid
+  dungeonCompletionId String?                       @unique @map("dungeon_completion_id") @db.Uuid
+  dbInstanceId        String?                       @unique @map("db_instance_id") @db.VarChar(96)
+  status              PartyDungeonParticipantStatus @default(ALLOWED)
+  isLeader            Boolean                       @default(false) @map("is_leader")
+  joinedAt            DateTime?                     @map("joined_at")
+  exitedAt            DateTime?                     @map("exited_at")
+  updatedAt           DateTime                      @updatedAt @map("updated_at")
+
+  session           PartyDungeonSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  character         Character           @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  dungeonCompletion DungeonCompletion?  @relation(fields: [dungeonCompletionId], references: [id], onDelete: SetNull)
+
+  @@unique([sessionId, characterId])
+  @@index([characterId, status])
+  @@map("party_dungeon_participants")
 }
 
 // ==========================================
