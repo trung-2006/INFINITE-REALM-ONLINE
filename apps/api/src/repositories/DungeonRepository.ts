@@ -1,9 +1,14 @@
 import crypto from "node:crypto";
 import { DungeonRunState, prisma } from "@infinite-realm/database";
+import {
+  evaluateDungeonUnlockStatus,
+  type QuestStateDTO,
+} from "@infinite-realm/shared";
 import { applyExpGain, SERVER_DUNGEON_CATALOG } from "../config/gameCatalog.js";
 import { AppError } from "../utils/errors.js";
 import type { DbClient } from "./CharacterRepository.js";
 import { InventoryRepository } from "./InventoryRepository.js";
+import { QuestRepository } from "./QuestRepository.js";
 
 export interface ServerDungeonRuntimeState {
   readonly instanceId: string;
@@ -136,6 +141,7 @@ export const serverDungeonStateRegistry = new ServerDungeonStateRegistry();
 
 export class DungeonRepository {
   private readonly inventoryRepo = new InventoryRepository();
+  private readonly questRepo = new QuestRepository();
 
   public async listProgress(characterId: string, db: DbClient = prisma) {
     return db.dungeonProgress.findMany({
@@ -144,8 +150,10 @@ export class DungeonRepository {
   }
 
   /**
-   * Server-issued dungeon run start: creates/upserts DungeonProgress and creates
-   * an authoritative ACTIVE DungeonCompletion with a server-generated instanceId.
+   * Server-issued dungeon run start (Task 014-A / Task 020-C):
+   * - Strictly verifies Dungeon Unlock prerequisites directly from PostgreSQL (Q1 complete + Q6 active/complete/claimed).
+   * - Rejects duplicate active entry (409 DUNGEON_ALREADY_ACTIVE).
+   * - Creates/upserts DungeonProgress and creates an authoritative ACTIVE DungeonCompletion.
    */
   public async startRun(
     characterId: string,
@@ -157,16 +165,36 @@ export class DungeonRepository {
       throw new AppError(404, "DUNGEON_NOT_FOUND", `Dungeon "${dungeonId}" không tồn tại.`);
     }
 
+    // 1. Server-authoritative Dungeon Unlock gate strictly from PostgreSQL (never trusts client)
+    await this.questRepo.ensureCatalogQuestsForCharacter(characterId, db);
+    const questRows = await db.characterQuest.findMany({
+      where: { characterId },
+      select: { questId: true, state: true },
+    });
+    const unlock = evaluateDungeonUnlockStatus(
+      dungeonId,
+      questRows.map((q) => ({ questId: q.questId, state: q.state as QuestStateDTO })),
+    );
+    if (!unlock.unlocked) {
+      throw new AppError(403, "DUNGEON_LOCKED", unlock.message);
+    }
+
+    // 2. Reject entering the dungeon twice in the same active run
+    const existingActive = await db.dungeonCompletion.findFirst({
+      where: { characterId, state: DungeonRunState.ACTIVE },
+    });
+    if (existingActive) {
+      throw new AppError(
+        409,
+        "DUNGEON_ALREADY_ACTIVE",
+        "Bạn đang ở trong một phiên Dungeon chưa kết thúc. Không thể vào Dungeon hai lần cùng một lượt.",
+      );
+    }
+
     const progress = await db.dungeonProgress.upsert({
       where: { characterId_dungeonId: { characterId, dungeonId } },
       update: {},
       create: { characterId, dungeonId, completionCount: 0 },
-    });
-
-    // Fail any stale ACTIVE runs for this character so only one active run exists at a time
-    await db.dungeonCompletion.updateMany({
-      where: { characterId, state: DungeonRunState.ACTIVE },
-      data: { state: DungeonRunState.FAILED, completedAt: new Date() },
     });
 
     const instanceId = `dng_srv_${crypto.randomBytes(12).toString("hex")}`;

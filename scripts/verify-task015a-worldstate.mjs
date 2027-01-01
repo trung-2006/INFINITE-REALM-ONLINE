@@ -303,9 +303,19 @@ try {
 
   // #08, #09, #10, #11: Live Dungeon Waves, Gates, Boss HP, Boss Phase & Boss Death synced via WorldState!
   await runTest(8, "Live Sync/Dungeon+Boss", "Dungeon waves, seal gates, Boss HP, Boss Phase (1->2->3) & Boss Death đồng bộ qua WorldState", async () => {
+    // Task 020-C: Satisfy server-authoritative Dungeon Unlock prerequisites (Q1 COMPLETED + Q6 ACTIVE) in PG
+    const charAId = roomA.state.players.get(roomA.sessionId).characterId;
+    await prisma.characterQuest.update({
+      where: { characterId_questId: { characterId: charAId, questId: "quest_welcome_aethelgard" } },
+      data: { state: "COMPLETED" },
+    });
+    await prisma.characterQuest.update({
+      where: { characterId_questId: { characterId: charAId, questId: "quest_ancient_ruins_trial" } },
+      data: { state: "ACTIVE" },
+    });
     // Enter dungeon via real Colyseus message
     roomA.send(CLIENT_MESSAGE_TYPES.DUNGEON_ENTER, { dungeonId: "dungeon_aethelgard_ancient_ruins" });
-    await sleep(250);
+    await sleep(450);
     const meA = roomA.state.players.get(roomA.sessionId);
     const instId = meA.dungeonInstanceId;
     assert.ok(instId.startsWith("dng_srv_"), `Expected server dungeon instanceId, got ${instId}`);

@@ -1,0 +1,150 @@
+{
+  "task": "020-C",
+  "suite": "unit-db-realtime",
+  "timestamp": "2027-01-01T06:48:18.335Z",
+  "passed": 20,
+  "total": 20,
+  "allPassed": true,
+  "results": [
+    {
+      "id": "UT01",
+      "group": "UNIT",
+      "name": "All 10 Authoritative Gameplay States & valid transitions verified",
+      "pass": true,
+      "detail": "states=10 validTransitions=10/10"
+    },
+    {
+      "id": "UT02",
+      "group": "UNIT",
+      "name": "All invalid/shortcut gameplay state jumps strictly rejected",
+      "pass": true,
+      "detail": "invalidBlocked=11/11"
+    },
+    {
+      "id": "UT03",
+      "group": "UNIT",
+      "name": "Dungeon Unlock rules: fresh=LOCKED, Q1-only=LOCKED, Q1+Q6(ACTIVE)=UNLOCKED, unknown=NOT_FOUND",
+      "pass": true,
+      "detail": "fresh=DUNGEON_LOCKED_Q1_INCOMPLETE q1Only=DUNGEON_LOCKED_Q6_NOT_ACCEPTED q1+q6Active=true unknown=DUNGEON_NOT_FOUND"
+    },
+    {
+      "id": "UT04",
+      "group": "UNIT",
+      "name": "InputValidator rejects forged characterId/unlocked/bossDefeated/gameplayState fields",
+      "pass": true,
+      "detail": "rejects=[FORBIDDEN_CLIENT_FIELD,FORBIDDEN_CLIENT_FIELD,FORBIDDEN_CLIENT_FIELD,FORBIDDEN_CLIENT_FIELD] valid=true"
+    },
+    {
+      "id": "UT05",
+      "group": "UNIT",
+      "name": "deriveAuthoritativeGameplayState deterministically derives all 10 states + orthogonal sub-phases",
+      "pass": true,
+      "detail": "derived=[INITIALIZING->CHARACTER_READY->WORLD_ENTERED->QUEST_ACTIVE->QUEST_OBJECTIVES_COMPLETE->QUEST_READY_TO_TURN_IN->QUEST_COMPLETED->DUNGEON_UNLOCKED->DUNGEON_ACTIVE->BOSS_DEFEATED]"
+    },
+    {
+      "id": "UT06",
+      "group": "UNIT",
+      "name": "GameSimulation rejects invalid dungeonId & blocks entering Dungeon twice in same run",
+      "pass": true,
+      "detail": "badId=DUNGEON_NOT_FOUND first=true second=ALREADY_IN_DUNGEON"
+    },
+    {
+      "id": "DB01",
+      "group": "DATABASE",
+      "name": "Fresh character blocked from Dungeon API (403 DUNGEON_LOCKED) & gameplay-state synced",
+      "pass": true,
+      "detail": "status=403 error=DUNGEON_LOCKED reason=DUNGEON_LOCKED_Q1_INCOMPLETE"
+    },
+    {
+      "id": "DB02",
+      "group": "DATABASE",
+      "name": "Q1 completed without accepting Q6 -> still blocked (403 DUNGEON_LOCKED)",
+      "pass": true,
+      "detail": "status=403 reason=DUNGEON_LOCKED_Q6_NOT_ACCEPTED"
+    },
+    {
+      "id": "DB03",
+      "group": "DATABASE",
+      "name": "Q1 complete + Q6 active unlocks Dungeon (201), blocks double entry (409) & forged payload (400)",
+      "pass": true,
+      "detail": "state=DUNGEON_UNLOCKED forged=400 start=201 dup=409(DUNGEON_ALREADY_ACTIVE)"
+    },
+    {
+      "id": "DB04",
+      "group": "DATABASE",
+      "name": "3 waves + Boss defeat completes Dungeon, updates Q6 (CLEAR_DUNGEON + DEFEAT_BOSS) & BOSS_DEFEATED state",
+      "pass": true,
+      "detail": "q6=COMPLETED clear=true boss=true state=BOSS_DEFEATED"
+    },
+    {
+      "id": "DB05",
+      "group": "DATABASE",
+      "name": "8x concurrent Dungeon claim & 8x concurrent Q6 claim grant rewards strictly once (300 Gold exact)",
+      "pass": true,
+      "detail": "dngWins=1/8 q6Wins=1/8 gold=300"
+    },
+    {
+      "id": "DB06",
+      "group": "DATABASE",
+      "name": "Cross-account characterId spoof blocked (403) & forged dungeonId blocked (404)",
+      "pass": true,
+      "detail": "crossStart=403 crossGs=403 badDungeon=404"
+    },
+    {
+      "id": "RT01",
+      "group": "REALTIME",
+      "name": "Locked Client A rejected DUNGEON_LOCKED with point-to-point DUNGEON_ENTRY_RESULT & 0 leakage to Client B",
+      "pass": true,
+      "detail": "entryCode=DUNGEON_LOCKED aInDng=\"\" bDelta=0"
+    },
+    {
+      "id": "RT02",
+      "group": "REALTIME",
+      "name": "Forged dungeonId, characterId, boss_defeated & dungeon_completed strictly rejected",
+      "pass": true,
+      "detail": "rejectCodes=[FORBIDDEN_CLIENT_FIELD,FORBIDDEN_MESSAGE_TYPE,FORBIDDEN_MESSAGE_TYPE,DUNGEON_NOT_FOUND]"
+    },
+    {
+      "id": "RT03",
+      "group": "REALTIME",
+      "name": "Direct Dungeon room join, portal bypass & locked Party Dungeon start all strictly blocked",
+      "pass": true,
+      "detail": "directRoomBlocked=true bypassCodes=[USE_DUNGEON_ENTER_FLOW,DUNGEON_LOCKED]"
+    },
+    {
+      "id": "RT04",
+      "group": "REALTIME",
+      "name": "After Q1+Q6 unlock: GAMEPLAY_STATE_SYNC=DUNGEON_UNLOCKED -> DUNGEON_ENTER succeeds -> DUNGEON_ACTIVE",
+      "pass": true,
+      "detail": "unlockedSync=true instance=dng_srv_d81703af4a340b917f15dd4e activeSync=true"
+    },
+    {
+      "id": "RT05",
+      "group": "REALTIME",
+      "name": "Duplicate DUNGEON_ENTER while inside active Dungeon rejected (ALREADY_IN_DUNGEON)",
+      "pass": true,
+      "detail": "code=ALREADY_IN_DUNGEON"
+    },
+    {
+      "id": "RT06",
+      "group": "REALTIME",
+      "name": "Rate limiter blocks rapid DUNGEON_ENTER message spam",
+      "pass": true,
+      "detail": "rateLimited=true"
+    },
+    {
+      "id": "DB08",
+      "group": "RECOVERY",
+      "name": "Server restart & reconnect restores authorized active Dungeon run (wavesCleared=2, gateSanctuaryOpen=true, DUNGEON_ACTIVE)",
+      "pass": true,
+      "detail": "inst=dng_srv_d81703af4a340b917f15dd4e wavesCleared=2 gateSanctuaryOpen=true state=DUNGEON_ACTIVE"
+    },
+    {
+      "id": "DB09",
+      "group": "RECOVERY",
+      "name": "Unauthorized active Dungeon row in PG for locked player is refused on reconnect & marked FAILED",
+      "pass": true,
+      "detail": "bInDng=\"\" tamperedDbState=FAILED"
+    }
+  ]
+}

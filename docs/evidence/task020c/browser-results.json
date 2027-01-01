@@ -1,0 +1,51 @@
+{
+  "task": "020-C",
+  "suite": "browser-e2e",
+  "timestamp": "2027-01-01T06:49:22.906Z",
+  "gpu": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "fpsBefore": 41,
+  "fpsAfter": 7,
+  "passed": 6,
+  "total": 6,
+  "allPassed": true,
+  "results": [
+    {
+      "id": "E2E01",
+      "name": "Fresh character blocked from entering Dungeon (DUNGEON_LOCKED) & stays in Overworld",
+      "pass": true,
+      "detail": "code=DUNGEON_LOCKED reason=DUNGEON_LOCKED_Q1_INCOMPLETE inDng=\"\""
+    },
+    {
+      "id": "E2E02",
+      "name": "Complete Q1 + accept Q6 -> live DUNGEON_UNLOCK_STATUS(unlocked=true) & GAMEPLAY_STATE_SYNC(DUNGEON_UNLOCKED)",
+      "pass": true,
+      "detail": "q1Done=true state=DUNGEON_UNLOCKED unlocked=true"
+    },
+    {
+      "id": "E2E03",
+      "name": "Unlocked Client A enters Ancient Ruins Instance -> DUNGEON_ENTRY_RESULT(ok=true) & DUNGEON_ACTIVE",
+      "pass": true,
+      "detail": "instance=dng_srv_3c562a4b7dafa95c3a0e25b0 state=DUNGEON_ACTIVE"
+    },
+    {
+      "id": "E2E04",
+      "name": "3 waves + 3-Phase Boss defeated -> Dungeon Clear, Q6 COMPLETED & GAMEPLAY_STATE_SYNC=BOSS_DEFEATED live",
+      "pass": true,
+      "detail": "clear=1/1 boss=1/1 state=BOSS_DEFEATED bossPhasesSeen=[1,2,3]"
+    },
+    {
+      "id": "E2E05",
+      "name": "Claim once -> Reconnect preserves BOSS_DEFEATED & Q6 CLAIMED -> Duplicate claim strictly rejected (0 dup Gold)",
+      "pass": true,
+      "detail": "claim1=(200,200) recon=BOSS_DEFEATED/CLAIMED dup=(409,409) gold=320->320"
+    },
+    {
+      "id": "E2E06",
+      "name": "2-Client zero private sync leakage + 0 console/page errors + real GPU FPS recorded",
+      "pass": true,
+      "detail": "leakedToB=0 consoleErr=0 pageErr=0 gpu=\"ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)\" fps=41/7"
+    }
+  ],
+  "consoleErrors": [],
+  "pageErrors": []
+}

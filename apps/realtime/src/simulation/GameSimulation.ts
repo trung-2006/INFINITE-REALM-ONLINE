@@ -469,6 +469,13 @@ export class GameSimulation {
     if (!player || player.isDead) {
       return { ok: false, code: "CANNOT_ENTER_DUNGEON", message: "Không thể vào Dungeon lúc này." };
     }
+    if (player.dungeonInstanceId) {
+      return {
+        ok: false,
+        code: "ALREADY_IN_DUNGEON",
+        message: "Bạn đang ở trong một phiên Dungeon. Không thể vào Dungeon hai lần cùng một lượt.",
+      };
+    }
     if (dungeonId !== "dungeon_aethelgard_ancient_ruins") {
       return { ok: false, code: "DUNGEON_NOT_FOUND", message: `Dungeon "${dungeonId}" không tồn tại.` };
     }
@@ -491,6 +498,13 @@ export class GameSimulation {
     const leader = this.players.get(leaderSessionId);
     if (!leader || leader.isDead || !leader.authenticated) {
       return { ok: false, code: "CANNOT_ENTER_DUNGEON", message: "Trưởng nhóm không thể khởi tạo Party Dungeon lúc này." };
+    }
+    if (leader.dungeonInstanceId) {
+      return {
+        ok: false,
+        code: "ALREADY_IN_DUNGEON",
+        message: "Trưởng nhóm đang ở trong một Dungeon khác.",
+      };
     }
     if (dungeonId !== "dungeon_aethelgard_ancient_ruins") {
       return { ok: false, code: "DUNGEON_NOT_FOUND", message: `Dungeon "${dungeonId}" không tồn tại.` };

@@ -1,3 +1,8 @@
+import type {
+  AuthoritativeGameplayStateSnapshotDTO,
+  DungeonUnlockStatusDTO,
+} from "./gameplay/gameplayStateMachine.js";
+
 export interface HealthResponse {
   status: "ok";
   service: string;
@@ -298,6 +303,8 @@ export interface FullCharacterSnapshotDTO {
   readonly equipment: readonly PersistedEquipmentEntryDTO[];
   readonly quests: readonly PersistedQuestDTO[];
   readonly dungeonProgress: readonly PersistedDungeonProgressDTO[];
+  readonly gameplayState?: AuthoritativeGameplayStateSnapshotDTO;
+  readonly dungeonUnlockStatus?: DungeonUnlockStatusDTO;
   readonly updatedAt: string;
 }
 
@@ -718,5 +725,36 @@ export interface ServerQuestProgressSyncDTO {
   readonly completedQuestIds: readonly string[];
   readonly sourceEventId?: string;
   readonly reason: QuestProgressSyncReasonDTO;
+  readonly timestamp: number;
+}
+
+// ==========================================
+// Task 020-C — Authoritative Gameplay State & Dungeon Entry Result DTOs
+// ==========================================
+
+export type GameplayStateSyncReasonDTO =
+  | "INITIAL_JOIN"
+  | "RECONNECT_HYDRATE"
+  | "CHARACTER_STATE_SYNC"
+  | "QUEST_PROGRESS"
+  | "DUNGEON_ENTERED"
+  | "DUNGEON_EXITED"
+  | "DUNGEON_COMPLETED"
+  | "BOSS_DEFEATED";
+
+export interface ServerGameplayStateSyncDTO {
+  readonly gameplayState: AuthoritativeGameplayStateSnapshotDTO;
+  readonly reason: GameplayStateSyncReasonDTO;
+  readonly timestamp: number;
+}
+
+export interface ServerDungeonEntryResultDTO {
+  readonly ok: boolean;
+  readonly dungeonId: string;
+  readonly instanceId?: string;
+  readonly code: string;
+  readonly message: string;
+  readonly unlockStatus?: DungeonUnlockStatusDTO;
+  readonly gameplayState?: AuthoritativeGameplayStateSnapshotDTO;
   readonly timestamp: number;
 }

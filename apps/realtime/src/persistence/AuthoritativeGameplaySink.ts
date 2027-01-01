@@ -1,10 +1,15 @@
 import crypto from "node:crypto";
 import { DungeonRunState, prisma, Prisma, QuestState } from "@infinite-realm/database";
 import {
+  deriveAuthoritativeGameplayState,
   doesQuestEventMatchObjective,
+  evaluateDungeonUnlockStatus,
   isResourceWorldInteractable,
   planSharedMultiItemInventoryPlacement,
   resolveCanonicalNpcId,
+  type AuthoritativeGameplayStateSnapshotDTO,
+  type DungeonUnlockStatusDTO,
+  type PersistedDungeonProgressDTO,
   type PersistedQuestDTO,
   type QuestStateDTO,
   type SharedInventoryPlacementPlan,
@@ -93,6 +98,20 @@ export interface CharacterQuestAndProgressionSnapshot {
   readonly attributePoints: number;
   readonly gold: number;
   readonly quests: readonly PersistedQuestDTO[];
+  readonly dungeonProgress: readonly PersistedDungeonProgressDTO[];
+  readonly dungeonUnlockStatus: DungeonUnlockStatusDTO;
+  readonly gameplayState: AuthoritativeGameplayStateSnapshotDTO;
+}
+
+export interface DungeonUnlockDbVerificationResult {
+  readonly unlockStatus: DungeonUnlockStatusDTO;
+  readonly quests: readonly PersistedQuestDTO[];
+  readonly dungeonProgress: readonly PersistedDungeonProgressDTO[];
+  readonly activeDbRun: {
+    readonly instanceId: string;
+    readonly dungeonId: string;
+    readonly wavesCleared: number;
+  } | null;
 }
 
 interface QuestEventInTx {
@@ -212,11 +231,18 @@ export class AuthoritativeGameplaySink {
   }
 
   /**
-   * Authoritative PostgreSQL read for CHARACTER_STATE_SYNC_REQUEST and reconnect hydration.
-   * Never trusts any client-supplied quest or progression values.
+   * Authoritative PostgreSQL read for CHARACTER_STATE_SYNC_REQUEST, reconnect hydration,
+   * and Task 020-C Gameplay State Machine / Dungeon Unlock Status synchronization.
+   * Never trusts any client-supplied quest, unlock, or progression values.
    */
   public async loadCharacterQuestAndProgression(
     characterId: string,
+    runtimeState?: {
+      readonly worldEntered?: boolean;
+      readonly activeDungeonInstanceId?: string | null;
+      readonly bossDefeatedInActiveRun?: boolean;
+      readonly dungeonId?: string;
+    },
   ): Promise<CharacterQuestAndProgressionSnapshot | null> {
     return prisma.$transaction(async (tx) => {
       const locked = await this.lockCharacter(characterId, tx);
@@ -228,9 +254,31 @@ export class AuthoritativeGameplaySink {
         include: {
           progression: true,
           quests: { include: { objectives: true } },
+          dungeonProgresses: true,
         },
       });
       if (!char) return null;
+
+      const quests = mapQuestRowsToDTO(char.quests);
+      const dungeonProgress: PersistedDungeonProgressDTO[] = char.dungeonProgresses.map((dp) => ({
+        dungeonId: dp.dungeonId,
+        completionCount: dp.completionCount,
+        bestTimeSeconds: dp.bestTimeSeconds,
+        lastCompletedAt: dp.lastCompletedAt ? dp.lastCompletedAt.toISOString() : null,
+      }));
+      const dungeonId = runtimeState?.dungeonId ?? "dungeon_aethelgard_ancient_ruins";
+      const dungeonUnlockStatus = evaluateDungeonUnlockStatus(dungeonId, quests);
+      const gameplayState = deriveAuthoritativeGameplayState({
+        characterId: char.id,
+        floorId: "floor_01",
+        dungeonId,
+        characterLoaded: true,
+        worldEntered: runtimeState?.worldEntered ?? true,
+        quests,
+        dungeonProgress,
+        activeDungeonInstanceId: runtimeState?.activeDungeonInstanceId ?? null,
+        bossDefeatedInActiveRun: runtimeState?.bossDefeatedInActiveRun ?? false,
+      });
 
       return {
         characterId: char.id,
@@ -238,8 +286,78 @@ export class AuthoritativeGameplaySink {
         exp: char.progression?.exp ?? 0,
         attributePoints: char.progression?.attributePoints ?? 0,
         gold: char.gold,
-        quests: mapQuestRowsToDTO(char.quests),
+        quests,
+        dungeonProgress,
+        dungeonUnlockStatus,
+        gameplayState,
       };
+    });
+  }
+
+  /**
+   * Authoritative PostgreSQL Dungeon Unlock gate (Task 020-C).
+   * Strictly executed outside the 20 Hz simulation tick loop on DUNGEON_ENTER / PARTY_DUNGEON_START / JOIN.
+   */
+  public async verifyDungeonUnlockFromDb(
+    characterId: string,
+    dungeonId: string,
+  ): Promise<DungeonUnlockDbVerificationResult | null> {
+    return prisma.$transaction(async (tx) => {
+      const locked = await this.lockCharacter(characterId, tx);
+      if (!locked) return null;
+      await this.ensureCatalogQuestsInTx(characterId, tx);
+
+      const [questRows, progRows, activeRun] = await Promise.all([
+        tx.characterQuest.findMany({
+          where: { characterId },
+          include: { objectives: true },
+        }),
+        tx.dungeonProgress.findMany({
+          where: { characterId },
+        }),
+        tx.dungeonCompletion.findFirst({
+          where: { characterId, state: DungeonRunState.ACTIVE },
+          orderBy: { startedAt: "desc" },
+          select: { instanceId: true, dungeonId: true, wavesCleared: true },
+        }),
+      ]);
+
+      const quests = mapQuestRowsToDTO(questRows);
+      const dungeonProgress: PersistedDungeonProgressDTO[] = progRows.map((dp) => ({
+        dungeonId: dp.dungeonId,
+        completionCount: dp.completionCount,
+        bestTimeSeconds: dp.bestTimeSeconds,
+        lastCompletedAt: dp.lastCompletedAt ? dp.lastCompletedAt.toISOString() : null,
+      }));
+      const unlockStatus = evaluateDungeonUnlockStatus(dungeonId, quests);
+
+      return {
+        unlockStatus,
+        quests,
+        dungeonProgress,
+        activeDbRun: activeRun,
+      };
+    });
+  }
+
+  public async failUnauthorizedActiveDungeonRun(
+    characterId: string,
+    instanceId: string,
+  ): Promise<void> {
+    await prisma.$transaction(async (tx) => {
+      const locked = await this.lockCharacter(characterId, tx);
+      if (!locked) return;
+      await tx.dungeonCompletion.updateMany({
+        where: {
+          characterId,
+          instanceId,
+          state: DungeonRunState.ACTIVE,
+        },
+        data: {
+          state: DungeonRunState.FAILED,
+          completedAt: new Date(),
+        },
+      });
     });
   }
 

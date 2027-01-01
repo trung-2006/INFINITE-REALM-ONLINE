@@ -387,8 +387,19 @@ try {
 
   // #04 & #05 — Vào Dungeon & Rời Dungeon từ AETHELGARD_DUNGEON_GATE!
   await runTest(4, "Transition/Dungeon", "Vào Dungeon từ AETHELGARD_DUNGEON_GATE instance", async () => {
+    // Task 020-C: Satisfy server-authoritative Dungeon Unlock prerequisites (Q1 COMPLETED + Q6 ACTIVE) in PG
+    for (const cid of [accA.character.id, accB.character.id]) {
+      await prisma.characterQuest.update({
+        where: { characterId_questId: { characterId: cid, questId: "quest_welcome_aethelgard" } },
+        data: { state: "COMPLETED" },
+      });
+      await prisma.characterQuest.update({
+        where: { characterId_questId: { characterId: cid, questId: "quest_ancient_ruins_trial" } },
+        data: { state: "ACTIVE" },
+      });
+    }
     cA.room.send(CLIENT_MESSAGE_TYPES.DUNGEON_ENTER, { dungeonId: "dungeon_aethelgard_ancient_ruins" });
-    await sleep(220);
+    await sleep(450);
     const me = cA.room.state.players.get(cA.room.sessionId);
     assert.ok(me.dungeonInstanceId.startsWith("dng_srv_"));
     assert.equal(me.mapId, "dungeon_aethelgard_ruins");
@@ -470,11 +481,11 @@ try {
     cA.room.send(CLIENT_MESSAGE_TYPES.PARTY_DUNGEON_START, {
       dungeonId: "dungeon_aethelgard_ancient_ruins",
     });
-    await sleep(220);
+    await sleep(450);
     const ptyDngId = cA.room.state.players.get(cA.room.sessionId).dungeonInstanceId;
     assert.ok(ptyDngId.startsWith("dng_pty_"));
     cB.room.send(CLIENT_MESSAGE_TYPES.PARTY_DUNGEON_JOIN, { instanceId: ptyDngId });
-    await sleep(220);
+    await sleep(450);
     assert.equal(cB.room.state.players.get(cB.room.sessionId).dungeonInstanceId, ptyDngId);
     cA.room.send(CLIENT_MESSAGE_TYPES.DUNGEON_EXIT, {});
     cB.room.send(CLIENT_MESSAGE_TYPES.DUNGEON_EXIT, {});

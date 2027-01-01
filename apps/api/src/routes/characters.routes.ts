@@ -65,13 +65,17 @@ const unequipSchema = z.object({
   slot: z.enum(["WEAPON", "HELMET", "CHEST", "GLOVES", "BOOTS", "ACCESSORY"]),
 });
 
-const startDungeonSchema = z.object({
-  dungeonId: z.string().min(1).max(64),
-});
+const startDungeonSchema = z
+  .object({
+    dungeonId: z.string().min(1).max(64),
+  })
+  .strict("Payload bắt đầu Dungeon chứa trường không hợp lệ.");
 
-const dungeonInstanceSchema = z.object({
-  instanceId: z.string().min(1).max(96),
-});
+const dungeonInstanceSchema = z
+  .object({
+    instanceId: z.string().min(1).max(96),
+  })
+  .strict("Payload phiên Dungeon chứa trường không hợp lệ.");
 
 function parseCharId(raw: string | string[] | undefined): string {
   const val = Array.isArray(raw) ? raw[0] : raw;
@@ -144,6 +148,24 @@ export function createCharactersRouter(
       const characterId = parseCharId(req.params.id);
       const character = await loadService.loadOwnedCharacter(characterId, req.auth!.userId);
       res.status(200).json({ character });
+    }),
+  );
+
+  // [READ] GET /api/characters/:id/gameplay-state (Task 020-C Authoritative State & Dungeon Unlock)
+  router.get(
+    "/:id/gameplay-state",
+    asyncHandler(async (req, res) => {
+      const characterId = parseCharId(req.params.id);
+      const dungeonId =
+        typeof req.query.dungeonId === "string" && req.query.dungeonId.trim()
+          ? req.query.dungeonId.trim()
+          : "dungeon_aethelgard_ancient_ruins";
+      const state = await loadService.loadAuthoritativeGameplayState(
+        characterId,
+        req.auth!.userId,
+        dungeonId,
+      );
+      res.status(200).json(state);
     }),
   );
 

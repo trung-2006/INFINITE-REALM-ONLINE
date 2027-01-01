@@ -101,6 +101,10 @@ export const SERVER_EVENT_TYPES = {
   WORLD_INTERACTABLE_STATE: "world_interactable_state",
   // Task 020-B — Point-to-Point Authoritative Quest Progress Sync
   QUEST_PROGRESS_SYNC: "quest_progress_sync",
+  // Task 020-C — Authoritative Gameplay State Machine & Dungeon Unlock Events (point-to-point only)
+  GAMEPLAY_STATE_SYNC: "gameplay_state_sync",
+  DUNGEON_UNLOCK_STATUS: "dungeon_unlock_status",
+  DUNGEON_ENTRY_RESULT: "dungeon_entry_result",
 } as const;
 
 export const GUILD_CONSTANTS = {

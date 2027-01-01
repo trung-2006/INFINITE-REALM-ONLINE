@@ -220,6 +220,24 @@ try {
 
   // 5. EXPLOIT: Forged Dungeon wave-clear & complete without combat
   await runTest(5, "Security/Dungeon", "Block forged HTTP /dungeon/wave-clear, /dungeon/complete & premature /claim", async () => {
+    // Task 020-C: Verify locked character is rejected 403 DUNGEON_LOCKED, then unlock Q1+Q6 to start a legitimate run
+    const lockedStart = await httpJson(TEST_API, `/api/characters/${charAId}/dungeon/start`, {
+      method: "POST",
+      token: tokenA,
+      body: { dungeonId: "dungeon_aethelgard_ancient_ruins" },
+    });
+    assert.equal(lockedStart.status, 403);
+    assert.equal(lockedStart.data.error, "DUNGEON_LOCKED");
+
+    await prisma.characterQuest.update({
+      where: { characterId_questId: { characterId: charAId, questId: "quest_welcome_aethelgard" } },
+      data: { state: "COMPLETED" },
+    });
+    await prisma.characterQuest.update({
+      where: { characterId_questId: { characterId: charAId, questId: "quest_ancient_ruins_trial" } },
+      data: { state: "ACTIVE" },
+    });
+
     const start = await httpJson(TEST_API, `/api/characters/${charAId}/dungeon/start`, {
       method: "POST",
       token: tokenA,
@@ -228,6 +246,16 @@ try {
     assert.equal(start.status, 201);
     dungeonInstanceId = start.data.instanceId;
     assert.ok(dungeonInstanceId.startsWith("dng_srv_"));
+
+    // Restore Q1/Q6 to initial states so Test #8 validates the full Q1 accept->NPC->complete flow cleanly
+    await prisma.characterQuest.update({
+      where: { characterId_questId: { characterId: charAId, questId: "quest_welcome_aethelgard" } },
+      data: { state: "AVAILABLE" },
+    });
+    await prisma.characterQuest.update({
+      where: { characterId_questId: { characterId: charAId, questId: "quest_ancient_ruins_trial" } },
+      data: { state: "LOCKED" },
+    });
 
     for (const waveNumber of [1, 2, 3]) {
       const waveRes = await httpJson(TEST_API, `/api/characters/${charAId}/dungeon/wave-clear`, {
@@ -593,6 +621,16 @@ try {
     });
     assert.equal(c2Res.status, 201);
     const char2Id = c2Res.data.character.id;
+
+    // Task 020-C: Legitimately unlock Dungeon (Q1 COMPLETED + Q6 ACTIVE) before starting run
+    await prisma.characterQuest.update({
+      where: { characterId_questId: { characterId: char2Id, questId: "quest_welcome_aethelgard" } },
+      data: { state: "COMPLETED" },
+    });
+    await prisma.characterQuest.update({
+      where: { characterId_questId: { characterId: char2Id, questId: "quest_ancient_ruins_trial" } },
+      data: { state: "ACTIVE" },
+    });
 
     // Start & complete dungeon legitimately via server authority
     const st = await httpJson(TEST_API, `/api/characters/${char2Id}/dungeon/start`, {

@@ -1,9 +1,13 @@
-import { prisma } from "@infinite-realm/database";
-import type {
-  CharacterSummaryDTO,
-  EquipmentSlotDTO,
-  FullCharacterSnapshotDTO,
-  QuestStateDTO,
+import { DungeonRunState, prisma } from "@infinite-realm/database";
+import {
+  deriveAuthoritativeGameplayState,
+  evaluateDungeonUnlockStatus,
+  type AuthoritativeGameplayStateSnapshotDTO,
+  type CharacterSummaryDTO,
+  type DungeonUnlockStatusDTO,
+  type EquipmentSlotDTO,
+  type FullCharacterSnapshotDTO,
+  type QuestStateDTO,
 } from "@infinite-realm/shared";
 import {
   calculateExpRequired,
@@ -62,10 +66,46 @@ export class PlayerLoadService {
       throw new AppError(404, "CHARACTER_NOT_FOUND", "Không thể tải dữ liệu nhân vật.");
     }
 
-    return this.mapRecordToDTO(record);
+    const activeRun = await db.dungeonCompletion.findFirst({
+      where: { characterId, state: DungeonRunState.ACTIVE },
+      orderBy: { startedAt: "desc" },
+      select: { instanceId: true, dungeonId: true },
+    });
+
+    return this.mapRecordToDTO(record, activeRun?.instanceId ?? null);
   }
 
-  public mapRecordToDTO(record: FullCharacterRecord): FullCharacterSnapshotDTO {
+  /**
+   * Read-only authoritative Gameplay State & Dungeon Unlock Status derived strictly from PostgreSQL.
+   */
+  public async loadAuthoritativeGameplayState(
+    characterId: string,
+    userId: string,
+    dungeonId = "dungeon_aethelgard_ancient_ruins",
+    db: DbClient = prisma,
+  ): Promise<{
+    readonly gameplayState: AuthoritativeGameplayStateSnapshotDTO;
+    readonly dungeonUnlockStatus: DungeonUnlockStatusDTO;
+  }> {
+    const snap = await this.loadOwnedCharacter(characterId, userId, db);
+    const dungeonUnlockStatus = evaluateDungeonUnlockStatus(dungeonId, snap.quests);
+    const gameplayState = deriveAuthoritativeGameplayState({
+      characterId: snap.id,
+      floorId: "floor_01",
+      dungeonId,
+      characterLoaded: true,
+      worldEntered: true,
+      quests: snap.quests,
+      dungeonProgress: snap.dungeonProgress,
+      activeDungeonInstanceId: snap.gameplayState?.activeDungeonInstanceId ?? null,
+    });
+    return { gameplayState, dungeonUnlockStatus };
+  }
+
+  public mapRecordToDTO(
+    record: FullCharacterRecord,
+    activeDungeonInstanceId: string | null = null,
+  ): FullCharacterSnapshotDTO {
     const stats = record.stats ?? {
       str: PROGRESSION_RULES.initialStats.str,
       vit: PROGRESSION_RULES.initialStats.vit,
@@ -155,6 +195,35 @@ export class PlayerLoadService {
         bestTimeSeconds: dp.bestTimeSeconds,
         lastCompletedAt: dp.lastCompletedAt ? dp.lastCompletedAt.toISOString() : null,
       })),
+      dungeonUnlockStatus: evaluateDungeonUnlockStatus(
+        "dungeon_aethelgard_ancient_ruins",
+        record.quests.map((q) => ({ questId: q.questId, state: q.state as QuestStateDTO })),
+      ),
+      gameplayState: deriveAuthoritativeGameplayState({
+        characterId: record.id,
+        floorId: "floor_01",
+        dungeonId: "dungeon_aethelgard_ancient_ruins",
+        characterLoaded: true,
+        worldEntered: false,
+        quests: record.quests.map((q) => ({
+          questId: q.questId,
+          state: q.state as QuestStateDTO,
+          acceptedAt: q.acceptedAt ? q.acceptedAt.toISOString() : null,
+          completedAt: q.completedAt ? q.completedAt.toISOString() : null,
+          claimedAt: q.claimedAt ? q.claimedAt.toISOString() : null,
+          objectives: q.objectives.map((o) => ({
+            objectiveId: o.objectiveId,
+            currentCount: o.currentCount,
+            requiredCount: o.requiredCount,
+            completed: o.completed,
+          })),
+        })),
+        dungeonProgress: record.dungeonProgresses.map((dp) => ({
+          dungeonId: dp.dungeonId,
+          completionCount: dp.completionCount,
+        })),
+        activeDungeonInstanceId,
+      }),
       updatedAt: record.updatedAt.toISOString(),
     };
   }

@@ -1,0 +1,27 @@
+{
+  "task": "020-C",
+  "timestamp": "2027-01-01T06:54:00.000Z",
+  "gpu": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "serverTickMetrics": {
+    "tickHz": 20,
+    "fixedDtMs": 50,
+    "syncSqlInTickLoop": 0,
+    "task015aE2e": { "avgTickMs": 0.085, "p95TickMs": 0.173, "maxTickMs": 1.421, "heapUsedMb": 28.65, "rssMb": 102.61 },
+    "task017Benchmarks": {
+      "2c_2zones": { "avgTickMs": 0.053, "avgRttMs": 0.4, "snapshotBytesPerClient": 142, "chromeFps": 44 },
+      "5c_4zones": { "avgTickMs": 0.042, "avgRttMs": 0.44, "snapshotBytesPerClient": 216, "chromeFps": 44 },
+      "10c_5instances": { "avgTickMs": 0.048, "avgRttMs": 0.46, "snapshotBytesPerClient": 218, "chromeFps": 44 }
+    },
+    "task018GuildChromeFps": 63
+  },
+  "memoryLifecycle": {
+    "reconnectCycles20x": { "meshesBefore": 1256, "meshesAfter": 1256, "meshDelta": 0, "materialsBefore": 221, "materialsAfter": 221, "materialDelta": 0 },
+    "zoneTransferCycles20x": { "activeOccupancy": 1, "pendingTransfers": 0, "reservations": 0 }
+  },
+  "browserE2e2Clients": {
+    "initialFps": 41,
+    "leakedPrivateEventsToClientB": 0,
+    "consoleErrors": 0,
+    "pageErrors": 0
+  }
+}

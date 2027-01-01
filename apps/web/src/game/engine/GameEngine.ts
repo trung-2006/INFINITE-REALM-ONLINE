@@ -1,6 +1,8 @@
 import { Engine, Scene, Vector3 } from "@babylonjs/core";
 import {
   FLOOR_01_TRANSITION_PORTALS,
+  type AuthoritativeGameplayStateSnapshotDTO,
+  type DungeonUnlockStatusDTO,
   type FullCharacterSnapshotDTO,
   type GuildChatMessageDTO,
   type GuildPresenceSyncDTO,
@@ -9,6 +11,7 @@ import {
   type PartyInvitationDTO,
   type PartyInvitationResolvedDTO,
   type PartySnapshotDTO,
+  type ServerDungeonEntryResultDTO,
   type ServerPartyTravelInviteDTO,
   type ServerPartyTravelResolvedDTO,
 } from "@infinite-realm/shared";
@@ -183,6 +186,9 @@ export class GameEngine {
   private reconcileNoneCount = 0;
   private maxServerClientYError = 0;
   private maxServerClientXZError = 0;
+  private authoritativeGameplayState: AuthoritativeGameplayStateSnapshotDTO | null = null;
+  private authoritativeDungeonUnlock: DungeonUnlockStatusDTO | null = null;
+  private lastDungeonEntryResult: ServerDungeonEntryResultDTO | null = null;
   private maxServerTerrainYError = 0;
   private lastServerPosition: { readonly x: number; readonly y: number; readonly z: number } | null = null;
   private backendRefreshTimer: ReturnType<typeof setTimeout> | null = null;
@@ -516,6 +522,29 @@ export class GameEngine {
         this.questManager.applyAuthoritativeSync(sync);
         this.callbacks.onQuestChange?.(this.questManager.getHUDState());
       },
+      onGameplayStateSync: (sync) => {
+        if (this.isDisposed) return;
+        this.authoritativeGameplayState = sync.gameplayState;
+        this.authoritativeDungeonUnlock = sync.gameplayState.dungeonUnlock;
+      },
+      onDungeonUnlockStatus: (status) => {
+        if (this.isDisposed) return;
+        this.authoritativeDungeonUnlock = status;
+      },
+      onDungeonEntryResult: (res) => {
+        if (this.isDisposed) return;
+        this.lastDungeonEntryResult = res;
+        if (res.unlockStatus) {
+          this.authoritativeDungeonUnlock = res.unlockStatus;
+        }
+        if (res.gameplayState) {
+          this.authoritativeGameplayState = res.gameplayState;
+        }
+        if (!res.ok) {
+          this.combatManager.pushSystemEvent(`[Dungeon] ${res.message}`);
+          this.callbacks.onCombatChange?.(this.combatManager.getHUDState(this.character.getPosition()));
+        }
+      },
     });
 
     this.inventoryManager = new InventoryManager();
@@ -766,6 +795,12 @@ export class GameEngine {
       this.playerHealth.hydrate(c.baseStats.currentHp, c.finalStats.maxHp);
       this.skillManager.mp.setCurrentMp(c.baseStats.currentMp);
       this.questManager.hydrate(c.quests);
+      if (c.gameplayState) {
+        this.authoritativeGameplayState = c.gameplayState;
+      }
+      if (c.dungeonUnlockStatus) {
+        this.authoritativeDungeonUnlock = c.dungeonUnlockStatus;
+      }
       this.controller.teleportTo(
         c.position.x,
         c.position.y,
@@ -1391,6 +1426,18 @@ export class GameEngine {
     this.guildOpen = nextOpen;
     this.syncModalControlLock();
     this.callbacks.onGuildOpenChange?.(this.guildOpen);
+  }
+
+  public getAuthoritativeGameplayState(): AuthoritativeGameplayStateSnapshotDTO | null {
+    return this.authoritativeGameplayState;
+  }
+
+  public getDungeonUnlockStatus(): DungeonUnlockStatusDTO | null {
+    return this.authoritativeDungeonUnlock;
+  }
+
+  public getLastDungeonEntryResult(): ServerDungeonEntryResultDTO | null {
+    return this.lastDungeonEntryResult;
   }
 
   public acceptQuest(questId: string): boolean {

@@ -26,6 +26,7 @@ import {
   type ClientWorldDiscoverySyncRequestPayload,
   type ClientWorldInteractCompletePayload,
   type ClientWorldInteractStartPayload,
+  type DungeonUnlockStatusDTO,
   type GuildChatMessageDTO,
   type GuildPresenceSyncDTO,
   type GuildRealtimeEventDTO,
@@ -36,6 +37,8 @@ import {
   type PartySnapshotDTO,
   type ServerBossTelegraphEventDTO,
   type ServerCombatHitEventDTO,
+  type ServerDungeonEntryResultDTO,
+  type ServerGameplayStateSyncDTO,
   type ServerMapTransferCompleteDTO,
   type ServerMapTransferFailedDTO,
   type ServerMapTransferReadyDTO,
@@ -135,6 +138,9 @@ export interface RealtimeClientCallbacks {
   readonly onWorldDiscoverySync?: (progress: WorldDiscoveryProgressDTO) => void;
   readonly onWorldInteractableState?: (nodes: readonly WorldInteractableRuntimeSnapshotDTO[]) => void;
   readonly onQuestProgressSync?: (sync: ServerQuestProgressSyncDTO) => void;
+  readonly onGameplayStateSync?: (sync: ServerGameplayStateSyncDTO) => void;
+  readonly onDungeonUnlockStatus?: (status: DungeonUnlockStatusDTO) => void;
+  readonly onDungeonEntryResult?: (result: ServerDungeonEntryResultDTO) => void;
 }
 
 /**
@@ -735,6 +741,26 @@ export class RealtimeClient {
       SERVER_EVENT_TYPES.QUEST_PROGRESS_SYNC,
       (payload: ServerQuestProgressSyncDTO) => {
         this.callbacks.onQuestProgressSync?.(payload);
+      },
+    );
+
+    // Task 020-C — Authoritative Gameplay State Machine & Dungeon Unlock Events
+    room.onMessage(
+      SERVER_EVENT_TYPES.GAMEPLAY_STATE_SYNC,
+      (payload: ServerGameplayStateSyncDTO) => {
+        this.callbacks.onGameplayStateSync?.(payload);
+      },
+    );
+    room.onMessage(
+      SERVER_EVENT_TYPES.DUNGEON_UNLOCK_STATUS,
+      (payload: DungeonUnlockStatusDTO) => {
+        this.callbacks.onDungeonUnlockStatus?.(payload);
+      },
+    );
+    room.onMessage(
+      SERVER_EVENT_TYPES.DUNGEON_ENTRY_RESULT,
+      (payload: ServerDungeonEntryResultDTO) => {
+        this.callbacks.onDungeonEntryResult?.(payload);
       },
     );
 
