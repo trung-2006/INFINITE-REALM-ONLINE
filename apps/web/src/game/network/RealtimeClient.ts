@@ -1,6 +1,7 @@
 import { Client as ColyseusClient, type Room } from "@colyseus/sdk";
 import {
   CLIENT_MESSAGE_TYPES,
+  parsePartyDungeonRoomRedirectError,
   REALTIME_ROOM_NAME,
   SERVER_EVENT_TYPES,
   type CharacterStateSyncReasonDTO,
@@ -227,6 +228,7 @@ export class RealtimeClient {
     token: string,
     characterId: string,
     options?: { readonly instanceKey?: string; readonly zoneKey?: string },
+    redirectDepth = 0,
   ): Promise<boolean> {
     if (this.disposed) return false;
     const connectGen = ++this.connectGen;
@@ -247,6 +249,7 @@ export class RealtimeClient {
       return false;
     }
 
+    const requestedInstanceKey = options?.instanceKey ?? "floor_01_shared";
     try {
       this.cleanupRoomHandle();
       this.adapter.reset();
@@ -264,7 +267,7 @@ export class RealtimeClient {
       }
 
       this.room = room;
-      this.activeInstanceKey = options?.instanceKey ?? "floor_01_shared";
+      this.activeInstanceKey = requestedInstanceKey;
       this.activeZoneKey = options?.zoneKey ?? "FLOOR_01_SHARED";
       this.mode = "ONLINE";
       this.reconnectAttempt = 0;
@@ -275,6 +278,27 @@ export class RealtimeClient {
       return true;
     } catch (err) {
       const reason = err instanceof Error ? err.message : "Không thể kết nối ws://localhost:2567";
+
+      // Task 020-C-HF3: Server-Authoritative WorldRoom Affinity Redirect!
+      // Automatically route the player to the exact PostgreSQL-backed shard owning their Party Dungeon.
+      const redirect = parsePartyDungeonRoomRedirectError(reason);
+      if (
+        redirect &&
+        redirectDepth < 1 &&
+        redirect.targetInstanceKey !== requestedInstanceKey &&
+        !this.disposed &&
+        connectGen === this.connectGen
+      ) {
+        this.statusMessage = `Đang tự động điều hướng về phòng Party Dungeon (${redirect.targetInstanceKey})...`;
+        this.emitStatus();
+        return this.connect(
+          token,
+          characterId,
+          { instanceKey: redirect.targetInstanceKey },
+          redirectDepth + 1,
+        );
+      }
+
       if (this.reconnectAttempt < this.maxReconnectAttempts) {
         this.scheduleReconnect(reason);
       } else {
@@ -809,7 +833,10 @@ export class RealtimeClient {
     this.clearReconnectTimer();
     this.reconnectTimer = setTimeout(() => {
       if (!this.disposed && this.lastToken && this.lastCharacterId) {
-        void this.connect(this.lastToken, this.lastCharacterId);
+        void this.connect(this.lastToken, this.lastCharacterId, {
+          instanceKey: this.activeInstanceKey,
+          zoneKey: this.activeZoneKey,
+        });
       }
     }, delayMs);
   }

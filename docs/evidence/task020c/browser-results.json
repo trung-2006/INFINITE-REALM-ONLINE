@@ -1,10 +1,10 @@
 {
   "task": "020-C",
   "suite": "browser-e2e",
-  "timestamp": "2027-01-01T09:06:51.396Z",
+  "timestamp": "2027-01-01T09:42:33.516Z",
   "gpu": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
-  "fpsBefore": 34,
-  "fpsAfter": 8,
+  "fpsBefore": 19,
+  "fpsAfter": 3,
   "passed": 6,
   "total": 6,
   "allPassed": true,
@@ -25,13 +25,13 @@
       "id": "E2E03",
       "name": "Unlocked Client A enters Ancient Ruins Instance -> DUNGEON_ENTRY_RESULT(ok=true) & DUNGEON_ACTIVE",
       "pass": true,
-      "detail": "instance=dng_srv_6bb085b2c9d568d0d750c0e5 state=DUNGEON_ACTIVE"
+      "detail": "instance=dng_srv_b410e92c5d5643376a1df0f7 state=DUNGEON_ACTIVE"
     },
     {
       "id": "E2E04",
       "name": "3 waves + 3-Phase Boss defeated -> Dungeon Clear, Q6 COMPLETED & GAMEPLAY_STATE_SYNC=BOSS_DEFEATED live",
       "pass": true,
-      "detail": "clear=1/1 boss=1/1 state=BOSS_DEFEATED bossPhasesSeen=[1,2]"
+      "detail": "clear=1/1 boss=1/1 state=BOSS_DEFEATED bossPhasesSeen=[1,2,3]"
     },
     {
       "id": "E2E05",
@@ -43,7 +43,7 @@
       "id": "E2E06",
       "name": "2-Client zero private sync leakage + 0 console/page errors + real GPU FPS recorded",
       "pass": true,
-      "detail": "leakedToB=0 consoleErr=0 pageErr=0 gpu=\"ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)\" fps=34/8"
+      "detail": "leakedToB=0 consoleErr=0 pageErr=0 gpu=\"ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)\" fps=19/3"
     }
   ],
   "consoleErrors": [],

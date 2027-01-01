@@ -1,7 +1,7 @@
 {
   "task": "020-C",
   "suite": "unit-db-realtime",
-  "timestamp": "2027-01-01T08:59:38.117Z",
+  "timestamp": "2027-01-01T09:24:38.564Z",
   "passed": 20,
   "total": 20,
   "allPassed": true,
@@ -116,7 +116,7 @@
       "group": "REALTIME",
       "name": "After Q1+Q6 unlock: GAMEPLAY_STATE_SYNC=DUNGEON_UNLOCKED -> DUNGEON_ENTER succeeds -> DUNGEON_ACTIVE",
       "pass": true,
-      "detail": "unlockedSync=true instance=dng_srv_c5c5e9721b1b099c01008b57 activeSync=true"
+      "detail": "unlockedSync=true instance=dng_srv_6cf46283b4de87596f737f1f activeSync=true"
     },
     {
       "id": "RT05",
@@ -137,7 +137,7 @@
       "group": "RECOVERY",
       "name": "Server restart & reconnect restores authorized active Dungeon run (wavesCleared=2, gateSanctuaryOpen=true, DUNGEON_ACTIVE)",
       "pass": true,
-      "detail": "inst=dng_srv_c5c5e9721b1b099c01008b57 wavesCleared=2 gateSanctuaryOpen=true state=DUNGEON_ACTIVE"
+      "detail": "inst=dng_srv_6cf46283b4de87596f737f1f wavesCleared=2 gateSanctuaryOpen=true state=DUNGEON_ACTIVE"
     },
     {
       "id": "DB09",

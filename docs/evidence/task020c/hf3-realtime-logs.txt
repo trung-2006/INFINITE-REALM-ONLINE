@@ -1,0 +1,130 @@
+[2027-01-01T09:23:13.196Z] [HF3_RT_BOOT_1:stderr] ◇ injected env (0) from ..\..\.env
+[2027-01-01T09:23:13.347Z] [HF3_RT_BOOT_1:stdout] ✅ .env loaded.
+[2027-01-01T09:23:13.647Z] [HF3_RT_BOOT_1:stdout] [realtime] Startup Party Dungeon recovery: scanned=0, recovered=0, failedCorrupted=0, failedOrphanRuns=0
+[2027-01-01T09:23:13.649Z] [HF3_RT_BOOT_1:stdout]    ___      _                                   ___   _  ___  
+[2027-01-01T09:23:13.649Z] [HF3_RT_BOOT_1:stdout]   / __\___ | |_   _ ___  ___ _   _ ___  __   __/ _ \ / |( _ ) 
+[2027-01-01T09:23:13.649Z] [HF3_RT_BOOT_1:stdout]  / /  / _ \| | | | / __|/ _ \ | | / __| \ \ / / | | || |/ _ \ 
+[2027-01-01T09:23:13.649Z] [HF3_RT_BOOT_1:stdout] / /__| (_) | | |_| \__ \  __/ |_| \__ \  \ V /| |_| || | (_) |
+[2027-01-01T09:23:13.649Z] [HF3_RT_BOOT_1:stdout] \____/\___/|_|\__, |___/\___|\__,_|___/   \_/  \___(_)_|\___/ 
+[2027-01-01T09:23:13.649Z] [HF3_RT_BOOT_1:stdout]               |___/                                           
+[2027-01-01T09:23:13.649Z] [HF3_RT_BOOT_1:stdout]              · Multiplayer Framework for Node.js ·
+[2027-01-01T09:23:13.649Z] [HF3_RT_BOOT_1:stdout] 💖 Consider becoming a Sponsor on GitHub → https://github.com/sponsors/endel
+[2027-01-01T09:23:13.649Z] [HF3_RT_BOOT_1:stdout] 🌟 Give us a star on GitHub → https://github.com/colyseus/colyseus
+[2027-01-01T09:23:13.649Z] [HF3_RT_BOOT_1:stdout] ☁️  Deploy and scale your project on Colyseus Cloud → https://cloud.colyseus.io
+[2027-01-01T09:23:13.651Z] [HF3_RT_BOOT_1:stdout] [realtime] INFINITE REALM ONLINE authoritative server listening on ws://localhost:2567 (20 Hz)
+[2027-01-01T09:23:13.651Z] [HF3_RT_BOOT_1:stdout] [realtime] Room "world" registered · health: http://localhost:2567/health · metrics: http://localhost:2567/metrics
+[2027-01-01T09:23:13.765Z] [HF3_RT_BOOT_1:stdout] [realtime] Authoritative WorldRoom fQuDjX8D3 created (instance=inst_f1_aethelgard_dungeon_gate_01, zone=AETHELGARD_DUNGEON_GATE, cap=25, 20 Hz)
+[2027-01-01T09:23:13.801Z] [HF3_RT_BOOT_1:stdout] [realtime] Authenticated player joined: H3_Lead_bzl7 (char=72fd9ff6, instance=inst_f1_aethelgard_dungeon_gate_01, transfer=false)
+[2027-01-01T09:23:13.831Z] [HF3_RT_BOOT_1:stdout] [realtime] Authenticated player joined: H3_Memb_bzl7 (char=2104fd14, instance=inst_f1_aethelgard_dungeon_gate_01, transfer=false)
+[2027-01-01T09:23:14.159Z] [HARNESS] Hard-killing REAL apps/realtime PID=14612
+[2027-01-01T09:23:15.100Z] [HF3_RT_BOOT_2:stderr] ◇ injected env (0) from ..\..\.env
+[2027-01-01T09:23:15.263Z] [HF3_RT_BOOT_2:stdout] ✅ .env loaded.
+[2027-01-01T09:23:15.568Z] [HF3_RT_BOOT_2:stdout] [realtime:party-recovery] RECOVERED sessionId=0b03ffc4-cbb7-43ac-88fd-6c895dbf3e55 partyId=pty_4e3cb7af1fa29388 simInstanceId=dng_pty_bdae416e0d2d5a9a5451 room=inst_f1_aethelgard_dungeon_gate_01 waves=0 bossDefeated=false joined=2
+[2027-01-01T09:23:15.569Z] [HF3_RT_BOOT_2:stdout] [realtime] Startup Party Dungeon recovery: scanned=1, recovered=1, failedCorrupted=0, failedOrphanRuns=0
+[2027-01-01T09:23:15.571Z] [HF3_RT_BOOT_2:stdout]    ___      _                                   ___   _  ___  
+[2027-01-01T09:23:15.571Z] [HF3_RT_BOOT_2:stdout]   / __\___ | |_   _ ___  ___ _   _ ___  __   __/ _ \ / |( _ ) 
+[2027-01-01T09:23:15.571Z] [HF3_RT_BOOT_2:stdout]  / /  / _ \| | | | / __|/ _ \ | | / __| \ \ / / | | || |/ _ \ 
+[2027-01-01T09:23:15.571Z] [HF3_RT_BOOT_2:stdout] / /__| (_) | | |_| \__ \  __/ |_| \__ \  \ V /| |_| || | (_) |
+[2027-01-01T09:23:15.571Z] [HF3_RT_BOOT_2:stdout] \____/\___/|_|\__, |___/\___|\__,_|___/   \_/  \___(_)_|\___/ 
+[2027-01-01T09:23:15.571Z] [HF3_RT_BOOT_2:stdout]               |___/                                           
+[2027-01-01T09:23:15.571Z] [HF3_RT_BOOT_2:stdout]              · Multiplayer Framework for Node.js ·
+[2027-01-01T09:23:15.571Z] [HF3_RT_BOOT_2:stdout] 💖 Consider becoming a Sponsor on GitHub → https://github.com/sponsors/endel
+[2027-01-01T09:23:15.571Z] [HF3_RT_BOOT_2:stdout] 🌟 Give us a star on GitHub → https://github.com/colyseus/colyseus
+[2027-01-01T09:23:15.571Z] [HF3_RT_BOOT_2:stdout] ☁️  Deploy and scale your project on Colyseus Cloud → https://cloud.colyseus.io
+[2027-01-01T09:23:15.573Z] [HF3_RT_BOOT_2:stdout] [realtime] INFINITE REALM ONLINE authoritative server listening on ws://localhost:2567 (20 Hz)
+[2027-01-01T09:23:15.573Z] [HF3_RT_BOOT_2:stdout] [realtime] Room "world" registered · health: http://localhost:2567/health · metrics: http://localhost:2567/metrics
+[2027-01-01T09:23:15.658Z] [HF3_RT_BOOT_2:stdout] [realtime] Authoritative WorldRoom Rl2BEEBI3 created (instance=inst_f1_aethelgard_dungeon_gate_01, zone=AETHELGARD_DUNGEON_GATE, cap=25, 20 Hz)
+[2027-01-01T09:23:15.692Z] [HF3_RT_BOOT_2:stdout] [realtime] Authenticated player joined: H3_Lead_bzl7 (char=72fd9ff6, instance=inst_f1_aethelgard_dungeon_gate_01, transfer=false)
+[2027-01-01T09:23:15.720Z] [HF3_RT_BOOT_2:stdout] [realtime] Authenticated player joined: H3_Memb_bzl7 (char=2104fd14, instance=inst_f1_aethelgard_dungeon_gate_01, transfer=false)
+[2027-01-01T09:23:16.079Z] [HARNESS] Hard-killing REAL apps/realtime PID=19168
+[2027-01-01T09:23:16.933Z] [HF3_RT_BOOT_3:stderr] ◇ injected env (0) from ..\..\.env
+[2027-01-01T09:23:17.100Z] [HF3_RT_BOOT_3:stdout] ✅ .env loaded.
+[2027-01-01T09:23:17.388Z] [HF3_RT_BOOT_3:stdout] [realtime:party-recovery] RECOVERED sessionId=0b03ffc4-cbb7-43ac-88fd-6c895dbf3e55 partyId=pty_4e3cb7af1fa29388 simInstanceId=dng_pty_bdae416e0d2d5a9a5451 room=inst_f1_aethelgard_dungeon_gate_01 waves=0 bossDefeated=false joined=2
+[2027-01-01T09:23:17.390Z] [HF3_RT_BOOT_3:stdout] [realtime] Startup Party Dungeon recovery: scanned=1, recovered=1, failedCorrupted=0, failedOrphanRuns=0
+[2027-01-01T09:23:17.392Z] [HF3_RT_BOOT_3:stdout]    ___      _                                   ___   _  ___  
+[2027-01-01T09:23:17.392Z] [HF3_RT_BOOT_3:stdout]   / __\___ | |_   _ ___  ___ _   _ ___  __   __/ _ \ / |( _ ) 
+[2027-01-01T09:23:17.392Z] [HF3_RT_BOOT_3:stdout]  / /  / _ \| | | | / __|/ _ \ | | / __| \ \ / / | | || |/ _ \ 
+[2027-01-01T09:23:17.392Z] [HF3_RT_BOOT_3:stdout] / /__| (_) | | |_| \__ \  __/ |_| \__ \  \ V /| |_| || | (_) |
+[2027-01-01T09:23:17.392Z] [HF3_RT_BOOT_3:stdout] \____/\___/|_|\__, |___/\___|\__,_|___/   \_/  \___(_)_|\___/ 
+[2027-01-01T09:23:17.392Z] [HF3_RT_BOOT_3:stdout]               |___/                                           
+[2027-01-01T09:23:17.392Z] [HF3_RT_BOOT_3:stdout]              · Multiplayer Framework for Node.js ·
+[2027-01-01T09:23:17.392Z] [HF3_RT_BOOT_3:stdout] 💖 Consider becoming a Sponsor on GitHub → https://github.com/sponsors/endel
+[2027-01-01T09:23:17.392Z] [HF3_RT_BOOT_3:stdout] 🌟 Give us a star on GitHub → https://github.com/colyseus/colyseus
+[2027-01-01T09:23:17.392Z] [HF3_RT_BOOT_3:stdout] ☁️  Deploy and scale your project on Colyseus Cloud → https://cloud.colyseus.io
+[2027-01-01T09:23:17.393Z] [HF3_RT_BOOT_3:stdout] [realtime] INFINITE REALM ONLINE authoritative server listening on ws://localhost:2567 (20 Hz)
+[2027-01-01T09:23:17.393Z] [HF3_RT_BOOT_3:stdout] [realtime] Room "world" registered · health: http://localhost:2567/health · metrics: http://localhost:2567/metrics
+[2027-01-01T09:23:17.552Z] [HF3_RT_BOOT_3:stdout] [realtime] Authoritative WorldRoom cEtcfzyak created (instance=inst_f1_aethelgard_dungeon_gate_02, zone=AETHELGARD_DUNGEON_GATE, cap=25, 20 Hz)
+[2027-01-01T09:23:17.584Z] [HF3_RT_BOOT_3:stdout] [realtime] Authenticated player joined: H3_OutB_bzl7 (char=a994c10d, instance=inst_f1_aethelgard_dungeon_gate_02, transfer=false)
+[2027-01-01T09:23:17.858Z] [HF3_RT_BOOT_3:stdout] [realtime:party-recovery] ROOM_AFFINITY_MISMATCH char=72fd9ff6 requestedRoom=inst_f1_aethelgard_dungeon_gate_02 targetRoom=inst_f1_aethelgard_dungeon_gate_01 simInstanceId=dng_pty_bdae416e0d2d5a9a5451
+[2027-01-01T09:23:17.858Z] [HF3_RT_BOOT_3:stderr] ServerError 409: PARTY_DUNGEON_WRONG_ROOM:inst_f1_aethelgard_dungeon_gate_01:dng_pty_bdae416e0d2d5a9a5451
+[2027-01-01T09:23:17.862Z] [HF3_RT_BOOT_3:stdout] [realtime] Authoritative WorldRoom czhg94SHQ created (instance=floor_01_shared, zone=SANCTUARY_PLAZA, cap=50, 20 Hz)
+[2027-01-01T09:23:17.876Z] [HF3_RT_BOOT_3:stdout] [realtime:party-recovery] ROOM_AFFINITY_MISMATCH char=2104fd14 requestedRoom=floor_01_shared targetRoom=inst_f1_aethelgard_dungeon_gate_01 simInstanceId=dng_pty_bdae416e0d2d5a9a5451
+[2027-01-01T09:23:17.876Z] [HF3_RT_BOOT_3:stdout] [realtime] WorldRoom czhg94SHQ (floor_01_shared) disposed cleanly
+[2027-01-01T09:23:17.877Z] [HF3_RT_BOOT_3:stderr] ServerError 409: PARTY_DUNGEON_WRONG_ROOM:inst_f1_aethelgard_dungeon_gate_01:dng_pty_bdae416e0d2d5a9a5451
+[2027-01-01T09:23:18.033Z] [HF3_RT_BOOT_3:stdout] [realtime] Authoritative WorldRoom EQJQWurDN created (instance=inst_f1_aethelgard_dungeon_gate_01, zone=AETHELGARD_DUNGEON_GATE, cap=25, 20 Hz)
+[2027-01-01T09:23:18.048Z] [HF3_RT_BOOT_3:stdout] [realtime] Authenticated player joined: H3_Lead_bzl7 (char=72fd9ff6, instance=inst_f1_aethelgard_dungeon_gate_01, transfer=false)
+[2027-01-01T09:23:18.105Z] [HF3_RT_BOOT_3:stdout] [realtime] Authenticated player joined: H3_Memb_bzl7 (char=2104fd14, instance=inst_f1_aethelgard_dungeon_gate_01, transfer=false)
+[2027-01-01T09:23:18.424Z] [HF3_RT_BOOT_3:stdout] [realtime:party-recovery] ROOM_AFFINITY_MISMATCH char=72fd9ff6 requestedRoom=inst_f1_aethelgard_dungeon_gate_02 targetRoom=inst_f1_aethelgard_dungeon_gate_01 simInstanceId=dng_pty_bdae416e0d2d5a9a5451
+[2027-01-01T09:23:18.424Z] [HF3_RT_BOOT_3:stderr] ServerError 409: PARTY_DUNGEON_WRONG_ROOM:inst_f1_aethelgard_dungeon_gate_01:dng_pty_bdae416e0d2d5a9a5451
+[2027-01-01T09:23:18.675Z] [HARNESS] Hard-killing REAL apps/realtime PID=2152
+[2027-01-01T09:23:19.549Z] [HF3_RT_BOOT_4:stderr] ◇ injected env (0) from ..\..\.env
+[2027-01-01T09:23:19.709Z] [HF3_RT_BOOT_4:stdout] ✅ .env loaded.
+[2027-01-01T09:23:20.115Z] [HF3_RT_BOOT_4:stdout] [realtime:party-recovery] RECOVERED sessionId=0b03ffc4-cbb7-43ac-88fd-6c895dbf3e55 partyId=pty_4e3cb7af1fa29388 simInstanceId=dng_pty_bdae416e0d2d5a9a5451 room=inst_f1_aethelgard_dungeon_gate_01 waves=0 bossDefeated=false joined=2
+[2027-01-01T09:23:20.117Z] [HF3_RT_BOOT_4:stdout] [realtime] Startup Party Dungeon recovery: scanned=1, recovered=1, failedCorrupted=0, failedOrphanRuns=0
+[2027-01-01T09:23:20.120Z] [HF3_RT_BOOT_4:stdout]    ___      _                                   ___   _  ___  
+[2027-01-01T09:23:20.120Z] [HF3_RT_BOOT_4:stdout]   / __\___ | |_   _ ___  ___ _   _ ___  __   __/ _ \ / |( _ ) 
+[2027-01-01T09:23:20.120Z] [HF3_RT_BOOT_4:stdout]  / /  / _ \| | | | / __|/ _ \ | | / __| \ \ / / | | || |/ _ \ 
+[2027-01-01T09:23:20.120Z] [HF3_RT_BOOT_4:stdout] / /__| (_) | | |_| \__ \  __/ |_| \__ \  \ V /| |_| || | (_) |
+[2027-01-01T09:23:20.120Z] [HF3_RT_BOOT_4:stdout] \____/\___/|_|\__, |___/\___|\__,_|___/   \_/  \___(_)_|\___/ 
+[2027-01-01T09:23:20.120Z] [HF3_RT_BOOT_4:stdout]               |___/                                           
+[2027-01-01T09:23:20.120Z] [HF3_RT_BOOT_4:stdout]              · Multiplayer Framework for Node.js ·
+[2027-01-01T09:23:20.120Z] [HF3_RT_BOOT_4:stdout] 💖 Consider becoming a Sponsor on GitHub → https://github.com/sponsors/endel
+[2027-01-01T09:23:20.120Z] [HF3_RT_BOOT_4:stdout] 🌟 Give us a star on GitHub → https://github.com/colyseus/colyseus
+[2027-01-01T09:23:20.120Z] [HF3_RT_BOOT_4:stdout] ☁️  Deploy and scale your project on Colyseus Cloud → https://cloud.colyseus.io
+[2027-01-01T09:23:20.122Z] [HF3_RT_BOOT_4:stdout] [realtime] INFINITE REALM ONLINE authoritative server listening on ws://localhost:2567 (20 Hz)
+[2027-01-01T09:23:20.122Z] [HF3_RT_BOOT_4:stdout] [realtime] Room "world" registered · health: http://localhost:2567/health · metrics: http://localhost:2567/metrics
+[2027-01-01T09:23:20.277Z] [HF3_RT_BOOT_4:stdout] [realtime] Authoritative WorldRoom 7vFnUstPg created (instance=inst_f1_aethelgard_dungeon_gate_02, zone=AETHELGARD_DUNGEON_GATE, cap=25, 20 Hz)
+[2027-01-01T09:23:20.307Z] [HF3_RT_BOOT_4:stdout] [realtime] Authenticated player joined: H3_OutB_bzl7 (char=a994c10d, instance=inst_f1_aethelgard_dungeon_gate_02, transfer=false)
+[2027-01-01T09:23:20.477Z] [HF3_RT_BOOT_4:stdout] [realtime] Authoritative WorldRoom ByVQiKriE created (instance=inst_f1_aethelgard_dungeon_gate_01, zone=AETHELGARD_DUNGEON_GATE, cap=25, 20 Hz)
+[2027-01-01T09:23:20.481Z] [HF3_RT_BOOT_4:stdout] [realtime] Authoritative WorldRoom r3KPF0rDE created (instance=floor_01_shared, zone=SANCTUARY_PLAZA, cap=50, 20 Hz)
+[2027-01-01T09:23:20.505Z] [HF3_RT_BOOT_4:stdout] [realtime] Authenticated player joined: H3_Lead_bzl7 (char=72fd9ff6, instance=inst_f1_aethelgard_dungeon_gate_01, transfer=false)
+[2027-01-01T09:23:20.545Z] [HF3_RT_BOOT_4:stdout] [realtime:party-recovery] ROOM_AFFINITY_MISMATCH char=2104fd14 requestedRoom=floor_01_shared targetRoom=inst_f1_aethelgard_dungeon_gate_01 simInstanceId=dng_pty_bdae416e0d2d5a9a5451
+[2027-01-01T09:23:20.546Z] [HF3_RT_BOOT_4:stdout] [realtime] WorldRoom r3KPF0rDE (floor_01_shared) disposed cleanly
+[2027-01-01T09:23:20.546Z] [HF3_RT_BOOT_4:stderr] ServerError 409: PARTY_DUNGEON_WRONG_ROOM:inst_f1_aethelgard_dungeon_gate_01:dng_pty_bdae416e0d2d5a9a5451
+[2027-01-01T09:23:20.582Z] [HF3_RT_BOOT_4:stdout] [realtime:party-recovery] ROOM_AFFINITY_MISMATCH char=72fd9ff6 requestedRoom=inst_f1_aethelgard_dungeon_gate_02 targetRoom=inst_f1_aethelgard_dungeon_gate_01 simInstanceId=dng_pty_bdae416e0d2d5a9a5451
+[2027-01-01T09:23:20.583Z] [HF3_RT_BOOT_4:stderr] ServerError 409: PARTY_DUNGEON_WRONG_ROOM:inst_f1_aethelgard_dungeon_gate_01:dng_pty_bdae416e0d2d5a9a5451
+[2027-01-01T09:23:20.587Z] [HF3_RT_BOOT_4:stdout] [realtime:party-recovery] ROOM_AFFINITY_MISMATCH char=2104fd14 requestedRoom=inst_f1_aethelgard_dungeon_gate_02 targetRoom=inst_f1_aethelgard_dungeon_gate_01 simInstanceId=dng_pty_bdae416e0d2d5a9a5451
+[2027-01-01T09:23:20.587Z] [HF3_RT_BOOT_4:stderr] ServerError 409: PARTY_DUNGEON_WRONG_ROOM:inst_f1_aethelgard_dungeon_gate_01:dng_pty_bdae416e0d2d5a9a5451
+[2027-01-01T09:23:20.629Z] [HF3_RT_BOOT_4:stdout] [realtime] Authenticated player joined: H3_Memb_bzl7 (char=2104fd14, instance=inst_f1_aethelgard_dungeon_gate_01, transfer=false)
+[2027-01-01T09:23:20.717Z] [HF3_RT_BOOT_4:stdout] [realtime] Authenticated player joined: H3_Memb_bzl7 (char=2104fd14, instance=inst_f1_aethelgard_dungeon_gate_01, transfer=false)
+[2027-01-01T09:23:21.090Z] [HARNESS] Hard-killing REAL apps/realtime PID=15008
+[2027-01-01T09:23:21.910Z] [HF3_RT_BOOT_5:stderr] ◇ injected env (0) from ..\..\.env
+[2027-01-01T09:23:22.060Z] [HF3_RT_BOOT_5:stdout] ✅ .env loaded.
+[2027-01-01T09:23:22.346Z] [HF3_RT_BOOT_5:stdout] [realtime:party-recovery] RECOVERED sessionId=0b03ffc4-cbb7-43ac-88fd-6c895dbf3e55 partyId=pty_4e3cb7af1fa29388 simInstanceId=dng_pty_bdae416e0d2d5a9a5451 room=inst_f1_aethelgard_dungeon_gate_01 waves=0 bossDefeated=false joined=2
+[2027-01-01T09:23:22.348Z] [HF3_RT_BOOT_5:stdout] [realtime] Startup Party Dungeon recovery: scanned=1, recovered=1, failedCorrupted=0, failedOrphanRuns=0
+[2027-01-01T09:23:22.350Z] [HF3_RT_BOOT_5:stdout]    ___      _                                   ___   _  ___  
+[2027-01-01T09:23:22.350Z] [HF3_RT_BOOT_5:stdout]   / __\___ | |_   _ ___  ___ _   _ ___  __   __/ _ \ / |( _ ) 
+[2027-01-01T09:23:22.350Z] [HF3_RT_BOOT_5:stdout]  / /  / _ \| | | | / __|/ _ \ | | / __| \ \ / / | | || |/ _ \ 
+[2027-01-01T09:23:22.350Z] [HF3_RT_BOOT_5:stdout] / /__| (_) | | |_| \__ \  __/ |_| \__ \  \ V /| |_| || | (_) |
+[2027-01-01T09:23:22.350Z] [HF3_RT_BOOT_5:stdout] \____/\___/|_|\__, |___/\___|\__,_|___/   \_/  \___(_)_|\___/ 
+[2027-01-01T09:23:22.350Z] [HF3_RT_BOOT_5:stdout]               |___/                                           
+[2027-01-01T09:23:22.350Z] [HF3_RT_BOOT_5:stdout]              · Multiplayer Framework for Node.js ·
+[2027-01-01T09:23:22.350Z] [HF3_RT_BOOT_5:stdout] 💖 Consider becoming a Sponsor on GitHub → https://github.com/sponsors/endel
+[2027-01-01T09:23:22.350Z] [HF3_RT_BOOT_5:stdout] 🌟 Give us a star on GitHub → https://github.com/colyseus/colyseus
+[2027-01-01T09:23:22.350Z] [HF3_RT_BOOT_5:stdout] ☁️  Deploy and scale your project on Colyseus Cloud → https://cloud.colyseus.io
+[2027-01-01T09:23:22.351Z] [HF3_RT_BOOT_5:stdout] [realtime] INFINITE REALM ONLINE authoritative server listening on ws://localhost:2567 (20 Hz)
+[2027-01-01T09:23:22.351Z] [HF3_RT_BOOT_5:stdout] [realtime] Room "world" registered · health: http://localhost:2567/health · metrics: http://localhost:2567/metrics
+[2027-01-01T09:23:22.380Z] [HF3_RT_BOOT_5:stdout] [realtime] Authoritative WorldRoom -lrFB7t_z created (instance=inst_f1_aethelgard_dungeon_gate_02, zone=AETHELGARD_DUNGEON_GATE, cap=25, 20 Hz)
+[2027-01-01T09:23:22.413Z] [HF3_RT_BOOT_5:stdout] [realtime] Authenticated player joined: H3_OutB_bzl7 (char=a994c10d, instance=inst_f1_aethelgard_dungeon_gate_02, transfer=false)
+[2027-01-01T09:23:32.044Z] [HF3_RT_BOOT_5:stdout] [realtime:party-recovery] ROOM_AFFINITY_MISMATCH char=72fd9ff6 requestedRoom=inst_f1_aethelgard_dungeon_gate_02 targetRoom=inst_f1_aethelgard_dungeon_gate_01 simInstanceId=dng_pty_bdae416e0d2d5a9a5451
+[2027-01-01T09:23:32.045Z] [HF3_RT_BOOT_5:stderr] ServerError 409: PARTY_DUNGEON_WRONG_ROOM:inst_f1_aethelgard_dungeon_gate_01:dng_pty_bdae416e0d2d5a9a5451
+[2027-01-01T09:23:33.169Z] [HF3_RT_BOOT_5:stdout] [realtime] Authoritative WorldRoom g_wYd-Gvd created (instance=inst_f1_aethelgard_dungeon_gate_01, zone=AETHELGARD_DUNGEON_GATE, cap=25, 20 Hz)
+[2027-01-01T09:23:35.020Z] [HF3_RT_BOOT_5:stdout] [realtime] Authenticated player joined: H3_Lead_bzl7 (char=72fd9ff6, instance=inst_f1_aethelgard_dungeon_gate_01, transfer=false)
+[2027-01-01T09:23:45.170Z] [HF3_RT_BOOT_5:stdout] [realtime:party-recovery] ROOM_AFFINITY_MISMATCH char=2104fd14 requestedRoom=inst_f1_aethelgard_dungeon_gate_02 targetRoom=inst_f1_aethelgard_dungeon_gate_01 simInstanceId=dng_pty_bdae416e0d2d5a9a5451
+[2027-01-01T09:23:45.170Z] [HF3_RT_BOOT_5:stderr] ServerError 409: PARTY_DUNGEON_WRONG_ROOM:inst_f1_aethelgard_dungeon_gate_01:dng_pty_bdae416e0d2d5a9a5451
+[2027-01-01T09:23:49.273Z] [HF3_RT_BOOT_5:stdout] [realtime] Authenticated player joined: H3_Memb_bzl7 (char=2104fd14, instance=inst_f1_aethelgard_dungeon_gate_01, transfer=false)
+[2027-01-01T09:23:50.960Z] [HF3_RT_BOOT_5:stdout] [realtime] Player left: H3_OutB_bzl7 (ZmbO8CShO, instance=inst_f1_aethelgard_dungeon_gate_02)
+[2027-01-01T09:23:51.555Z] [HF3_RT_BOOT_5:stdout] [realtime] WorldRoom -lrFB7t_z (inst_f1_aethelgard_dungeon_gate_02) disposed cleanly
+[2027-01-01T09:23:51.555Z] [HF3_RT_BOOT_5:stdout] [realtime] Player H3_Lead_bzl7 disconnected unexpectedly; holding 15s reconnection window
+[2027-01-01T09:23:51.555Z] [HF3_RT_BOOT_5:stdout] [realtime] Player H3_Memb_bzl7 disconnected unexpectedly; holding 15s reconnection window
+[2027-01-01T09:23:52.170Z] [HARNESS] Hard-killing REAL apps/realtime PID=4972

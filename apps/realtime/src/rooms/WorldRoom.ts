@@ -1,10 +1,11 @@
 import crypto from "node:crypto";
-import { matchMaker, Room, type Client } from "colyseus";
+import { matchMaker, Room, ServerError, type Client } from "colyseus";
 import { prisma } from "@infinite-realm/database";
 import {
   CLIENT_MESSAGE_TYPES,
   deriveAuthoritativeGameplayState,
   evaluateDungeonUnlockStatus,
+  formatPartyDungeonRoomRedirectError,
   getZoneDefinition,
   isOneTimeWorldInteractable,
   normalizeZoneKey,
@@ -262,6 +263,35 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         options?.characterId ?? "",
       );
 
+      // Task 020-C-HF3: Server-Authoritative Party Dungeon WorldRoom Affinity Check!
+      // Executed BEFORE transfer/capacity checks, BEFORE bindCharacterSession (never evicts a valid
+      // socket on the right shard!), BEFORE addAuthenticatedPlayer, and BEFORE any DB mutations.
+      let preCheckedPartyDungeonRecovery: "MATCHED" | "INVALID_OR_FAILED" | null = null;
+      if (
+        !options?.transferId &&
+        verified.activeDungeonRun &&
+        (Boolean(verified.activeDungeonRun.partySessionId) ||
+          verified.activeDungeonRun.instanceId.includes(":"))
+      ) {
+        const affinity = await sharedPartyDungeonRecoveryService.inspectParticipantRoomAffinity({
+          characterId: verified.character.id,
+          activeRunId: verified.activeDungeonRun.id,
+          activeRunInstanceId: verified.activeDungeonRun.instanceId,
+          partySessionId: verified.activeDungeonRun.partySessionId,
+          roomInstanceKey: this.instanceKey,
+        });
+        if (affinity.status === "WRONG_WORLD_ROOM") {
+          throw new ServerError(
+            409,
+            formatPartyDungeonRoomRedirectError(
+              affinity.targetRoomInstanceKey,
+              affinity.simulationInstanceId,
+            ),
+          );
+        }
+        preCheckedPartyDungeonRecovery = affinity.status;
+      }
+
       // Step 6 of Safe Room Transfer: if joining via transferId, validate & consume atomically!
       let transferOverride:
         | {
@@ -311,8 +341,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           isDead: ps.isDead,
           battleFocusRemaining: ps.battleFocusRemaining,
         };
-      } else {
-        // Direct join: verify instance capacity if sharded
+      } else if (preCheckedPartyDungeonRecovery !== "MATCHED") {
+        // Direct join: verify instance capacity if sharded (always permit verified Party Dungeon recovery on target shard)
         const inst = sharedMapInstanceManager.getInstance(this.instanceKey);
         if (
           inst &&
@@ -375,37 +405,41 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           verified.activeDungeonRun.instanceId.includes(":");
 
         if (isPartyDungeonRun) {
-          // Task 020-C-HF2: Authoritative Persistent Party Dungeon Recovery directly from PostgreSQL!
-          const resolved = await sharedPartyDungeonRecoveryService.resolveParticipantReconnect({
-            characterId: verified.character.id,
-            activeRunId: verified.activeDungeonRun.id,
-            activeRunInstanceId: verified.activeDungeonRun.instanceId,
-            partySessionId: verified.activeDungeonRun.partySessionId,
-            roomInstanceKey: this.instanceKey,
-            dungeonSim: this.simulation.dungeonSim,
-            enemies: this.simulation.enemies,
-            partyManager: this.partyManager,
-          });
-          // Guard against client disconnecting while PostgreSQL recovery awaited
-          const liveSimPlayer = this.simulation.players.get(client.sessionId);
-          if (resolved.ok && liveSimPlayer && liveSimPlayer.characterId === verified.character.id) {
-            const attached = this.simulation.handleRecoveredPartyParticipantAttach(
-              client.sessionId,
-              resolved.instance.instanceId,
-              resolved.dbInstanceId,
-            );
-            if (attached.ok) {
-              this.partyManager.setPartyDungeonState(
-                resolved.session.partyId,
-                attached.instance.instanceId,
-                attached.instance.dungeonId,
-                attached.instance.joinLocked,
+          if (preCheckedPartyDungeonRecovery === "INVALID_OR_FAILED") {
+            // Already atomically failed in pre-bind check; spawn safely in Overworld
+          } else {
+            // Task 020-C-HF2 / HF3: Authoritative Persistent Party Dungeon Recovery with room-affinity defense-in-depth!
+            const resolved = await sharedPartyDungeonRecoveryService.resolveParticipantReconnect({
+              characterId: verified.character.id,
+              activeRunId: verified.activeDungeonRun.id,
+              activeRunInstanceId: verified.activeDungeonRun.instanceId,
+              partySessionId: verified.activeDungeonRun.partySessionId,
+              roomInstanceKey: this.instanceKey,
+              dungeonSim: this.simulation.dungeonSim,
+              enemies: this.simulation.enemies,
+              partyManager: this.partyManager,
+            });
+            // Guard against client disconnecting while PostgreSQL recovery awaited
+            const liveSimPlayer = this.simulation.players.get(client.sessionId);
+            if (resolved.ok && liveSimPlayer && liveSimPlayer.characterId === verified.character.id) {
+              const attached = this.simulation.handleRecoveredPartyParticipantAttach(
+                client.sessionId,
+                resolved.instance.instanceId,
+                resolved.dbInstanceId,
               );
-              if (attached.instance.bossDefeated && attached.instance.state === "ACTIVE") {
-                this.scheduleRecoveredBossFinalization(
+              if (attached.ok) {
+                this.partyManager.setPartyDungeonState(
+                  resolved.session.partyId,
                   attached.instance.instanceId,
-                  resolved.session.joinedParticipants.length,
+                  attached.instance.dungeonId,
+                  attached.instance.joinLocked,
                 );
+                if (attached.instance.bossDefeated && attached.instance.state === "ACTIVE") {
+                  this.scheduleRecoveredBossFinalization(
+                    attached.instance.instanceId,
+                    resolved.session.joinedParticipants.length,
+                  );
+                }
               }
             }
           }

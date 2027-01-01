@@ -57,6 +57,24 @@ export interface StartupRecoverySummary {
   readonly recoveredSimulationIds: readonly string[];
 }
 
+export type PartyRoomAffinityCheckResult =
+  | {
+      readonly status: "MATCHED";
+      readonly session: RecoveredPartyDungeonSession;
+      readonly dbInstanceId: string;
+    }
+  | {
+      readonly status: "WRONG_WORLD_ROOM";
+      readonly reason: "PARTY_DUNGEON_ROOM_MISMATCH";
+      readonly targetRoomInstanceKey: string;
+      readonly simulationInstanceId: string;
+      readonly partyId: string;
+    }
+  | {
+      readonly status: "INVALID_OR_FAILED";
+      readonly reason: string;
+    };
+
 export type PartyReconnectResolution =
   | {
       readonly ok: true;
@@ -66,6 +84,15 @@ export type PartyReconnectResolution =
     }
   | {
       readonly ok: false;
+      readonly code: "WRONG_WORLD_ROOM";
+      readonly reason: "PARTY_DUNGEON_ROOM_MISMATCH";
+      readonly targetRoomInstanceKey: string;
+      readonly simulationInstanceId: string;
+      readonly partyId: string;
+    }
+  | {
+      readonly ok: false;
+      readonly code: "INVALID_OR_FAILED";
       readonly reason: string;
     };
 
@@ -250,10 +277,37 @@ export class PartyDungeonRecoveryService {
   }
 
   /**
+   * Task 020-C-HF3: Server-authoritative pre-bind WorldRoom affinity verification strictly from PostgreSQL.
+   * Called in WorldRoom.onJoin() BEFORE binding the character session, evicting any existing socket,
+   * or creating any simulation entity.
+   * - Never trusts client-supplied instanceKey/partyId.
+   * - Never mutates DB ACTIVE state when only the target room shard mismatches!
+   * - Atomically fails genuinely corrupted/orphan sessions so players are never stuck.
+   */
+  public async inspectParticipantRoomAffinity(input: {
+    readonly characterId: string;
+    readonly activeRunId: string;
+    readonly activeRunInstanceId: string;
+    readonly partySessionId: string | null;
+    readonly roomInstanceKey: string;
+  }): Promise<PartyRoomAffinityCheckResult> {
+    const colonIdx = input.activeRunInstanceId.indexOf(":");
+    const derivedSimId =
+      colonIdx > 0 ? input.activeRunInstanceId.slice(0, colonIdx) : input.activeRunInstanceId;
+    const lockKey = input.partySessionId ?? derivedSimId;
+
+    return this.runSerialized(lockKey, () =>
+      this.validateParticipantAndRoomAffinityLocked(input, derivedSimId),
+    );
+  }
+
+  /**
    * Called in WorldRoom.onJoin when an authenticated player has a Party Dungeon ACTIVE run.
-   * Re-verifies membership, session integrity, and unlock prerequisites strictly against PostgreSQL
-   * (never trusts client-supplied instanceId/partyId/participants).
-   * Serialized per simulationInstanceId so concurrent member reconnects never race or duplicate!
+   * Re-verifies membership, WorldRoom affinity (`rawSession.roomInstanceKey === input.roomInstanceKey`),
+   * session integrity, and unlock prerequisites strictly against PostgreSQL.
+   * - NEVER calls `restoreRecoveredPartyInstance()` if `roomInstanceKey` does not match!
+   * - NEVER alters ACTIVE DB state on room mismatch!
+   * - Serialized per simulationInstanceId so concurrent cross-shard/same-shard reconnects never race!
    */
   public async resolveParticipantReconnect(input: {
     readonly characterId: string;
@@ -271,116 +325,27 @@ export class PartyDungeonRecoveryService {
     const lockKey = input.partySessionId ?? derivedSimId;
 
     return this.runSerialized(lockKey, async () => {
-      // Load authoritative PartyDungeonSession directly from PostgreSQL
-      const rawSession = input.partySessionId
-        ? await prisma.partyDungeonSession.findUnique({
-            where: { id: input.partySessionId },
-            include: {
-              participants: {
-                include: {
-                  dungeonCompletion: true,
-                  character: {
-                    include: {
-                      stats: true,
-                      progression: true,
-                      equipments: true,
-                      quests: { select: { questId: true, state: true } },
-                    },
-                  },
-                },
-              },
-            },
-          })
-        : await prisma.partyDungeonSession.findUnique({
-            where: { simulationInstanceId: derivedSimId },
-            include: {
-              participants: {
-                include: {
-                  dungeonCompletion: true,
-                  character: {
-                    include: {
-                      stats: true,
-                      progression: true,
-                      equipments: true,
-                      quests: { select: { questId: true, state: true } },
-                    },
-                  },
-                },
-              },
-            },
-          });
-
-      if (!rawSession) {
-        await this.failSingleOrphanRun(
-          input.characterId,
-          input.activeRunId,
-          input.activeRunInstanceId,
-          "MISSING_PARTY_DUNGEON_SESSION",
-        );
-        return { ok: false, reason: "MISSING_PARTY_DUNGEON_SESSION" };
+      const check = await this.validateParticipantAndRoomAffinityLocked(input, derivedSimId);
+      if (check.status === "WRONG_WORLD_ROOM") {
+        // Hard room-affinity guard: DO NOT touch DungeonSimulation, PartyManager, or DB state!
+        return {
+          ok: false,
+          code: "WRONG_WORLD_ROOM",
+          reason: check.reason,
+          targetRoomInstanceKey: check.targetRoomInstanceKey,
+          simulationInstanceId: check.simulationInstanceId,
+          partyId: check.partyId,
+        };
+      }
+      if (check.status === "INVALID_OR_FAILED") {
+        return {
+          ok: false,
+          code: "INVALID_OR_FAILED",
+          reason: check.reason,
+        };
       }
 
-      if (rawSession.state !== DungeonRunState.ACTIVE) {
-        this.evictRecovered(rawSession.simulationInstanceId, rawSession.partyId);
-        await this.failSingleOrphanRun(
-          input.characterId,
-          input.activeRunId,
-          input.activeRunInstanceId,
-          `SESSION_NOT_ACTIVE_${rawSession.state}`,
-        );
-        return { ok: false, reason: `SESSION_NOT_ACTIVE_${rawSession.state}` };
-      }
-
-      // Verify THIS character is genuinely a JOINED participant linked to THIS exact ACTIVE DungeonCompletion
-      const me = rawSession.participants.find((p) => p.characterId === input.characterId);
-      if (!me) {
-        await this.failSingleOrphanRun(
-          input.characterId,
-          input.activeRunId,
-          input.activeRunInstanceId,
-          "CHARACTER_NOT_IN_SESSION",
-        );
-        return { ok: false, reason: "CHARACTER_NOT_IN_SESSION" };
-      }
-      if (me.status !== PartyDungeonParticipantStatus.JOINED) {
-        await this.failSingleOrphanRun(
-          input.characterId,
-          input.activeRunId,
-          input.activeRunInstanceId,
-          `PARTICIPANT_STATUS_${me.status}`,
-        );
-        return { ok: false, reason: `PARTICIPANT_STATUS_${me.status}` };
-      }
-      if (
-        me.dungeonCompletionId !== input.activeRunId ||
-        me.dbInstanceId !== input.activeRunInstanceId
-      ) {
-        const released = await this.failCorruptedSessionAtomic(
-          rawSession.id,
-          rawSession.simulationInstanceId,
-          "PARTICIPANT_RUN_MISMATCH",
-        );
-        console.warn(
-          `[realtime:party-recovery] ATOMIC_FAIL_RECOVERY sessionId=${rawSession.id} simInstanceId=${rawSession.simulationInstanceId} reason=PARTICIPANT_RUN_MISMATCH releasedRuns=${released}`,
-        );
-        return { ok: false, reason: "PARTICIPANT_RUN_MISMATCH" };
-      }
-
-      // Validate the entire session atomically so we never do partial recovery
-      const validation = this.validateRawSession(rawSession);
-      if (!validation.ok) {
-        const released = await this.failCorruptedSessionAtomic(
-          rawSession.id,
-          rawSession.simulationInstanceId,
-          validation.reason,
-        );
-        console.warn(
-          `[realtime:party-recovery] ATOMIC_FAIL_RECOVERY sessionId=${rawSession.id} simInstanceId=${rawSession.simulationInstanceId} reason=${validation.reason} releasedRuns=${released}`,
-        );
-        return { ok: false, reason: validation.reason };
-      }
-
-      const rec = validation.session;
+      const rec = check.session;
       this.storeRecovered(rec);
 
       // Idempotently rehydrate minimal Party context (never overwrites live online members!)
@@ -393,7 +358,7 @@ export class PartyDungeonRecoveryService {
         members: rec.members,
       });
 
-      // Idempotently restore or reuse the simulation instance in this room
+      // Idempotently restore or reuse the simulation instance strictly inside the matching WorldRoom!
       const instance = input.dungeonSim.restoreRecoveredPartyInstance({
         simulationInstanceId: rec.simulationInstanceId,
         dungeonId: rec.dungeonId,
@@ -415,9 +380,150 @@ export class PartyDungeonRecoveryService {
         ok: true,
         session: rec,
         instance,
-        dbInstanceId: input.activeRunInstanceId,
+        dbInstanceId: check.dbInstanceId,
       };
     });
+  }
+
+  private async validateParticipantAndRoomAffinityLocked(
+    input: {
+      readonly characterId: string;
+      readonly activeRunId: string;
+      readonly activeRunInstanceId: string;
+      readonly partySessionId: string | null;
+      readonly roomInstanceKey: string;
+    },
+    derivedSimId: string,
+  ): Promise<PartyRoomAffinityCheckResult> {
+    // Load authoritative PartyDungeonSession directly from PostgreSQL
+    const rawSession = input.partySessionId
+      ? await prisma.partyDungeonSession.findUnique({
+          where: { id: input.partySessionId },
+          include: {
+            participants: {
+              include: {
+                dungeonCompletion: true,
+                character: {
+                  include: {
+                    stats: true,
+                    progression: true,
+                    equipments: true,
+                    quests: { select: { questId: true, state: true } },
+                  },
+                },
+              },
+            },
+          },
+        })
+      : await prisma.partyDungeonSession.findUnique({
+          where: { simulationInstanceId: derivedSimId },
+          include: {
+            participants: {
+              include: {
+                dungeonCompletion: true,
+                character: {
+                  include: {
+                    stats: true,
+                    progression: true,
+                    equipments: true,
+                    quests: { select: { questId: true, state: true } },
+                  },
+                },
+              },
+            },
+          },
+        });
+
+    if (!rawSession) {
+      await this.failSingleOrphanRun(
+        input.characterId,
+        input.activeRunId,
+        input.activeRunInstanceId,
+        "MISSING_PARTY_DUNGEON_SESSION",
+      );
+      return { status: "INVALID_OR_FAILED", reason: "MISSING_PARTY_DUNGEON_SESSION" };
+    }
+
+    if (rawSession.state !== DungeonRunState.ACTIVE) {
+      this.evictRecovered(rawSession.simulationInstanceId, rawSession.partyId);
+      await this.failSingleOrphanRun(
+        input.characterId,
+        input.activeRunId,
+        input.activeRunInstanceId,
+        `SESSION_NOT_ACTIVE_${rawSession.state}`,
+      );
+      return { status: "INVALID_OR_FAILED", reason: `SESSION_NOT_ACTIVE_${rawSession.state}` };
+    }
+
+    // Verify THIS character is genuinely a JOINED participant linked to THIS exact ACTIVE DungeonCompletion
+    const me = rawSession.participants.find((p) => p.characterId === input.characterId);
+    if (!me) {
+      await this.failSingleOrphanRun(
+        input.characterId,
+        input.activeRunId,
+        input.activeRunInstanceId,
+        "CHARACTER_NOT_IN_SESSION",
+      );
+      return { status: "INVALID_OR_FAILED", reason: "CHARACTER_NOT_IN_SESSION" };
+    }
+    if (me.status !== PartyDungeonParticipantStatus.JOINED) {
+      await this.failSingleOrphanRun(
+        input.characterId,
+        input.activeRunId,
+        input.activeRunInstanceId,
+        `PARTICIPANT_STATUS_${me.status}`,
+      );
+      return { status: "INVALID_OR_FAILED", reason: `PARTICIPANT_STATUS_${me.status}` };
+    }
+    if (
+      me.dungeonCompletionId !== input.activeRunId ||
+      me.dbInstanceId !== input.activeRunInstanceId
+    ) {
+      const released = await this.failCorruptedSessionAtomic(
+        rawSession.id,
+        rawSession.simulationInstanceId,
+        "PARTICIPANT_RUN_MISMATCH",
+      );
+      console.warn(
+        `[realtime:party-recovery] ATOMIC_FAIL_RECOVERY sessionId=${rawSession.id} simInstanceId=${rawSession.simulationInstanceId} reason=PARTICIPANT_RUN_MISMATCH releasedRuns=${released}`,
+      );
+      return { status: "INVALID_OR_FAILED", reason: "PARTICIPANT_RUN_MISMATCH" };
+    }
+
+    // Validate the entire session atomically (including Q1+Q6 unlocks and wave/boss invariants)
+    const validation = this.validateRawSession(rawSession);
+    if (!validation.ok) {
+      const released = await this.failCorruptedSessionAtomic(
+        rawSession.id,
+        rawSession.simulationInstanceId,
+        validation.reason,
+      );
+      console.warn(
+        `[realtime:party-recovery] ATOMIC_FAIL_RECOVERY sessionId=${rawSession.id} simInstanceId=${rawSession.simulationInstanceId} reason=${validation.reason} releasedRuns=${released}`,
+      );
+      return { status: "INVALID_OR_FAILED", reason: validation.reason };
+    }
+
+    // Task 020-C-HF3: Enforce strict WorldRoom affinity against PostgreSQL `roomInstanceKey`!
+    // NEVER mutate DB ACTIVE state and NEVER create a duplicate instance in the wrong shard!
+    if (rawSession.roomInstanceKey !== input.roomInstanceKey) {
+      console.log(
+        `[realtime:party-recovery] ROOM_AFFINITY_MISMATCH char=${input.characterId.slice(0, 8)} requestedRoom=${input.roomInstanceKey} targetRoom=${rawSession.roomInstanceKey} simInstanceId=${rawSession.simulationInstanceId}`,
+      );
+      return {
+        status: "WRONG_WORLD_ROOM",
+        reason: "PARTY_DUNGEON_ROOM_MISMATCH",
+        targetRoomInstanceKey: rawSession.roomInstanceKey,
+        simulationInstanceId: rawSession.simulationInstanceId,
+        partyId: rawSession.partyId,
+      };
+    }
+
+    return {
+      status: "MATCHED",
+      session: validation.session,
+      dbInstanceId: input.activeRunInstanceId,
+    };
   }
 
   /**

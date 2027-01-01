@@ -1,7 +1,7 @@
 {
   "task": "020-C-HF2",
   "restartType": "REAL_OS_PROCESS_SIGKILL_AND_RESPAWN",
-  "timestamp": "2027-01-01T08:58:44.522Z",
+  "timestamp": "2027-01-01T09:26:03.554Z",
   "passed": 5,
   "failed": 0,
   "total": 5,
@@ -11,23 +11,23 @@
       "group": "REAL_RESTART_MID_WAVE2",
       "name": "Party Dungeon restart (SIGKILL real process) mid-Wave 2 -> recover PartyId/Leader/InstanceId/2 participants & continue Wave 2",
       "status": "PASS",
-      "ms": 18671,
-      "detail": "SIGKILL PID 2376 -> respawn PID 18692; recovered party=pty_16b71cd4c84f4c29, inst=dng_pty_004bf1df98ca6289776b, waves=1->2 live, 0 dup runs"
+      "ms": 19112,
+      "detail": "SIGKILL PID 18396 -> respawn PID 13400; recovered party=pty_48add0cff5bf9092, inst=dng_pty_3a5f4e36647e356e18e6, waves=1->2 live, 0 dup runs"
     },
     {
       "id": "HF2-B",
       "group": "REAL_RESTART_POST_BOSS",
       "name": "Party Dungeon restart AFTER Boss defeat (before completion commit) -> Boss stays defeated, finalizes COMPLETED, Q6 COMPLETED & 1x claim for BOTH",
       "status": "PASS",
-      "ms": 22958,
-      "detail": "SIGKILL PID 8992 post-Boss (ACTIVE, bossDefeated=true) -> respawn PID 19080 -> Boss NOT respawned, finalized COMPLETED, Q6=COMPLETED & 1x claim for BOTH (party=pty_7ad25cd3fa63029d)"
+      "ms": 23829,
+      "detail": "SIGKILL PID 17200 post-Boss (ACTIVE, bossDefeated=true) -> respawn PID 18372 -> Boss NOT respawned, finalized COMPLETED, Q6=COMPLETED & 1x claim for BOTH (party=pty_8282d55feec2d50d)"
     },
     {
       "id": "HF2-C",
       "group": "INVALID_AND_CORRUPTED_SESSIONS",
       "name": "Invalid sessions (0 joined, corrupted bossDefeated<3w, kicked/EXITED member, non-ACTIVE session, forged charId, outsider) -> atomic FAILED recovery, 0 orphan ACTIVE rows",
       "status": "PASS",
-      "ms": 1982,
+      "ms": 2164,
       "detail": "0-joined=FAILED, corruptedBoss=FAILED (both runs released atomically, 0 Gold), orphanDangling=FAILED, activeLeft=0, forgedChar=blocked, releasedPlayerCanReenter=true"
     },
     {
@@ -35,7 +35,7 @@
       "group": "CONCURRENCY_AND_DUPLICATES",
       "name": "Simultaneous 2-member reconnect, repeated reconnect, and new Solo/Party dungeon attempts while recovered session is ACTIVE -> 0 duplicates",
       "status": "PASS",
-      "ms": 3778,
+      "ms": 4229,
       "detail": "Concurrent 2P reconnect=1 instance/2 members, repeated reconnect=0 dup, API new start=409 DUNGEON_ALREADY_ACTIVE, RT new start=ALREADY_IN_DUNGEON, DB runs delta=0"
     },
     {
@@ -43,8 +43,8 @@
       "group": "BROWSER_2CLIENT_RECONNECT",
       "name": "Two live Chrome GPU clients reconnect into recovered Party Dungeon after REAL process restart (2 screenshots, 0 console/page errors)",
       "status": "PASS",
-      "ms": 21899,
-      "detail": "2 isolated Chrome GPU clients reconnected into recovered Party Dungeon dng_pty_bd4e4be4ef1417095461 (party=pty_261bd5dc2b38e2e6, 2/2 online, gsA=DUNGEON_ACTIVE, gsB=DUNGEON_ACTIVE, 0 console/page errors, 2 PNGs saved)"
+      "ms": 26376,
+      "detail": "2 isolated Chrome GPU clients reconnected into recovered Party Dungeon dng_pty_d11866d1927fa2d7f21d (party=pty_8e5a0ea0c7357b97, 2/2 online, gsA=DUNGEON_ACTIVE, gsB=DUNGEON_ACTIVE, 0 console/page errors, 2 PNGs saved)"
     }
   ]
 }

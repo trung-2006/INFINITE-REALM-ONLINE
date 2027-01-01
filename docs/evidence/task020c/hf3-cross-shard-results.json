@@ -1,0 +1,348 @@
+{
+  "task": "020-C-HF3",
+  "restartType": "REAL_OS_PROCESS_SIGKILL_AND_RESPAWN",
+  "shards": {
+    "shardA": "inst_f1_aethelgard_dungeon_gate_01",
+    "shardB": "inst_f1_aethelgard_dungeon_gate_02",
+    "sharedOverworld": "floor_01_shared"
+  },
+  "timestamp": "2027-01-01T09:23:52.678Z",
+  "passed": 5,
+  "failed": 0,
+  "total": 5,
+  "results": [
+    {
+      "id": "HF3-A",
+      "group": "CROSS_SHARD_SAME_SHARD",
+      "name": "Party Dungeon created on Shard A -> REAL process SIGKILL & respawn -> reconnect to Shard A recovers exact instance & 2 participants (0 new DB runs)",
+      "status": "PASS",
+      "ms": 2325,
+      "detail": "roomInstanceKey=inst_f1_aethelgard_dungeon_gate_01, SIGKILL PID 14612 -> PID 19168, recovered dng_pty_bdae416e0d2d5a9a5451 with 2/2 participants, 0 new DB runs"
+    },
+    {
+      "id": "HF3-B",
+      "group": "CROSS_SHARD_WRONG_SHARD",
+      "name": "Reconnect into wrong Shard B rejected with server-verified redirect, Shard B creates 0 Dungeon Instances, DB stays ACTIVE, valid Shard A socket NOT evicted",
+      "status": "PASS",
+      "ms": 2596,
+      "detail": "PID 19168->2152; Shard B & floor_01_shared redirected -> inst_f1_aethelgard_dungeon_gate_01, Shard B dungeons=0, DB stayed ACTIVE, valid Shard A socket preserved (leftCode=null)"
+    },
+    {
+      "id": "HF3-C",
+      "group": "CONCURRENT_CROSS_SHARD",
+      "name": "Simultaneous cross-shard reconnect (A->Shard A, B->Shard B + repeated probes) -> strictly 1 Dungeon Instance globally (Shard A=1, Shard B=0), 0 dup participants/runs/leakage",
+      "status": "PASS",
+      "ms": 2406,
+      "detail": "totalDungeons=1 (Shard A=1, Shard B=0), playersOnShardA=2 (0 dupes), DB runs delta=0, outsiderLeak=0, cB1 evicted cleanly by cB2 (leftCode=4001)"
+    },
+    {
+      "id": "HF3-UNIT",
+      "group": "RECOVERY_SERVICE_GUARD",
+      "name": "Direct call to PartyDungeonRecoveryService.resolveParticipantReconnect() with mismatched roomInstanceKey returns WRONG_WORLD_ROOM, 0 restore calls, DB untouched",
+      "status": "PASS",
+      "ms": 9,
+      "detail": "code=WRONG_WORLD_ROOM, targetRoom=inst_f1_aethelgard_dungeon_gate_01, restoreCalls=0, DB=ACTIVE"
+    },
+    {
+      "id": "HF3-E2E",
+      "group": "BROWSER_AUTO_REROUTE",
+      "name": "Two live Chrome GPU clients start on default floor_01_shared after REAL restart -> RealtimeClient auto-reroutes BOTH to Shard A (2 PNGs, Shard B=0 dungeons, 0 errors)",
+      "status": "PASS",
+      "ms": 31080,
+      "detail": "Both Chrome GPU clients auto-rerouted floor_01_shared -> inst_f1_aethelgard_dungeon_gate_01 (dng_pty_bdae416e0d2d5a9a5451, 2/2 online, Shard A dungeons=1, Shard B dungeons=0, 0 console/page errors, 2 PNGs saved)"
+    }
+  ],
+  "metricsSnapshots": {
+    "testB_afterWrongShardAttempt": {
+      "service": "infinite-realm-realtime",
+      "tickHz": 20,
+      "uptimeSeconds": 1,
+      "memoryMb": {
+        "rss": 117.95,
+        "heapUsed": 35.96,
+        "heapTotal": 57.96
+      },
+      "cpuUsage": {
+        "user": 375000,
+        "system": 343000
+      },
+      "globalPlayers": 1,
+      "pendingTransfers": 0,
+      "recoveredPartySessions": 1,
+      "guildMetrics": {
+        "trackedGuilds": 0,
+        "trackedMembers": 0,
+        "chatMessagesDelivered": 0
+      },
+      "instances": [
+        {
+          "instanceKey": "inst_f1_aethelgard_dungeon_gate_02",
+          "roomId": "cEtcfzyak",
+          "floorId": "floor_01",
+          "mapId": "floor_01_aethelgard",
+          "zoneKey": "AETHELGARD_DUNGEON_GATE",
+          "legacyZoneId": "DUNGEON_GATE",
+          "playerCount": 1,
+          "reservedCount": 0,
+          "capacity": 25,
+          "instancePolicy": "SHARDED_ZONE"
+        }
+      ],
+      "rooms": [
+        {
+          "roomId": "cEtcfzyak",
+          "instanceKey": "inst_f1_aethelgard_dungeon_gate_02",
+          "zoneKey": "AETHELGARD_DUNGEON_GATE",
+          "capacity": 25,
+          "players": 1,
+          "enemies": 0,
+          "lootDrops": 0,
+          "dungeons": 0,
+          "parties": 1,
+          "pendingInvitations": 0,
+          "messagesReceived": 0,
+          "messagesRejected": 0,
+          "clock": {
+            "tickHz": 20,
+            "fixedDtSeconds": 0.05,
+            "totalTicks": 9,
+            "lastTickMs": 0.161,
+            "avgTickMs": 0.395,
+            "maxTickMs": 1.881,
+            "p95TickMs": 1.881
+          },
+          "persistence": {
+            "enqueued": 0,
+            "succeeded": 0,
+            "retried": 0,
+            "failed": 0,
+            "pending": 0
+          }
+        }
+      ],
+      "timestamp": "2027-01-01T09:23:18.028Z"
+    },
+    "testC_afterConcurrentCrossShard": {
+      "service": "infinite-realm-realtime",
+      "tickHz": 20,
+      "uptimeSeconds": 2,
+      "memoryMb": {
+        "rss": 128.26,
+        "heapUsed": 29.44,
+        "heapTotal": 65.46
+      },
+      "cpuUsage": {
+        "user": 500000,
+        "system": 515000
+      },
+      "globalPlayers": 3,
+      "pendingTransfers": 0,
+      "recoveredPartySessions": 1,
+      "guildMetrics": {
+        "trackedGuilds": 0,
+        "trackedMembers": 0,
+        "chatMessagesDelivered": 0
+      },
+      "instances": [
+        {
+          "instanceKey": "inst_f1_aethelgard_dungeon_gate_02",
+          "roomId": "7vFnUstPg",
+          "floorId": "floor_01",
+          "mapId": "floor_01_aethelgard",
+          "zoneKey": "AETHELGARD_DUNGEON_GATE",
+          "legacyZoneId": "DUNGEON_GATE",
+          "playerCount": 1,
+          "reservedCount": 0,
+          "capacity": 25,
+          "instancePolicy": "SHARDED_ZONE"
+        },
+        {
+          "instanceKey": "inst_f1_aethelgard_dungeon_gate_01",
+          "roomId": "ByVQiKriE",
+          "floorId": "floor_01",
+          "mapId": "floor_01_aethelgard",
+          "zoneKey": "AETHELGARD_DUNGEON_GATE",
+          "legacyZoneId": "DUNGEON_GATE",
+          "playerCount": 2,
+          "reservedCount": 0,
+          "capacity": 25,
+          "instancePolicy": "SHARDED_ZONE"
+        }
+      ],
+      "rooms": [
+        {
+          "roomId": "7vFnUstPg",
+          "instanceKey": "inst_f1_aethelgard_dungeon_gate_02",
+          "zoneKey": "AETHELGARD_DUNGEON_GATE",
+          "capacity": 25,
+          "players": 1,
+          "enemies": 0,
+          "lootDrops": 0,
+          "dungeons": 0,
+          "parties": 1,
+          "pendingInvitations": 0,
+          "messagesReceived": 0,
+          "messagesRejected": 0,
+          "clock": {
+            "tickHz": 20,
+            "fixedDtSeconds": 0.05,
+            "totalTicks": 15,
+            "lastTickMs": 0.07,
+            "avgTickMs": 0.328,
+            "maxTickMs": 2.397,
+            "p95TickMs": 2.397
+          },
+          "persistence": {
+            "enqueued": 0,
+            "succeeded": 0,
+            "retried": 0,
+            "failed": 0,
+            "pending": 0
+          }
+        },
+        {
+          "roomId": "ByVQiKriE",
+          "instanceKey": "inst_f1_aethelgard_dungeon_gate_01",
+          "zoneKey": "AETHELGARD_DUNGEON_GATE",
+          "capacity": 25,
+          "players": 2,
+          "enemies": 3,
+          "lootDrops": 0,
+          "dungeons": 1,
+          "parties": 1,
+          "pendingInvitations": 0,
+          "messagesReceived": 0,
+          "messagesRejected": 0,
+          "clock": {
+            "tickHz": 20,
+            "fixedDtSeconds": 0.05,
+            "totalTicks": 11,
+            "lastTickMs": 0.033,
+            "avgTickMs": 0.106,
+            "maxTickMs": 0.512,
+            "p95TickMs": 0.512
+          },
+          "persistence": {
+            "enqueued": 0,
+            "succeeded": 0,
+            "retried": 0,
+            "failed": 0,
+            "pending": 0
+          }
+        }
+      ],
+      "timestamp": "2027-01-01T09:23:21.076Z"
+    },
+    "testE2E_chromeBothRerouted": {
+      "service": "infinite-realm-realtime",
+      "tickHz": 20,
+      "uptimeSeconds": 29,
+      "memoryMb": {
+        "rss": 96.79,
+        "heapUsed": 28.71,
+        "heapTotal": 32.71
+      },
+      "cpuUsage": {
+        "user": 1421000,
+        "system": 609000
+      },
+      "globalPlayers": 3,
+      "pendingTransfers": 0,
+      "recoveredPartySessions": 1,
+      "guildMetrics": {
+        "trackedGuilds": 0,
+        "trackedMembers": 0,
+        "chatMessagesDelivered": 0
+      },
+      "instances": [
+        {
+          "instanceKey": "inst_f1_aethelgard_dungeon_gate_02",
+          "roomId": "-lrFB7t_z",
+          "floorId": "floor_01",
+          "mapId": "floor_01_aethelgard",
+          "zoneKey": "AETHELGARD_DUNGEON_GATE",
+          "legacyZoneId": "DUNGEON_GATE",
+          "playerCount": 1,
+          "reservedCount": 0,
+          "capacity": 25,
+          "instancePolicy": "SHARDED_ZONE"
+        },
+        {
+          "instanceKey": "inst_f1_aethelgard_dungeon_gate_01",
+          "roomId": "g_wYd-Gvd",
+          "floorId": "floor_01",
+          "mapId": "floor_01_aethelgard",
+          "zoneKey": "AETHELGARD_DUNGEON_GATE",
+          "legacyZoneId": "DUNGEON_GATE",
+          "playerCount": 2,
+          "reservedCount": 0,
+          "capacity": 25,
+          "instancePolicy": "SHARDED_ZONE"
+        }
+      ],
+      "rooms": [
+        {
+          "roomId": "-lrFB7t_z",
+          "instanceKey": "inst_f1_aethelgard_dungeon_gate_02",
+          "zoneKey": "AETHELGARD_DUNGEON_GATE",
+          "capacity": 25,
+          "players": 1,
+          "enemies": 0,
+          "lootDrops": 0,
+          "dungeons": 0,
+          "parties": 1,
+          "pendingInvitations": 0,
+          "messagesReceived": 0,
+          "messagesRejected": 0,
+          "clock": {
+            "tickHz": 20,
+            "fixedDtSeconds": 0.05,
+            "totalTicks": 571,
+            "lastTickMs": 0.102,
+            "avgTickMs": 0.096,
+            "maxTickMs": 18.748,
+            "p95TickMs": 0.214
+          },
+          "persistence": {
+            "enqueued": 3,
+            "succeeded": 3,
+            "retried": 0,
+            "failed": 0,
+            "pending": 0
+          }
+        },
+        {
+          "roomId": "g_wYd-Gvd",
+          "instanceKey": "inst_f1_aethelgard_dungeon_gate_01",
+          "zoneKey": "AETHELGARD_DUNGEON_GATE",
+          "capacity": 25,
+          "players": 2,
+          "enemies": 3,
+          "lootDrops": 0,
+          "dungeons": 1,
+          "parties": 1,
+          "pendingInvitations": 0,
+          "messagesReceived": 295,
+          "messagesRejected": 0,
+          "clock": {
+            "tickHz": 20,
+            "fixedDtSeconds": 0.05,
+            "totalTicks": 355,
+            "lastTickMs": 0.029,
+            "avgTickMs": 0.041,
+            "maxTickMs": 1.764,
+            "p95TickMs": 0.112
+          },
+          "persistence": {
+            "enqueued": 0,
+            "succeeded": 0,
+            "retried": 0,
+            "failed": 0,
+            "pending": 0
+          }
+        }
+      ],
+      "timestamp": "2027-01-01T09:23:50.953Z"
+    }
+  }
+}

@@ -275,3 +275,68 @@ Evidence: `docs/evidence/task020c/hf2-recovery-results.json`, `docs/evidence/tas
 | **Task 020-C-HF2 Persistent Party Dungeon Real-Process Recovery (`verify-task020c-hf2.mjs`)** | **5/5 PASS** |
 | **`npm run typecheck` & `npm run build`** | **5/5 PASS** (`@infinite-realm/shared`, `database`, `api`, `realtime`, `web`; Vite `3,613` modules / `1.81s`) |
 | **Graphify (`--update --code-only`)** | `5,587` nodes, `14,668` edges, **`0` import cycles**, **`0` `apps/web/src` → server boundary violations** |
+
+---
+
+## 13. TASK 020-C-HF3 — WorldRoom Affinity & Party Dungeon Reconnect Routing
+
+Triển khai trên baseline `c6006d844a094a5ee5d35516a68b05255fb83fdb` để cưỡng chế **WorldRoom affinity** dựa trên PostgreSQL (`party_dungeon_sessions.room_instance_key`) khi người chơi reconnect vào Party Dungeon đang `ACTIVE` trên kiến trúc nhiều shard `WorldRoom`.
+
+### 13.1. Root Cause & Thiết kế Kiến trúc
+
+- **Lỗ hổng trước HF3:** `PartyDungeonRecoveryService.resolveParticipantReconnect()` nhận `roomInstanceKey` nhưng không đối chiếu với `rawSession.roomInstanceKey` lưu trong PostgreSQL trước khi gọi `restoreRecoveredPartyInstance()` trên `DungeonSimulation` của phòng hiện tại. Khi client reconnect nhầm vào Shard B (hoặc `floor_01_shared`) thay vì Shard A gốc, server vẫn bind nhân vật và có thể dựng bản sao `SimDungeonInstance` thứ 2 trong phòng sai.
+- **Chiến lược Server-Authoritative Room Routing + Auto-Reroute (4 file source):**
+  1. **`packages/shared/src/constants.ts`**: Bổ sung mã lỗi chuẩn `PARTY_DUNGEON_WRONG_ROOM_CODE = "PARTY_DUNGEON_WRONG_ROOM"` cùng `formatPartyDungeonRoomRedirectError(targetInstanceKey, simulationInstanceId)` và `parsePartyDungeonRoomRedirectError(message)`.
+  2. **`apps/realtime/src/dungeon/PartyDungeonRecoveryService.ts`**:
+     - Bổ sung `inspectParticipantRoomAffinity()` (tuần tự hóa theo `runSerialized(lockKey)`) dùng chung `validateParticipantAndRoomAffinityLocked()` với `resolveParticipantReconnect()`.
+     - Bắt buộc đối chiếu `rawSession.roomInstanceKey === input.roomInstanceKey` trực tiếp từ PostgreSQL (không tin `instanceKey`/`partyId` từ client).
+     - Khi lệch phòng: trả về `WRONG_WORLD_ROOM` kèm `targetRoomInstanceKey` đã xác thực từ PostgreSQL; **tuyệt đối không** gọi `restoreRecoveredPartyInstance()`, **không** sửa trạng thái `ACTIVE` trong DB, và **không** làm mất quyền truy cập của nhân vật.
+     - Trong `resolveParticipantReconnect()` giữ defense-in-depth kiểm tra lại `roomInstanceKey` ngay cả khi được gọi trực tiếp.
+  3. **`apps/realtime/src/rooms/WorldRoom.ts`**:
+     - Chạy `inspectParticipantRoomAffinity()` ngay sau `authVerifier.verifyCharacterJoin()` và **TRƯỚC** mọi bước mutation: trước kiểm tra `INSTANCE_CAPACITY_FULL`, trước `sharedNodeCoordinator.bindCharacterSession()` (không evict socket hợp lệ trên Shard A), trước `simulation.addAuthenticatedPlayer()`, và trước `sharedMapInstanceManager.commitCharacterEntry()` (không ghi đè Overworld checkpoint).
+     - Khi `WRONG_WORLD_ROOM`: ném `new ServerError(409, formatPartyDungeonRoomRedirectError(targetRoomInstanceKey, simulationInstanceId))`.
+     - Khi `MATCHED`: cho phép bỏ qua giới hạn Overworld capacity đối với slot Party Dungeon hợp lệ mà nhân vật đang sở hữu trên đúng shard đích.
+  4. **`apps/web/src/game/network/RealtimeClient.ts`**:
+     - Trong `connect(token, characterId, options, redirectDepth = 0)`: tự động nhận diện `parsePartyDungeonRoomRedirectError(reason)` và tự reconnect sang `{ instanceKey: redirect.targetInstanceKey }` (giới hạn `redirectDepth < 1` chống vòng lặp), hoàn toàn trong suốt với người chơi (không bắt người chơi chọn shard thủ công).
+     - Cập nhật `scheduleReconnect()` bảo toàn `{ instanceKey: this.activeInstanceKey, zoneKey: this.activeZoneKey }`.
+
+### 13.2. Kết quả Kiểm thử Cross-Shard Real-Process Restart (`scripts/verify-task020c-hf3.mjs`) — **5/5 PASS**
+
+- **Loại restart:** **REAL OS Process `SIGKILL` (`taskkill /F /T`) & Respawn** (`PID 14612 → 19168 → 2152 → 15008 → 4972`).
+- **Shards kiểm chứng:** Shard A (`inst_f1_aethelgard_dungeon_gate_01`), Shard B (`inst_f1_aethelgard_dungeon_gate_02`), Shared Overworld (`floor_01_shared`).
+- **Evidence:** `docs/evidence/task020c/hf3-cross-shard-results.json`, `docs/evidence/task020c/hf3-postgres-records.json`, `docs/evidence/task020c/hf3-realtime-logs.txt`, `docs/evidence/task020c/hf3_01_clientA_leader_shardA_reconnected.png`, `docs/evidence/task020c/hf3_02_clientB_member_auto_rerouted_shardA.png`.
+
+| Mã test | Kịch bản | Kết quả | Bằng chứng thực thi thật |
+| --- | --- | --- | --- |
+| `HF3-A` | **Test A — Restart thật & reconnect đúng Shard A** | **PASS** | Tạo Party 2 thành viên trên Shard A (`inst_f1_aethelgard_dungeon_gate_01`), mở Party Dungeon `dng_pty_bdae416e0d2d5a9a5451`, xác nhận PG `roomInstanceKey = inst_f1_aethelgard_dungeon_gate_01` → kill thật `PID 14612` → spawn `PID 19168` → reconnect vào Shard A khôi phục đúng `dng_pty_bdae416e0d2d5a9a5451`, `2/2` participants, `0` DB runs mới. |
+| `HF3-B` | **Test B — Reconnect sai Shard B / `floor_01_shared`** | **PASS** | Restart thật `PID 19168 → 2152`, giữ outsider sống trên Shard B → thử reconnect vào Shard B & `floor_01_shared` đều bị từ chối `409 PARTY_DUNGEON_WRONG_ROOM:inst_f1_aethelgard_dungeon_gate_01:...`, **`Shard B dungeons = 0`**, DB giữ nguyên `ACTIVE`, **socket hợp lệ trên Shard A không bị evict (`leftCode = null`)** khi Leader thử kết nối sai Shard B, và reconnect lại Shard A thành công. |
+| `HF3-C` | **Test C — Concurrent Cross-Shard Reconnect** | **PASS** | Restart thật `PID 2152 → 15008`; 2 thành viên reconnect đồng thời (`A → Shard A`, `B → Shard B`, `A → Shard B`, `B → floor_01_shared`) + thử lặp lại trên Shard A → toàn hệ thống chỉ có đúng **`1` Dungeon Simulation Instance (`Shard A = 1, Shard B = 0`)**, `playersOnShardA = 2` (`0` trùng), `DB runs delta = 0`, `outsiderLeak = 0`, `SESSION_REPLACED` (`leftCode = 4001`) sạch sẽ. |
+| `HF3-UNIT` | **Recovery Service Defense-in-Depth Guard** | **PASS** | Gọi trực tiếp `PartyDungeonRecoveryService.resolveParticipantReconnect()` với `roomInstanceKey` lệch trả `code = WRONG_WORLD_ROOM`, `targetRoom = inst_f1_aethelgard_dungeon_gate_01`, `restoreCalls = 0`, DB giữ nguyên `ACTIVE`. |
+| `HF3-E2E` | **2-Client Chrome GPU Auto-Reroute** | **PASS** | Restart thật `PID 15008 → 4972`; 2 tiến trình Chrome GPU khởi động từ `floor_01_shared` mặc định → `RealtimeClient` **tự động điều hướng CẢ HAI về đúng Shard A (`inst_f1_aethelgard_dungeon_gate_01`)**, xác nhận `2/2 online`, `Shard A dungeons = 1`, **`Shard B dungeons = 0`**, `0` console/page errors, lưu 2 ảnh bằng chứng (`hf3_01_*`, `hf3_02_*`). |
+
+### 13.3. Regression Toàn phần, Build/Typecheck & Graphify sau Task 020-C-HF3 (**195/195 PASS**)
+
+| Suite | Kết quả |
+| --- | --- |
+| Task 012 / 012-A & 013 (`verify-task012-013-regression.mjs`) | **6/6 PASS** |
+| Task 014-A Security & Authority (`verify-task014a-security.mjs`) | **14/14 PASS** |
+| Task 015-A WorldState & 20x Reconnect (`verify-task015a-worldstate.mjs`) | **9/9 PASS** (`20/20` reconnect `0` mesh/material leak, `0` console/page errors) |
+| Task 016 Party & Social (`verify-task016-party.mjs`) | **25/25 PASS** (4-member Party Dungeon clear, double-claim `409`, Chrome GPU `0` console/page errors) |
+| Task 017 World Expansion & Zone Transfer (`verify-task017-world.mjs`) | **23/23 PASS** (Chrome GPU `31 FPS`, `20/20` transfers `0` leak, `0` console errors) |
+| Task 018 Persistent Guild (`verify-task018-guild.mjs`) | **35/35 PASS** (Cross-room chat, concurrent races, Chrome GPU `0` console errors) |
+| Task 019-I-HF World Interaction Hardening (`verify-task019i-hf-unit.mjs`) | **15/15 PASS** |
+| Task 020-B Shared Catalog & Quest Wiring (`verify-task020b-unit-db-realtime.mjs`) | **19/19 PASS** |
+| Task 020-C Unit + DB + Realtime + Recovery (`verify-task020c-unit-db-realtime.mjs`) | **20/20 PASS** |
+| Task 020-C Chrome GPU 2-Client Browser E2E (`verify-task020c-browser.mjs`) | **6/6 PASS** (Intel UHD Graphics, `0` private leak, `0` console/page errors) |
+| Task 020-C-HF Concurrency, Party & Registry Recovery (`verify-task020c-hf.mjs`) | **13/13 PASS** |
+| Task 020-C-HF2 Persistent Party Dungeon Real-Process Recovery (`verify-task020c-hf2.mjs`) | **5/5 PASS** (`floor_01_shared`, post-Boss recovery, corrupted sessions, 2 Chrome GPU) |
+| **Task 020-C-HF3 Cross-Shard WorldRoom Affinity & Auto-Reroute (`verify-task020c-hf3.mjs`)** | **5/5 PASS** (`Shard A`/`Shard B`/`floor_01_shared`, 4 real OS restarts, 2 Chrome GPU auto-reroute) |
+| **`npm run typecheck` & `npm run build`** | **5/5 PASS** (`@infinite-realm/shared`, `database`, `api`, `realtime`, `web`; Vite `3,613` modules / `4.16s`) |
+| **Graphify (`--update --code-only`)** | `5,619` nodes, `14,723` edges, **`0` runtime import cycles** (`1` type-only `import type` có sẵn từ 020-C giữa `types.ts` ↔ `gameplayStateMachine.ts`, `0` cycle trong các file HF3), **`0` `apps/web/src` → server boundary violations** |
+
+### 13.4. Giới hạn Còn tồn tại (Known Limitations — Trung thực)
+
+1. **Single-node Colyseus Realtime (chưa có Redis / Multi-Host Cluster):** Room affinity định tuyến chính xác giữa mọi `WorldRoom` shard nằm trong cùng tiến trình Realtime; định tuyến đa máy chủ vật lý (multi-host / Redis presence) nằm ngoài phạm vi Task 020-C-HF3.
+2. **PartyManager ngoài Party Dungeon vẫn trong RAM:** Chỉ ngữ cảnh Party gắn với Party Dungeon `ACTIVE` được rehydrate từ PostgreSQL (`party_dungeon_sessions`), chưa nâng cấp thành Persistent Party toàn diện cho Overworld.
+3. **Giới hạn 1 bước redirect (`redirectDepth < 1`):** `RealtimeClient` chỉ tự động chuyển hướng tối đa 1 hop mỗi lần `connect()` để ngăn vòng lặp vô hạn nếu dữ liệu phòng gặp lỗi bất thường; khi vượt quá sẽ rơi về cơ chế backoff/báo lỗi chuẩn.
+4. **PostgreSQL Service Restart:** Các bài kiểm thử tập trung vào kill/respawn tiến trình thật của `apps/realtime` (4 lần `SIGKILL` thật), chưa thực hiện tắt/bật lại Windows service PostgreSQL 17.12.

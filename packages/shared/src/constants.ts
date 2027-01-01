@@ -144,3 +144,28 @@ export const PARTY_CONSTANTS = {
   OFFLINE_GRACE_MS: 60_000,
   LEADER_OFFLINE_TRANSFER_MS: 15_000,
 } as const;
+
+export const PARTY_DUNGEON_WRONG_ROOM_CODE = "PARTY_DUNGEON_WRONG_ROOM" as const;
+
+export function formatPartyDungeonRoomRedirectError(
+  targetInstanceKey: string,
+  simulationInstanceId: string,
+): string {
+  return `${PARTY_DUNGEON_WRONG_ROOM_CODE}:${targetInstanceKey}:${simulationInstanceId}`;
+}
+
+export function parsePartyDungeonRoomRedirectError(
+  message: string,
+): { readonly targetInstanceKey: string; readonly simulationInstanceId: string } | null {
+  const prefix = `${PARTY_DUNGEON_WRONG_ROOM_CODE}:`;
+  const idx = message.indexOf(prefix);
+  if (idx === -1) return null;
+  const tail = message.slice(idx + prefix.length).trim();
+  const firstColon = tail.indexOf(":");
+  if (firstColon <= 0) return null;
+  const targetInstanceKey = tail.slice(0, firstColon).trim();
+  const rest = tail.slice(firstColon + 1).trim();
+  const simulationInstanceId = rest.split(/\s+/)[0]?.trim() ?? "";
+  if (!targetInstanceKey || !simulationInstanceId) return null;
+  return { targetInstanceKey, simulationInstanceId };
+}
