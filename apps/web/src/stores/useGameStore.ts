@@ -15,6 +15,7 @@ import type { DungeonHUDState } from "../game/dungeon/types/Dungeon.types";
 import { ZERO_EQUIPMENT_BONUS } from "../game/equipment/config/EquipmentConfig";
 import { calculateFinalCharacterStats } from "../game/equipment/EquipmentStatsCalculator";
 import type { EquipmentHUDState, EquipmentSlotType } from "../game/equipment/types/Equipment.types";
+import type { WorldInteractionHUDState } from "../game/interaction";
 import { INVENTORY_CAPACITY } from "../game/inventory/config/ItemConfig";
 import type { InventoryHUDState, NearbyLootInfo } from "../game/inventory/types/Item.types";
 import type { ActiveDialogueSnapshot, NearbyNPCInfo } from "../game/npc/types/NPC.types";
@@ -426,6 +427,7 @@ interface GameStore {
   dungeon: DungeonHUDState;
   nearbyNpc: NearbyNPCInfo | null;
   nearbyLoot: NearbyLootInfo | null;
+  worldInteraction: WorldInteractionHUDState | null;
   activeDialogue: ActiveDialogueSnapshot | null;
   pendingZoneSpawn: ZoneId | null;
   pendingDialogueChoice: PendingDialogueChoice | null;
@@ -487,6 +489,7 @@ interface GameStore {
   setDungeon: (dungeon: DungeonHUDState) => void;
   setNearbyNpc: (nearbyNpc: NearbyNPCInfo | null) => void;
   setNearbyLoot: (nearbyLoot: NearbyLootInfo | null) => void;
+  setWorldInteraction: (state: WorldInteractionHUDState | null) => void;
   setActiveDialogue: (dialogue: ActiveDialogueSnapshot | null) => void;
   requestSpawnAtZone: (zoneId: ZoneId) => void;
   clearPendingZoneSpawn: () => void;
@@ -576,6 +579,7 @@ export const useGameStore = create<GameStore>((set) => ({
   dungeon: DEFAULT_DUNGEON_STATE,
   nearbyNpc: null,
   nearbyLoot: null,
+  worldInteraction: null,
   activeDialogue: null,
   pendingZoneSpawn: null,
   pendingDialogueChoice: null,
@@ -786,6 +790,7 @@ export const useGameStore = create<GameStore>((set) => ({
   setDungeon: (dungeon) => set({ dungeon }),
   setNearbyNpc: (nearbyNpc) => set({ nearbyNpc }),
   setNearbyLoot: (nearbyLoot) => set({ nearbyLoot }),
+  setWorldInteraction: (worldInteraction) => set({ worldInteraction }),
   setActiveDialogue: (activeDialogue) => set({ activeDialogue }),
   requestSpawnAtZone: (zoneId) => set({ pendingZoneSpawn: zoneId }),
   clearPendingZoneSpawn: () => set({ pendingZoneSpawn: null }),

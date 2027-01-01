@@ -611,3 +611,78 @@ export interface ClientGuildChatSendPayload {
 export interface ClientGuildSyncRequestPayload {
   readonly reason?: string;
 }
+
+// ==========================================
+// Task 019-I — World Interaction & Exploration DTOs
+// ==========================================
+
+export interface ClientWorldInteractStartPayload {
+  readonly interactableId: string;
+  readonly requestId: string;
+}
+
+export interface ClientWorldInteractCompletePayload {
+  readonly interactableId: string;
+  readonly requestId: string;
+}
+
+export interface ClientWorldDiscoverySyncRequestPayload {
+  readonly floorId?: string;
+}
+
+export interface ServerWorldInteractStartedDTO {
+  readonly interactableId: string;
+  readonly requestId: string;
+  readonly gatherDurationMs: number;
+  readonly startedAt: number;
+}
+
+export interface WorldInteractionRewardItemDTO {
+  readonly itemId: string;
+  readonly itemName: string;
+  readonly quantity: number;
+}
+
+export interface ServerWorldInteractResultDTO {
+  readonly eventId: string;
+  readonly interactableId: string;
+  readonly requestId: string;
+  readonly kind: string;
+  readonly state: string;
+  readonly firstDiscovery: boolean;
+  readonly expGained: number;
+  readonly goldGained: number;
+  readonly items: readonly WorldInteractionRewardItemDTO[];
+  readonly loreTitle?: string;
+  readonly loreBody?: string;
+  readonly respawnAt?: number;
+  readonly timestamp: number;
+}
+
+export interface WorldInteractableRuntimeSnapshotDTO {
+  readonly interactableId: string;
+  readonly state: "AVAILABLE" | "GATHERING" | "DEPLETED";
+  readonly respawnAt: number;
+  readonly gathererSessionId: string | null;
+}
+
+export interface WorldDiscoveryEntryDTO {
+  readonly interactableId: string;
+  readonly floorId: string;
+  readonly mapId: string;
+  readonly zoneId: string;
+  readonly kind: string;
+  readonly count: number;
+  readonly firstClaimedAt: string;
+}
+
+export interface WorldDiscoveryProgressDTO {
+  readonly floorId: string;
+  readonly discoveredIds: readonly string[];
+  readonly openedChestIds: readonly string[];
+  readonly gatheredResourceCounts: Readonly<Record<string, number>>;
+  readonly entries: readonly WorldDiscoveryEntryDTO[];
+  readonly totalInteractables: number;
+  readonly discoveredCount: number;
+  readonly completionPercent: number;
+}

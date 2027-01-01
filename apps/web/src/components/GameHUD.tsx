@@ -71,6 +71,7 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
   const clearAuthSession = useGameStore((state) => state.clearAuthSession);
   const nearbyNpc = useGameStore((state) => state.nearbyNpc);
   const nearbyLoot = useGameStore((state) => state.nearbyLoot);
+  const worldInteraction = useGameStore((state) => state.worldInteraction);
   const activeDialogue = useGameStore((state) => state.activeDialogue);
 
   const keys = telemetry.activeKeys;
@@ -687,6 +688,189 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
             </div>
           ))}
         </aside>
+      ) : null}
+
+      {/* Task 019-I: World Exploration Completion Pill */}
+      {worldInteraction && worldInteraction.discovery.totalInteractables > 0 && !dungeon.isInDungeon ? (
+        <div
+          data-testid="world-exploration-badge"
+          style={{
+            position: "fixed",
+            top: 64,
+            right: 16,
+            zIndex: 25,
+            padding: "6px 12px",
+            borderRadius: 10,
+            background: "rgba(15, 23, 42, 0.82)",
+            border: "1px solid rgba(56, 189, 248, 0.35)",
+            color: "#e2e8f0",
+            fontSize: 12,
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            pointerEvents: "none",
+          }}
+        >
+          <span style={{ color: "#38bdf8", fontWeight: 700 }}>Khám phá Tầng 1</span>
+          <span>
+            {worldInteraction.discovery.discoveredCount}/{worldInteraction.discovery.totalInteractables} (
+            {worldInteraction.discovery.completionPercent}%)
+          </span>
+        </div>
+      ) : null}
+
+      {/* Task 019-I: Nearby World Interactable Prompt */}
+      {worldInteraction?.nearby &&
+      !worldInteraction.gathering &&
+      !worldInteraction.activeLore &&
+      !nearbyNpc &&
+      !nearbyLoot &&
+      !activeDialogue ? (
+        <div
+          data-testid="world-interact-prompt"
+          style={{
+            position: "fixed",
+            bottom: 148,
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 35,
+            padding: "10px 18px",
+            borderRadius: 12,
+            background: "rgba(12, 18, 34, 0.92)",
+            border: `1px solid ${worldInteraction.nearby.canInteract ? "rgba(250, 204, 21, 0.72)" : "rgba(148, 163, 184, 0.45)"}`,
+            color: "#f8fafc",
+            textAlign: "center",
+            boxShadow: "0 8px 24px rgba(0, 0, 0, 0.45)",
+            pointerEvents: "none",
+          }}
+        >
+          <div style={{ fontSize: 14, fontWeight: 700, color: "#fef08a" }}>
+            {worldInteraction.nearby.name}
+          </div>
+          <div style={{ fontSize: 11, color: "#94a3b8", marginBottom: 4 }}>
+            {worldInteraction.nearby.subtitle}
+          </div>
+          <div style={{ fontSize: 12, fontWeight: 600, color: worldInteraction.nearby.canInteract ? "#4ade80" : "#cbd5e1" }}>
+            {worldInteraction.nearby.promptText}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Task 019-I: Gathering Progress Bar */}
+      {worldInteraction?.gathering ? (
+        <div
+          data-testid="world-gather-bar"
+          style={{
+            position: "fixed",
+            bottom: 156,
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 40,
+            width: 260,
+            padding: "10px 14px",
+            borderRadius: 12,
+            background: "rgba(12, 18, 34, 0.94)",
+            border: "1px solid rgba(56, 189, 248, 0.7)",
+            color: "#f8fafc",
+            pointerEvents: "none",
+          }}
+        >
+          <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>
+            {worldInteraction.gathering.promptAction}: {worldInteraction.gathering.name}
+          </div>
+          <div style={{ height: 8, borderRadius: 6, background: "rgba(148, 163, 184, 0.25)", overflow: "hidden" }}>
+            <div
+              style={{
+                width: `${Math.round(worldInteraction.gathering.progress * 100)}%`,
+                height: "100%",
+                background: "linear-gradient(90deg, #38bdf8, #4ade80)",
+              }}
+            />
+          </div>
+        </div>
+      ) : null}
+
+      {/* Task 019-I: Reward / Discovery Toast */}
+      {worldInteraction?.toast ? (
+        <div
+          data-testid="world-interact-toast"
+          style={{
+            position: "fixed",
+            top: 112,
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 45,
+            padding: "10px 18px",
+            borderRadius: 12,
+            background: "rgba(15, 23, 42, 0.94)",
+            border:
+              worldInteraction.toast.tone === "warning"
+                ? "1px solid rgba(251, 191, 36, 0.75)"
+                : "1px solid rgba(74, 222, 128, 0.75)",
+            color: "#f8fafc",
+            textAlign: "center",
+            boxShadow: "0 10px 28px rgba(0,0,0,0.5)",
+            pointerEvents: "none",
+          }}
+        >
+          <div style={{ fontSize: 13, fontWeight: 700, color: worldInteraction.toast.tone === "warning" ? "#fde047" : "#86efac" }}>
+            {worldInteraction.toast.title}
+          </div>
+          <div style={{ fontSize: 12, color: "#e2e8f0" }}>{worldInteraction.toast.detail}</div>
+        </div>
+      ) : null}
+
+      {/* Task 019-I: Exploration Lore Modal */}
+      {worldInteraction?.activeLore ? (
+        <div
+          data-testid="world-lore-modal"
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 55,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            background: "rgba(2, 6, 23, 0.62)",
+            pointerEvents: "auto",
+          }}
+        >
+          <div
+            style={{
+              maxWidth: 460,
+              width: "90%",
+              padding: "20px 24px",
+              borderRadius: 16,
+              background: "rgba(15, 23, 42, 0.97)",
+              border: "1px solid rgba(56, 189, 248, 0.65)",
+              color: "#f8fafc",
+              boxShadow: "0 16px 48px rgba(0,0,0,0.65)",
+            }}
+          >
+            <div style={{ fontSize: 11, color: "#38bdf8", textTransform: "uppercase", letterSpacing: 1 }}>
+              {worldInteraction.activeLore.subtitle}
+            </div>
+            <h3 style={{ margin: "6px 0 10px", fontSize: 18, color: "#fef08a" }}>
+              {worldInteraction.activeLore.title}
+            </h3>
+            <p style={{ margin: "0 0 14px", fontSize: 14, lineHeight: 1.6, color: "#cbd5e1" }}>
+              {worldInteraction.activeLore.body}
+            </p>
+            <div style={{ fontSize: 12, color: "#86efac", marginBottom: 14 }}>
+              +{worldInteraction.activeLore.expGained} EXP · +{worldInteraction.activeLore.goldGained} Gold
+            </div>
+            <button
+              type="button"
+              data-testid="world-lore-close"
+              className="btn btn-primary"
+              onClick={() => {
+                (window as unknown as { __IRO_ENGINE__?: { closeWorldLoreModal?: () => void } }).__IRO_ENGINE__?.closeWorldLoreModal?.();
+              }}
+            >
+              Đóng
+            </button>
+          </div>
+        </div>
       ) : null}
 
       {/* Bottom-Center: 4-Slot Skill Hotbar & Active Buff / Feedback */}

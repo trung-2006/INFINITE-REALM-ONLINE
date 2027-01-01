@@ -21,6 +21,9 @@ import {
   type ClientPartyTravelRequestPayload,
   type ClientPartyTravelRespondPayload,
   type ClientSkillIntentPayload,
+  type ClientWorldDiscoverySyncRequestPayload,
+  type ClientWorldInteractCompletePayload,
+  type ClientWorldInteractStartPayload,
   type GuildChatMessageDTO,
   type GuildPresenceSyncDTO,
   type GuildRealtimeEventDTO,
@@ -38,6 +41,10 @@ import {
   type ServerPartyTravelResolvedDTO,
   type ServerRejectEventDTO,
   type ServerSkillCastEventDTO,
+  type ServerWorldInteractResultDTO,
+  type ServerWorldInteractStartedDTO,
+  type WorldDiscoveryProgressDTO,
+  type WorldInteractableRuntimeSnapshotDTO,
 } from "@infinite-realm/shared";
 import {
   WorldStateAdapter,
@@ -120,6 +127,10 @@ export interface RealtimeClientCallbacks {
   readonly onGuildPresenceSync?: (sync: GuildPresenceSyncDTO) => void;
   readonly onGuildChatMessage?: (message: GuildChatMessageDTO) => void;
   readonly onGuildEvent?: (event: GuildRealtimeEventDTO) => void;
+  readonly onWorldInteractStarted?: (dto: ServerWorldInteractStartedDTO) => void;
+  readonly onWorldInteractResult?: (dto: ServerWorldInteractResultDTO) => void;
+  readonly onWorldDiscoverySync?: (progress: WorldDiscoveryProgressDTO) => void;
+  readonly onWorldInteractableState?: (nodes: readonly WorldInteractableRuntimeSnapshotDTO[]) => void;
 }
 
 /**
@@ -409,6 +420,27 @@ export class RealtimeClient {
     this.room.send(CLIENT_MESSAGE_TYPES.NPC_INTERACT, payload);
   }
 
+  public sendWorldInteractStart(interactableId: string, requestId: string): boolean {
+    if (!this.isOnline() || !this.room) return false;
+    const payload: ClientWorldInteractStartPayload = { interactableId, requestId };
+    this.room.send(CLIENT_MESSAGE_TYPES.WORLD_INTERACT_START, payload);
+    return true;
+  }
+
+  public sendWorldInteractComplete(interactableId: string, requestId: string): boolean {
+    if (!this.isOnline() || !this.room) return false;
+    const payload: ClientWorldInteractCompletePayload = { interactableId, requestId };
+    this.room.send(CLIENT_MESSAGE_TYPES.WORLD_INTERACT_COMPLETE, payload);
+    return true;
+  }
+
+  public requestWorldDiscoverySync(floorId = "floor_01"): boolean {
+    if (!this.isOnline() || !this.room) return false;
+    const payload: ClientWorldDiscoverySyncRequestPayload = { floorId };
+    this.room.send(CLIENT_MESSAGE_TYPES.WORLD_DISCOVERY_SYNC_REQUEST, payload);
+    return true;
+  }
+
   public sendDungeonEnter(dungeonId: string): void {
     if (!this.isOnline() || !this.room) return;
     const payload: ClientDungeonEnterPayload = { dungeonId };
@@ -658,6 +690,34 @@ export class RealtimeClient {
     room.onMessage(SERVER_EVENT_TYPES.GUILD_EVENT, (payload: GuildRealtimeEventDTO) => {
       this.callbacks.onGuildEvent?.(payload);
     });
+
+    // Task 019-I — World Interaction & Exploration Events
+    room.onMessage(
+      SERVER_EVENT_TYPES.WORLD_INTERACT_STARTED,
+      (payload: ServerWorldInteractStartedDTO) => {
+        this.callbacks.onWorldInteractStarted?.(payload);
+      },
+    );
+    room.onMessage(
+      SERVER_EVENT_TYPES.WORLD_INTERACT_RESULT,
+      (payload: ServerWorldInteractResultDTO) => {
+        this.callbacks.onWorldInteractResult?.(payload);
+      },
+    );
+    room.onMessage(
+      SERVER_EVENT_TYPES.WORLD_DISCOVERY_SYNC,
+      (payload: WorldDiscoveryProgressDTO) => {
+        this.callbacks.onWorldDiscoverySync?.(payload);
+      },
+    );
+    room.onMessage(
+      SERVER_EVENT_TYPES.WORLD_INTERACTABLE_STATE,
+      (payload: { nodes?: WorldInteractableRuntimeSnapshotDTO[] }) => {
+        if (Array.isArray(payload?.nodes)) {
+          this.callbacks.onWorldInteractableState?.(payload.nodes);
+        }
+      },
+    );
 
     room.onLeave((code) => {
       if (this.disposed || this.room !== room) return;

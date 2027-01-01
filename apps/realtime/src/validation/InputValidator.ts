@@ -18,6 +18,9 @@ import type {
   ClientPartyTravelRequestPayload,
   ClientPartyTravelRespondPayload,
   ClientSkillIntentPayload,
+  ClientWorldDiscoverySyncRequestPayload,
+  ClientWorldInteractCompletePayload,
+  ClientWorldInteractStartPayload,
 } from "@infinite-realm/shared";
 
 /**
@@ -152,6 +155,26 @@ const guildChatSendSchema = z
 const guildSyncRequestSchema = z
   .object({
     reason: z.string().min(1).max(64).optional(),
+  })
+  .strict();
+
+const worldInteractStartSchema = z
+  .object({
+    interactableId: z.string().min(1).max(96),
+    requestId: z.string().min(4).max(96),
+  })
+  .strict();
+
+const worldInteractCompleteSchema = z
+  .object({
+    interactableId: z.string().min(1).max(96),
+    requestId: z.string().min(4).max(96),
+  })
+  .strict();
+
+const worldDiscoverySyncRequestSchema = z
+  .object({
+    floorId: z.string().min(1).max(32).optional(),
   })
   .strict();
 
@@ -568,6 +591,57 @@ export class InputValidator {
         code: "INVALID_GUILD_SYNC",
         message: "Yêu cầu đồng bộ Guild không hợp lệ.",
       };
+    }
+    return { ok: true, data: parsed.data };
+  }
+
+  public validateWorldInteractStart(raw: unknown): ValidationResult<ClientWorldInteractStartPayload> {
+    const forbidden = detectForbiddenPayloadKey(raw);
+    if (forbidden) {
+      return {
+        ok: false,
+        code: "FORBIDDEN_CLIENT_FIELD",
+        message: `Client không được giả mạo trường "${forbidden}" trong world_interact_start.`,
+      };
+    }
+    const parsed = worldInteractStartSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, code: "INVALID_WORLD_INTERACT", message: "Yêu cầu bắt đầu tương tác không hợp lệ." };
+    }
+    return { ok: true, data: parsed.data };
+  }
+
+  public validateWorldInteractComplete(raw: unknown): ValidationResult<ClientWorldInteractCompletePayload> {
+    const forbidden = detectForbiddenPayloadKey(raw);
+    if (forbidden) {
+      return {
+        ok: false,
+        code: "FORBIDDEN_CLIENT_FIELD",
+        message: `Client không được giả mạo trường "${forbidden}" trong world_interact_complete.`,
+      };
+    }
+    const parsed = worldInteractCompleteSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, code: "INVALID_WORLD_INTERACT", message: "Yêu cầu hoàn tất tương tác không hợp lệ." };
+    }
+    return { ok: true, data: parsed.data };
+  }
+
+  public validateWorldDiscoverySyncRequest(
+    raw: unknown,
+  ): ValidationResult<ClientWorldDiscoverySyncRequestPayload> {
+    const normalized = raw === undefined || raw === null ? {} : raw;
+    const forbidden = detectForbiddenPayloadKey(normalized);
+    if (forbidden) {
+      return {
+        ok: false,
+        code: "FORBIDDEN_CLIENT_FIELD",
+        message: `Client không được giả mạo trường "${forbidden}" trong world_discovery_sync_request.`,
+      };
+    }
+    const parsed = worldDiscoverySyncRequestSchema.safeParse(normalized);
+    if (!parsed.success) {
+      return { ok: false, code: "INVALID_DISCOVERY_SYNC", message: "Yêu cầu đồng bộ khám phá không hợp lệ." };
     }
     return { ok: true, data: parsed.data };
   }

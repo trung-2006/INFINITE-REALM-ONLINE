@@ -45,6 +45,7 @@ export function GameCanvas() {
   const clearPendingGuildCommand = useGameStore((state) => state.clearPendingGuildCommand);
   const setNearbyNpc = useGameStore((state) => state.setNearbyNpc);
   const setNearbyLoot = useGameStore((state) => state.setNearbyLoot);
+  const setWorldInteraction = useGameStore((state) => state.setWorldInteraction);
   const setActiveDialogue = useGameStore((state) => state.setActiveDialogue);
   const mouseSensitivity = useGameStore((state) => state.mouseSensitivity);
   const pendingZoneSpawn = useGameStore((state) => state.pendingZoneSpawn);
@@ -162,6 +163,9 @@ export function GameCanvas() {
           },
           onNearbyLootChange: (nearbyLoot) => {
             setNearbyLoot(nearbyLoot);
+          },
+          onWorldInteractionChange: (state) => {
+            setWorldInteraction(state);
           },
           onDialogueChange: (dialogue) => {
             setActiveDialogue(dialogue);

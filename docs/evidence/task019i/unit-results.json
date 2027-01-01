@@ -1,0 +1,65 @@
+{
+  "timestamp": "2027-01-01T02:53:41.174Z",
+  "results": [
+    {
+      "id": "WI01",
+      "name": "Interaction detector selects higher-priority actionable target, respects distance & LOS",
+      "pass": true,
+      "detail": "picked=int_f1_city_chest_common_01(prio=90), losBlocked=null, far=null"
+    },
+    {
+      "id": "WI02",
+      "name": "Server rejects out-of-range interaction and accepts valid proximity",
+      "pass": true,
+      "detail": "far=INTERACT_OUT_OF_RANGE, near=true"
+    },
+    {
+      "id": "WI03",
+      "name": "Server enforces interaction cooldown & blocks replayed requestId",
+      "pass": true,
+      "detail": "first=true, replay=DUPLICATE_REQUEST, cooldown=INTERACT_COOLDOWN"
+    },
+    {
+      "id": "WI04",
+      "name": "Resource gathering validates duration, depletes node & rolls server material reward",
+      "pass": true,
+      "detail": "early=GATHER_TOO_EARLY, items=[{\"itemId\":\"item_aethelgard_timber\",\"itemName\":\"Aethelgard Timber\",\"quantity\":2}]"
+    },
+    {
+      "id": "WI05",
+      "name": "Depleted resource rejects gathering until respawn tick restores AVAILABLE",
+      "pass": true,
+      "detail": "depleted=INTERACTABLE_DEPLETED, respawned=1, after=true"
+    },
+    {
+      "id": "WI06",
+      "name": "Exploration point grants lore + discovery progress once and blocks duplicate claims",
+      "pass": true,
+      "detail": "discovered=1/16 (6%), dup=ALREADY_DISCOVERED"
+    },
+    {
+      "id": "WI07",
+      "name": "Treasure chest rolls server loot table once and blocks duplicate opening",
+      "pass": true,
+      "detail": "gold=90, items=2, dup=CHEST_ALREADY_OPENED"
+    },
+    {
+      "id": "WI08",
+      "name": "Two players contesting the same resource node yield strictly 1 reward (0 duplication)",
+      "pass": true,
+      "detail": "p1=true, p2During=INTERACTABLE_BUSY, p2After=INTERACTABLE_DEPLETED"
+    },
+    {
+      "id": "WI09",
+      "name": "InputValidator strictly rejects forged reward/item fields from client",
+      "pass": true,
+      "detail": "forgedGold=FORBIDDEN_CLIENT_FIELD, forgedItem=FORBIDDEN_CLIENT_FIELD, valid=true"
+    },
+    {
+      "id": "WI10",
+      "name": "Zero circular imports across client World Interaction modules",
+      "pass": true,
+      "detail": "modules=6, hasCycle=false"
+    }
+  ]
+}

@@ -59,6 +59,10 @@ export const CLIENT_MESSAGE_TYPES = {
   GUILD_CHAT_SEND: "guild_chat_send",
   // Task 019-B — Server-Authoritative Visual Equipment Sync (reads strictly from PostgreSQL)
   EQUIPMENT_SYNC_REQUEST: "equipment_sync_request",
+  // Task 019-I — World Interaction & Exploration System
+  WORLD_INTERACT_START: "world_interact_start",
+  WORLD_INTERACT_COMPLETE: "world_interact_complete",
+  WORLD_DISCOVERY_SYNC_REQUEST: "world_discovery_sync_request",
 } as const;
 
 export const SERVER_EVENT_TYPES = {
@@ -88,6 +92,11 @@ export const SERVER_EVENT_TYPES = {
   GUILD_PRESENCE_SYNC: "guild_presence_sync",
   GUILD_CHAT_MESSAGE: "guild_chat_message",
   GUILD_EVENT: "guild_event",
+  // Task 019-I — World Interaction & Exploration Events
+  WORLD_INTERACT_STARTED: "world_interact_started",
+  WORLD_INTERACT_RESULT: "world_interact_result",
+  WORLD_DISCOVERY_SYNC: "world_discovery_sync",
+  WORLD_INTERACTABLE_STATE: "world_interactable_state",
 } as const;
 
 export const GUILD_CONSTANTS = {

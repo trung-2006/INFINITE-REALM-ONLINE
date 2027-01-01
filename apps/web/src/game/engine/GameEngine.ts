@@ -67,6 +67,10 @@ import {
   type NetworkStatusSnapshot,
 } from "../network/RealtimeClient";
 import { WorldStateRenderer } from "../network/WorldStateRenderer";
+import {
+  WorldInteractionService,
+  type WorldInteractionHUDState,
+} from "../interaction";
 
 export interface GameEngineCallbacks {
   readonly onReady?: (
@@ -98,6 +102,7 @@ export interface GameEngineCallbacks {
   readonly onGuildOpenChange?: (open: boolean) => void;
   readonly onNearbyNpcChange?: (nearbyNpc: NearbyNPCInfo | null) => void;
   readonly onNearbyLootChange?: (nearbyLoot: NearbyLootInfo | null) => void;
+  readonly onWorldInteractionChange?: (state: WorldInteractionHUDState) => void;
   readonly onDialogueChange?: (dialogue: ActiveDialogueSnapshot | null) => void;
   readonly onPartyStateChange?: (party: PartySnapshotDTO | null) => void;
   readonly onPartyInvitationReceived?: (invitation: PartyInvitationDTO) => void;
@@ -150,6 +155,7 @@ export class GameEngine {
   private readonly realtimeClient: RealtimeClient;
   private readonly predictionReconciler: PredictionReconciler;
   private readonly worldStateRenderer: WorldStateRenderer;
+  private readonly worldInteractionService: WorldInteractionService;
   private readonly callbacks: GameEngineCallbacks;
   private readonly persistedCharacterId: string | null;
   private readonly authToken: string | null;
@@ -197,6 +203,7 @@ export class GameEngine {
   private unsubscribeEquipment: (() => void) | null = null;
   private unsubscribeQuest: (() => void) | null = null;
   private unsubscribeDungeon: (() => void) | null = null;
+  private unsubscribeMapLoaded: (() => void) | null = null;
 
   private readonly handleResize = (): void => {
     if (!this.isDisposed) {
@@ -420,6 +427,7 @@ export class GameEngine {
       },
       onServerReject: (ev) => {
         if (this.isDisposed) return;
+        this.worldInteractionService?.handleServerReject(ev.code, ev.message);
         if (ev.code !== "STALE_OR_REPLAYED_INPUT_SEQ") {
           this.combatManager.pushSystemEvent(`[Server] ${ev.message}`);
         }
@@ -486,6 +494,22 @@ export class GameEngine {
       onPartyTravelResolved: (resolved) => {
         if (this.isDisposed) return;
         this.callbacks.onPartyTravelResolved?.(resolved);
+      },
+      onWorldInteractStarted: (dto) => {
+        if (this.isDisposed) return;
+        this.worldInteractionService?.handleServerInteractStarted(dto);
+      },
+      onWorldInteractResult: (dto) => {
+        if (this.isDisposed) return;
+        this.worldInteractionService?.handleServerInteractResult(dto);
+      },
+      onWorldDiscoverySync: (progress) => {
+        if (this.isDisposed) return;
+        this.worldInteractionService?.handleServerDiscoverySync(progress);
+      },
+      onWorldInteractableState: (nodes) => {
+        if (this.isDisposed) return;
+        this.worldInteractionService?.handleServerNodeStates(nodes);
       },
     });
 
@@ -606,6 +630,53 @@ export class GameEngine {
       this.worldManager.getShadowGenerator(),
       this.assetLoader,
     );
+
+    this.worldInteractionService = new WorldInteractionService(
+      this.scene,
+      this.physics,
+      {
+        isOnline: () => this.onlineSessionExpected && this.realtimeClient.isOnline(),
+        sendWorldInteractStart: (id, reqId) =>
+          this.realtimeClient.sendWorldInteractStart(id, reqId),
+        sendWorldInteractComplete: (id, reqId) =>
+          this.realtimeClient.sendWorldInteractComplete(id, reqId),
+        requestWorldDiscoverySync: (floorId) =>
+          this.realtimeClient.requestWorldDiscoverySync(floorId),
+      },
+      {
+        onGrantOfflineRewards: (res) => {
+          if (res.expGained > 0) this.progressionManager.grantExp(res.expGained);
+          if (res.goldGained > 0) this.inventoryManager.addGold(res.goldGained);
+          for (const it of res.items) {
+            this.inventoryManager.addItem(it.itemId, it.quantity, true, true);
+          }
+        },
+        onOnlineRewardConfirmed: (res) => {
+          const itemStr = res.items.map((i) => `${i.itemName} ×${i.quantity}`).join(", ");
+          const summary = [
+            res.expGained > 0 ? `+${res.expGained} EXP` : "",
+            res.goldGained > 0 ? `+${res.goldGained} Gold` : "",
+            itemStr,
+          ]
+            .filter(Boolean)
+            .join(" · ");
+          if (summary) {
+            this.combatManager.pushSystemEvent(`[Khám phá] ${summary}`);
+          }
+          this.scheduleAuthoritativeBackendRefresh();
+        },
+      },
+    );
+    this.worldInteractionService.loadForMap(
+      worldConfig.defaultMapId,
+      this.worldManager.getTerrainBuilder()?.heightProvider,
+    );
+    this.unsubscribeMapLoaded = this.worldManager.onMapLoaded((runtime) => {
+      this.worldInteractionService.loadForMap(
+        runtime.config.id,
+        runtime.terrain?.heightProvider,
+      );
+    });
     // Task 019-B: Asynchronously swap local PlayerCharacter to the production Anime 3D Swordsman GLB
     // while keeping ProceduralAnimeCharacterModel intact as instant zero-latency fallback.
     void this.upgradeLocalPlayerToAnimeGltf();
@@ -887,7 +958,7 @@ export class GameEngine {
               }
             } else if (this.lastTelemetry?.nearbyInteraction?.id === "dungeon_floor_01_portal") {
               this.onlineDungeonEntryOpen = true;
-            } else {
+            } else if (!this.worldInteractionService.tryInteractNearest()) {
               const portal = this.findNearbyTransitionPortal();
               if (portal) {
                 this.realtimeClient.sendMapTransitionRequest(portal.id);
@@ -904,6 +975,8 @@ export class GameEngine {
               }
             } else if (this.lastTelemetry?.nearbyInteraction?.id === "dungeon_floor_01_portal") {
               this.dungeonManager.openEntryPanel();
+            } else {
+              this.worldInteractionService.tryInteractNearest();
             }
           }
         }
@@ -927,6 +1000,13 @@ export class GameEngine {
         this.lastNearbyLootKey = nextLootKey;
         this.callbacks.onNearbyLootChange?.(nearbyLoot);
       }
+
+      this.worldInteractionService.update(
+        preMovePos.x,
+        preMovePos.z,
+        this.elapsedSeconds,
+        this.npcDialogueManager.isDialogueOpen() || anyModalPanelOpen || Boolean(nearbyNpc) || Boolean(nearbyLoot),
+      );
 
       // 4. Handle Player Normal Attack (Left Click / F) & Active Skills (1–4)
       const isActionBlocked =
@@ -1175,6 +1255,7 @@ export class GameEngine {
         this.callbacks.onTelemetry?.(telemetry);
         this.callbacks.onCombatChange?.(combatHudSnapshot);
         this.callbacks.onSkillsChange?.(this.skillManager.getHUDState());
+        this.callbacks.onWorldInteractionChange?.(this.worldInteractionService.getHUDState());
         if (this.slowHudAccumulator >= 0.5) {
           this.slowHudAccumulator = 0;
           this.callbacks.onInventoryChange?.(this.inventoryManager.getInventorySnapshot());
@@ -2133,6 +2214,18 @@ export class GameEngine {
     return this.worldManager.isAtmosphereIndoorOverride();
   }
 
+  public getWorldInteractionDiagnostics(): Record<string, unknown> {
+    return this.worldInteractionService.getDiagnostics();
+  }
+
+  public triggerNearestWorldInteract(): boolean {
+    return this.worldInteractionService.tryInteractNearest();
+  }
+
+  public closeWorldLoreModal(): void {
+    this.worldInteractionService.closeLoreModal();
+  }
+
   public setAtmosphereAudioVolume(volume: number): void {
     this.worldManager.getAtmosphereBuilder()?.setAudioVolume(volume);
   }
@@ -2237,6 +2330,9 @@ export class GameEngine {
     this.unsubscribeQuest = null;
     this.unsubscribeDungeon?.();
     this.unsubscribeDungeon = null;
+    this.unsubscribeMapLoaded?.();
+    this.unsubscribeMapLoaded = null;
+    this.worldInteractionService.dispose();
     if (this.backendRefreshTimer) {
       clearTimeout(this.backendRefreshTimer);
       this.backendRefreshTimer = null;

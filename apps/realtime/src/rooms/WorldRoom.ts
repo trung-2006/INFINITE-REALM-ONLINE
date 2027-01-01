@@ -3,6 +3,7 @@ import { prisma } from "@infinite-realm/database";
 import {
   CLIENT_MESSAGE_TYPES,
   getZoneDefinition,
+  isOneTimeWorldInteractable,
   normalizeZoneKey,
   REALTIME_ROOM_NAME,
   SERVER_EVENT_TYPES,
@@ -32,6 +33,8 @@ import {
 } from "../schema/WorldState.js";
 import { GameSimulation } from "../simulation/GameSimulation.js";
 import { SimulationClock } from "../simulation/SimulationClock.js";
+import { WorldInteractionSimulation } from "../simulation/WorldInteractionSimulation.js";
+import { applySimExpGain } from "../config/WorldSimulationConfig.js";
 import { InputValidator } from "../validation/InputValidator.js";
 import { MessageRateLimiter } from "../validation/RateLimiter.js";
 import { sharedMapInstanceManager } from "../world/MapInstanceManager.js";
@@ -74,6 +77,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
 
   private eventBus!: GameplayEventBus;
   private simulation!: GameSimulation;
+  private worldInteractionSim!: WorldInteractionSimulation;
   private simClock!: SimulationClock;
   private validator!: InputValidator;
   private rateLimiter!: MessageRateLimiter;
@@ -133,6 +137,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       instanceKey: this.instanceKey,
       zoneKey: this.isSharedOverworld ? null : this.zoneKey,
     });
+    this.worldInteractionSim = new WorldInteractionSimulation(state.mapId, instanceRec.floorId);
     this.simClock = new SimulationClock(REALTIME_ENV.TICK_HZ);
     this.validator = new InputValidator();
     this.rateLimiter = new MessageRateLimiter();
@@ -187,6 +192,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (this.partyTickAccumulatorMs >= 500) {
         this.partyTickAccumulatorMs = 0;
         this.processPartyMaintenanceTick();
+        const changedNodes = this.worldInteractionSim.tick(Date.now());
+        if (changedNodes.length > 0) {
+          this.broadcast(SERVER_EVENT_TYPES.WORLD_INTERACTABLE_STATE, { nodes: changedNodes });
+        }
       }
     }, Math.round(1000 / REALTIME_ENV.TICK_HZ));
 
@@ -359,6 +368,40 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         console.warn("[realtime] Guild presence load failed:", err instanceof Error ? err.message : String(err));
       });
 
+      // Task 019-I: Hydrate persisted World Exploration & Discovery state from PostgreSQL
+      void prisma.playerWorldDiscovery
+        .findMany({
+          where: { characterId: simPlayer.characterId },
+          orderBy: { firstClaimedAt: "asc" },
+        })
+        .then((rows) => {
+          this.worldInteractionSim.hydrateCharacterDiscoveries(
+            simPlayer.characterId,
+            rows.map((r) => ({
+              interactableId: r.interactableId,
+              floorId: r.floorId,
+              mapId: r.mapId,
+              zoneId: r.zoneId,
+              kind: r.kind,
+              count: r.count,
+              firstClaimedAt: r.firstClaimedAt.toISOString(),
+            })),
+          );
+          client.send(
+            SERVER_EVENT_TYPES.WORLD_DISCOVERY_SYNC,
+            this.worldInteractionSim.getDiscoveryProgress(simPlayer.characterId),
+          );
+          client.send(SERVER_EVENT_TYPES.WORLD_INTERACTABLE_STATE, {
+            nodes: this.worldInteractionSim.getAllNodeSnapshots(),
+          });
+        })
+        .catch((err) => {
+          console.warn(
+            "[realtime] World discovery hydration failed:",
+            err instanceof Error ? err.message : String(err),
+          );
+        });
+
       console.log(
         `[realtime] Authenticated player joined: ${simPlayer.name} (char=${simPlayer.characterId.slice(0, 8)}, instance=${this.instanceKey}, transfer=${Boolean(consumedTransfer)})`,
       );
@@ -404,6 +447,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     }
 
     // Save checkpoint immediately on disconnect (skip if already transferred to destination room!)
+    const releasedNode = this.worldInteractionSim.removeSession(client.sessionId);
+    if (releasedNode) {
+      this.broadcast(SERVER_EVENT_TYPES.WORLD_INTERACTABLE_STATE, { nodes: [releasedNode] });
+    }
     player.pendingInput = null;
     player.vx = 0;
     player.vz = 0;
@@ -643,6 +690,148 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       if (!res.ok) {
         this.rejectClient(client, res.code, res.message);
       }
+    });
+
+    // 5b. Task 019-I: Server-authoritative World Interaction & Exploration (Gather / Explore / Chest)
+    this.onMessage(CLIENT_MESSAGE_TYPES.WORLD_INTERACT_START, (client, raw) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.WORLD_INTERACT_START)) {
+        this.rejectClient(client, "RATE_LIMITED", "Thao tác tương tác thế giới quá nhanh.");
+        return;
+      }
+      const parsed = this.validator.validateWorldInteractStart(raw);
+      if (!parsed.ok) {
+        this.rejectClient(client, parsed.code, parsed.message);
+        return;
+      }
+      const player = this.simulation.players.get(client.sessionId);
+      if (!player) {
+        this.rejectClient(client, "PLAYER_NOT_FOUND", "Không tìm thấy người chơi.");
+        return;
+      }
+      const outcome = this.worldInteractionSim.startInteraction({
+        sessionId: client.sessionId,
+        characterId: player.characterId || client.sessionId,
+        playerX: player.x,
+        playerZ: player.z,
+        playerAlive: !player.isDead,
+        interactableId: parsed.data.interactableId,
+        requestId: parsed.data.requestId,
+      });
+      if (!outcome.ok) {
+        this.rejectClient(client, outcome.code, outcome.message);
+        return;
+      }
+      client.send(SERVER_EVENT_TYPES.WORLD_INTERACT_STARTED, outcome.started);
+      if (outcome.nodeSnapshot) {
+        this.broadcast(SERVER_EVENT_TYPES.WORLD_INTERACTABLE_STATE, { nodes: [outcome.nodeSnapshot] });
+      }
+    });
+
+    this.onMessage(CLIENT_MESSAGE_TYPES.WORLD_INTERACT_COMPLETE, (client, raw) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.WORLD_INTERACT_COMPLETE)) {
+        this.rejectClient(client, "RATE_LIMITED", "Hoàn tất tương tác quá nhanh.");
+        return;
+      }
+      const parsed = this.validator.validateWorldInteractComplete(raw);
+      if (!parsed.ok) {
+        this.rejectClient(client, parsed.code, parsed.message);
+        return;
+      }
+      const player = this.simulation.players.get(client.sessionId);
+      if (!player) {
+        this.rejectClient(client, "PLAYER_NOT_FOUND", "Không tìm thấy người chơi.");
+        return;
+      }
+      const charKey = player.characterId || client.sessionId;
+      const outcome = this.worldInteractionSim.completeInteraction({
+        sessionId: client.sessionId,
+        characterId: charKey,
+        playerX: player.x,
+        playerZ: player.z,
+        playerAlive: !player.isDead,
+        interactableId: parsed.data.interactableId,
+        requestId: parsed.data.requestId,
+      });
+      if (!outcome.ok) {
+        this.rejectClient(client, outcome.code, outcome.message);
+        return;
+      }
+
+      if (outcome.result.expGained > 0) {
+        const nextProg = applySimExpGain(
+          player.level,
+          player.exp,
+          player.attributePoints,
+          outcome.result.expGained,
+        );
+        player.level = nextProg.level;
+        player.exp = nextProg.exp;
+        player.attributePoints = nextProg.attributePoints;
+      }
+      if (outcome.result.goldGained > 0) {
+        player.gold += outcome.result.goldGained;
+      }
+
+      client.send(SERVER_EVENT_TYPES.WORLD_INTERACT_RESULT, outcome.result);
+      client.send(
+        SERVER_EVENT_TYPES.WORLD_DISCOVERY_SYNC,
+        this.worldInteractionSim.getDiscoveryProgress(charKey),
+      );
+      if (outcome.nodeSnapshot) {
+        this.broadcast(SERVER_EVENT_TYPES.WORLD_INTERACTABLE_STATE, { nodes: [outcome.nodeSnapshot] });
+      }
+
+      if (player.authenticated && player.characterId) {
+        const ctx = createRealtimeTrustedContext(
+          "COLYSEUS_WORLD_ROOM",
+          this.roomId,
+          outcome.result.eventId,
+        );
+        this.persistenceQueue.enqueue(player.characterId, {
+          eventId: ctx.eventId,
+          label: `WORLD_INTERACT:${outcome.definition.id}`,
+          execute: () =>
+            this.sink.persistWorldInteractionReward(ctx, {
+              characterId: player.characterId,
+              floorId: outcome.definition.floorId,
+              mapId: outcome.definition.mapId,
+              zoneId: outcome.definition.zoneId,
+              interactableId: outcome.definition.id,
+              kind: outcome.definition.kind,
+              oneTime: isOneTimeWorldInteractable(outcome.definition.kind),
+              expGained: outcome.result.expGained,
+              goldGained: outcome.result.goldGained,
+              items: outcome.result.items.map((it) => ({
+                itemId: it.itemId,
+                quantity: it.quantity,
+              })),
+            }),
+        });
+      }
+    });
+
+    this.onMessage(CLIENT_MESSAGE_TYPES.WORLD_DISCOVERY_SYNC_REQUEST, (client, raw) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.WORLD_DISCOVERY_SYNC_REQUEST)) {
+        this.rejectClient(client, "RATE_LIMITED", "Yêu cầu đồng bộ khám phá quá nhanh.");
+        return;
+      }
+      const parsed = this.validator.validateWorldDiscoverySyncRequest(raw);
+      if (!parsed.ok) {
+        this.rejectClient(client, parsed.code, parsed.message);
+        return;
+      }
+      const player = this.simulation.players.get(client.sessionId);
+      const charKey = player?.characterId || client.sessionId;
+      client.send(
+        SERVER_EVENT_TYPES.WORLD_DISCOVERY_SYNC,
+        this.worldInteractionSim.getDiscoveryProgress(charKey),
+      );
+      client.send(SERVER_EVENT_TYPES.WORLD_INTERACTABLE_STATE, {
+        nodes: this.worldInteractionSim.getAllNodeSnapshots(),
+      });
     });
 
     // 6. Server-authoritative Dungeon enter & exit

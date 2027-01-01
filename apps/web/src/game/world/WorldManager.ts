@@ -21,6 +21,7 @@ export class WorldManager {
 
   private readonly mapsById = new Map<string, MapConfig>();
   private activeMapRuntime: LoadedMapRuntime | null = null;
+  private readonly mapLoadedListeners = new Set<(runtime: LoadedMapRuntime) => void>();
 
   constructor(
     scene: Scene,
@@ -49,7 +50,17 @@ export class WorldManager {
     this.activeMapRuntime = runtime;
     this.zoneManager.loadZones(mapConfig.zones, mapConfig.defaultZoneId);
     this.spawnManager.loadFromMap(mapConfig);
+    for (const listener of this.mapLoadedListeners) {
+      listener(runtime);
+    }
     return runtime;
+  }
+
+  public onMapLoaded(listener: (runtime: LoadedMapRuntime) => void): () => void {
+    this.mapLoadedListeners.add(listener);
+    return () => {
+      this.mapLoadedListeners.delete(listener);
+    };
   }
 
   public getActiveMapConfig(): MapConfig {
@@ -125,6 +136,7 @@ export class WorldManager {
   }
 
   public dispose(): void {
+    this.mapLoadedListeners.clear();
     this.zoneManager.dispose();
     this.spawnManager.dispose();
     this.mapManager.dispose();

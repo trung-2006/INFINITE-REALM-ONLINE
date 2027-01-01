@@ -536,4 +536,142 @@ export class AuthoritativeGameplaySink {
       }
     }
   }
+
+  /**
+   * Task 019-I: Authoritative PostgreSQL persistence for World Interaction, Gathering,
+   * Exploration Discovery & Treasure Chest rewards (FOR UPDATE lock + idempotency).
+   */
+  public async persistWorldInteractionReward(
+    ctx: RealtimeTrustedContext,
+    input: {
+      readonly characterId: string;
+      readonly floorId: string;
+      readonly mapId: string;
+      readonly zoneId: string;
+      readonly interactableId: string;
+      readonly kind: string;
+      readonly oneTime: boolean;
+      readonly expGained: number;
+      readonly goldGained: number;
+      readonly items: readonly { readonly itemId: string; readonly quantity: number }[];
+    },
+  ): Promise<void> {
+    assertRealtimeTrustedContext(ctx);
+    if (this.processedEventIds.has(ctx.eventId)) return;
+
+    await prisma.$transaction(async (tx) => {
+      const locked = await this.lockCharacter(input.characterId, tx);
+      if (!locked) {
+        throw new PermanentPersistenceError("CHARACTER_NOT_FOUND", "Nhân vật không tồn tại.");
+      }
+
+      const existing = await tx.playerWorldDiscovery.findUnique({
+        where: {
+          characterId_interactableId: {
+            characterId: input.characterId,
+            interactableId: input.interactableId,
+          },
+        },
+      });
+
+      if (input.oneTime && existing) {
+        throw new PermanentPersistenceError(
+          "ALREADY_CLAIMED",
+          `Đối tượng ${input.interactableId} đã được nhận thưởng trước đó.`,
+        );
+      }
+
+      if (existing) {
+        await tx.playerWorldDiscovery.update({
+          where: { id: existing.id },
+          data: { count: { increment: 1 } },
+        });
+      } else {
+        await tx.playerWorldDiscovery.create({
+          data: {
+            characterId: input.characterId,
+            floorId: input.floorId,
+            mapId: input.mapId,
+            zoneId: input.zoneId,
+            interactableId: input.interactableId,
+            kind: input.kind,
+            count: 1,
+          },
+        });
+      }
+
+      if (input.expGained > 0) {
+        const prog = await tx.characterProgression.findUnique({
+          where: { characterId: input.characterId },
+        });
+        if (prog) {
+          const next = applySimExpGain(prog.level, prog.exp, prog.attributePoints, input.expGained);
+          await tx.characterProgression.update({
+            where: { characterId: input.characterId },
+            data: {
+              level: next.level,
+              exp: next.exp,
+              attributePoints: next.attributePoints,
+              unlockedSkillIds: next.unlockedSkillIds,
+            },
+          });
+        }
+      }
+
+      if (input.items.length > 0) {
+        const inventory = await tx.inventory.findUnique({
+          where: { characterId: input.characterId },
+          include: { items: { orderBy: { slotIndex: "asc" } } },
+        });
+        if (inventory) {
+          const occupied = new Map(inventory.items.map((r) => [r.slotIndex, r]));
+          for (const drop of input.items) {
+            const spec = SIM_ITEM_STACK_RULES[drop.itemId];
+            if (!spec || !Number.isInteger(drop.quantity) || drop.quantity <= 0) continue;
+            let remaining = drop.quantity;
+            if (spec.stackable) {
+              for (const row of inventory.items) {
+                if (remaining <= 0) break;
+                if (row.itemId === drop.itemId && row.quantity < spec.maxStack) {
+                  const add = Math.min(remaining, spec.maxStack - row.quantity);
+                  await tx.inventoryItem.update({
+                    where: { id: row.id },
+                    data: { quantity: row.quantity + add },
+                  });
+                  row.quantity += add;
+                  remaining -= add;
+                }
+              }
+            }
+            for (let slot = 0; slot < inventory.capacity && remaining > 0; slot++) {
+              if (occupied.has(slot)) continue;
+              const add = spec.stackable ? Math.min(remaining, spec.maxStack) : 1;
+              const created = await tx.inventoryItem.create({
+                data: {
+                  inventoryId: inventory.id,
+                  slotIndex: slot,
+                  itemId: drop.itemId,
+                  quantity: add,
+                  metadata: { source: "WORLD_INTERACTION", interactableId: input.interactableId },
+                },
+              });
+              occupied.set(slot, created);
+              inventory.items.push(created);
+              remaining -= add;
+            }
+          }
+        }
+      }
+
+      await tx.character.update({
+        where: { id: input.characterId },
+        data: {
+          ...(input.goldGained > 0 ? { gold: { increment: input.goldGained } } : {}),
+          version: { increment: 1 },
+        },
+      });
+    });
+
+    this.markProcessed(ctx.eventId);
+  }
 }

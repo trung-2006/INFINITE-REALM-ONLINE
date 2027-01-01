@@ -147,6 +147,33 @@ export function createCharactersRouter(
     }),
   );
 
+  // [READ] GET /api/characters/:id/discoveries (Task 019-I World Exploration Progress)
+  router.get(
+    "/:id/discoveries",
+    asyncHandler(async (req, res) => {
+      const characterId = parseCharId(req.params.id);
+      await loadService.loadOwnedCharacter(characterId, req.auth!.userId);
+      const floorId = typeof req.query.floorId === "string" && req.query.floorId.trim() ? req.query.floorId.trim() : "floor_01";
+      const { prisma } = await import("@infinite-realm/database");
+      const rows = await prisma.playerWorldDiscovery.findMany({
+        where: { characterId, floorId },
+        orderBy: { firstClaimedAt: "asc" },
+      });
+      res.status(200).json({
+        floorId,
+        discoveries: rows.map((r) => ({
+          interactableId: r.interactableId,
+          floorId: r.floorId,
+          mapId: r.mapId,
+          zoneId: r.zoneId,
+          kind: r.kind,
+          count: r.count,
+          firstClaimedAt: r.firstClaimedAt.toISOString(),
+        })),
+      });
+    }),
+  );
+
   // [PLAYER_ACTION] PATCH /api/characters/:id (strict safe fields only; rejects gold/exp/level/stats & HP self-heal)
   router.patch(
     "/:id",

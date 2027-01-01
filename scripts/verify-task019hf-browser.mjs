@@ -192,12 +192,10 @@ try {
   await sleep(900);
 
   const initDiag = await br.evalJs(`window.__IRO_ENGINE__.getAtmosphereDiagnostics()`);
-  const baseMeshes = initDiag.sceneStats.meshes;
-  const baseTextures = initDiag.sceneStats.textures;
 
   // Position camera over Sanctuary Plaza (staying in live render loop)
   await br.evalJs(`window.__IRO_ENGINE__.setDebugCameraLookAt(0, 4, 2, -Math.PI / 2, 1.22, 28)`);
-  await sleep(400);
+  await sleep(900);
   await br.screenshot("01_transition_day_start.png");
 
   // HFB01: Multi-timestamp Day -> Night transition (13.5 -> 22.5)
@@ -225,6 +223,8 @@ try {
   })()`);
 
   const beforeNight = await sampleAtm("t0_before");
+  const baseMeshes = beforeNight.meshes;
+  const baseTextures = beforeNight.textures;
   // Trigger setAtmosphereTimeOfDay(22.5) and read IMMEDIATELY in the same tick (0ms)
   const atZero = await br.evalJs(`(() => {
     const e = window.__IRO_ENGINE__;

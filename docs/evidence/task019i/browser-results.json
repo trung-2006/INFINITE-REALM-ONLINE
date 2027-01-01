@@ -1,0 +1,94 @@
+{
+  "timestamp": "2027-01-01T03:12:47.596Z",
+  "gpuRenderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "browser": "Google Chrome (ANGLE D3D11 WebGL2)",
+  "resolution": "1366x768",
+  "perfBench": {
+    "label": "City Day (with 16 World Interactables)",
+    "fpsAvg": 41.2,
+    "fpsMin": 20.9,
+    "meshes": 1240,
+    "materials": 220,
+    "textures": 68,
+    "lights": 2
+  },
+  "lifecycle20Cycles": {
+    "before20": {
+      "heapMB": 188.57,
+      "meshes": 1240,
+      "geometries": 570,
+      "materials": 220,
+      "textures": 68,
+      "lights": 2,
+      "colliders": {
+        "platformCount": 5,
+        "boxColliderCount": 149,
+        "cylinderColliderCount": 129
+      }
+    },
+    "after20": {
+      "heapMB": 193.3,
+      "meshes": 1240,
+      "geometries": 570,
+      "materials": 220,
+      "textures": 68,
+      "lights": 2,
+      "colliders": {
+        "platformCount": 5,
+        "boxColliderCount": 149,
+        "cylinderColliderCount": 129
+      }
+    },
+    "heapDeltaMB": 4.73
+  },
+  "results": [
+    {
+      "id": "WIB01",
+      "name": "Floor 1 loads 16 interactables across 4 biomes with Exploration HUD badge",
+      "pass": true,
+      "detail": "count=16, badge=\"Khám phá Tầng 10/16 (0%)\""
+    },
+    {
+      "id": "WIB02",
+      "name": "Player walks to Sanctuary Exploration Point, reads lore & persists discovery in PostgreSQL",
+      "pass": true,
+      "detail": "prompt=\"Bia Khởi Nguyên AethelgardDi tích lịch s\", lore=true, pgCount=1"
+    },
+    {
+      "id": "WIB03",
+      "name": "Treasure chest opens with server loot/gold in PostgreSQL & rejects duplicate open",
+      "pass": true,
+      "detail": "opened=true, gold=40->dup=40"
+    },
+    {
+      "id": "WIB04",
+      "name": "2-Client simultaneous gather awards strictly 1 player & syncs DEPLETED state to both",
+      "pass": true,
+      "detail": "stateA=DEPLETED, stateB=DEPLETED, aWon=true, bWon=false"
+    },
+    {
+      "id": "WIB05",
+      "name": "Emerald Outskirts resource tree gathered with real walking & Timber persisted in Inventory",
+      "pass": true,
+      "detail": "treeDepleted=true, hasTimber=true"
+    },
+    {
+      "id": "WIB06",
+      "name": "Reload/Reconnect restores PostgreSQL discoveries & blocks duplicate chest rewards",
+      "pass": true,
+      "detail": "tablet=DISCOVERED, chest=OPENED, gold=45->45"
+    },
+    {
+      "id": "WIB07",
+      "name": "20-cycle Floor 1 <-> Dungeon has 0 mesh/geom/mat/tex/light/collider leaks & stable heap",
+      "pass": true,
+      "detail": "meshes=1240->1240, mats=220->220, lights=2, heap=188.57->193.3MB (4.73MB), cityFps=41.2"
+    },
+    {
+      "id": "WIB08",
+      "name": "Zero console errors and zero uncaught page errors across both clients",
+      "pass": true,
+      "detail": "errA=0/0, errB=0/0"
+    }
+  ]
+}

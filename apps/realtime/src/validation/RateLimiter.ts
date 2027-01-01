@@ -34,6 +34,10 @@ export const DEFAULT_MESSAGE_RATE_LIMITS: Readonly<Record<string, RateLimitRule>
   guild_sync_request: { maxRequests: 6, windowMs: 5000 },
   // Task 019-B-HF — Dedicated Equipment Sync rate limit (isolated from Guild bucket)
   equipment_sync_request: { maxRequests: 10, windowMs: 5000 },
+  // Task 019-I — World Interaction & Exploration rate limits
+  world_interact_start: { maxRequests: 8, windowMs: 5000 },
+  world_interact_complete: { maxRequests: 8, windowMs: 5000 },
+  world_discovery_sync_request: { maxRequests: 6, windowMs: 5000 },
   default: { maxRequests: 25, windowMs: 1000 },
 };
 
