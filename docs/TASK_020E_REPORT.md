@@ -123,3 +123,32 @@ Kiểm chứng toàn bộ hành trình chơi MMORPG xuyên suốt tại **Floor 
 - **Task 020-D-PRE-HF2 / HF3+HF4:** **4/4 PASS** / **8/8 PASS**.
 - **Build & Typecheck (`5/5` workspaces):** **PASS**.
 - **Ghi chú regression `verify-task020e-vertical-slice.mjs`:** Do `HF1` đã bật Hell Mode (`PACK_HUNTER` gọi đồng đội & Level Gap damage), bot E2E cũ của `020-E` chưa điều chỉnh chiến thuật cho Hell Mode (chạy trước khi có `HF1` đạt 7/7 PASS, `avgFPS = 45.4`).
+
+---
+
+## 8. Task 020-E-HF3 — Floor Boss Raid Authority & Complete E2E
+
+- **Baseline:** `2be35a3e2a464cd905246e2f6c61ce44d2c097d4`
+- **Trạng thái:** **Chờ nghiệm thu**
+
+### Các lỗi đã khắc phục
+
+1. **Boss Damage Authority (`FloorBossRaidSimulation.attackBossAuthoritative`, `WorldRoom.ts`, Client):**
+   - Xóa hoàn toàn `skillMult` khỏi client; `WorldRoom` từ chối ngay payload có `skillMult` với mã `FORGED_RAID_PAYLOAD`.
+   - Client chỉ gửi `{ skillId }` (hoặc `basic_attack`); Server tự xác minh người tham gia, sống, đứng trong `LABYRINTH_BOSS_CHAMBER`, khoảng cách, hướng nhìn (`rotY` dot product), cấp mở khóa kỹ năng, MP, cooldown và tự tính sát thương.
+2. **Parry Anti-Spam & Real Boss Mechanics (`FloorBossRaidSimulation.triggerParryOrCounter`):**
+   - Mỗi Telegraph có `id` duy nhất và `parriedTelegraphs` theo dõi theo từng nhân vật: mỗi người chỉ Parry tối đa 1 lần / Telegraph (`ALREADY_PARRIED_TELEGRAPH` chặn spam).
+   - Parry hợp lệ giảm 50% `damageMultiplier` của đòn đánh Telegraph thực tế, cộng Stagger và chỉ mở Weak Point (`1.5x`) khi đạt đủ `staggerThreshold`.
+3. **Raid Rewards Authority (`getEligibleRewardCharacterIds`):**
+   - Chỉ cấp thưởng cho người chơi thật đang sống, online, không AFK, không phải Spectator, và có đóng góp thực tế (gây sát thương hoặc Parry).
+4. **Raid Persistence & Restart Recovery (`WorldRoom.ts`, `GameSimulation.ts`):**
+   - `defaultFloorRaidId` được scope theo phòng (`raid_floor_01_${instanceKey}`), tránh xung đột giữa các `WorldRoom`.
+   - Chỉ đánh dấu `finalizedFloorRaidIds` **sau khi** PostgreSQL transaction commit thành công (kèm retry tối đa 3 lần khi lỗi DB).
+   - Khi `WorldRoom.onCreate()` khởi động sau restart, đọc `FloorProgression` từ PostgreSQL: nếu `floor_01` đã `cleared`, giữ Raid ở trạng thái `DEFEATED`, không hồi sinh lại ở trạng thái `ACTIVE`.
+
+### Kết quả kiểm thử HF3 & Regression
+
+- **HF3 Suite (`scripts/verify-task020e-hf3-raid-authority.mjs`):** **6/6 PASS** (`docs/evidence/task020e/hf3_results.json`, `hf3_raid_boss_combat.png`).
+- **HF2 Suite (`scripts/verify-task020e-hf2-raid-labyrinth.mjs`):** **6/6 PASS**.
+- **HF1 Suite (`scripts/verify-task020e-hf1-hellmode-raid.mjs`):** **8/8 PASS**.
+- **Build & Typecheck (`5/5` workspaces):** **PASS**.

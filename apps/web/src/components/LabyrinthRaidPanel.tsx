@@ -129,7 +129,7 @@ export function LabyrinthRaidPanel() {
                     <button
                       type="button"
                       data-testid="raid-parry-btn"
-                      onClick={() => requestRaidCommand("RAID_PARRY")}
+                      onClick={() => requestRaidCommand("RAID_PARRY", parryableTelegraph.id)}
                       className="rounded bg-amber-400 px-2 py-0.5 text-[10px] font-bold text-slate-950 hover:bg-amber-300"
                     >
                       Parry
@@ -167,7 +167,7 @@ export function LabyrinthRaidPanel() {
                   <button
                     type="button"
                     data-testid="raid-strike-btn"
-                    onClick={() => requestRaidCommand("RAID_ATTACK_BOSS", 1.0)}
+                    onClick={() => requestRaidCommand("RAID_ATTACK_BOSS", "basic_attack")}
                     className="rounded bg-rose-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-rose-500"
                   >
                     Strike Boss

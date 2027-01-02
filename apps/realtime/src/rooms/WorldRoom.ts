@@ -124,6 +124,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private readonly discoveryHydrationInFlight = new Set<string>();
   private readonly dungeonEntryInFlight = new Set<string>();
   private readonly finalizedFloorRaidIds = new Set<string>();
+  private readonly finalizingFloorRaidIds = new Set<string>();
   private readonly pendingBossFinalizeTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private messagesReceived = 0;
   private messagesRejected = 0;
@@ -176,6 +177,21 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.authVerifier = new AuthVerifier();
     this.sink = new AuthoritativeGameplaySink();
     this.persistenceQueue = new PersistenceQueue();
+
+    // Task 020-E-HF3: Hydrate Floor 1 progression from PostgreSQL on startup so cleared Floor Boss does not respawn ACTIVE
+    void this.sink
+      .loadFloorProgression("floor_01")
+      .then((fp) => {
+        if (fp.cleared) {
+          this.simulation.floorBossRaid.markRaidClearedFromPersistence(
+            this.simulation.defaultFloorRaidId,
+          );
+          this.finalizedFloorRaidIds.add(this.simulation.defaultFloorRaidId);
+        }
+      })
+      .catch((err) => {
+        console.warn("[realtime] Failed to hydrate floor_01 progression on startup:", err);
+      });
     // Shared node-level PartyManager preserves Party across all Zone Rooms without Redis!
     this.partyManager = sharedNodeCoordinator.partyManager;
 
@@ -2036,7 +2052,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       this.broadcastLabyrinthRaidState();
     });
 
-    this.onMessage(CLIENT_MESSAGE_TYPES.RAID_PARRY, (client) => {
+    this.onMessage(CLIENT_MESSAGE_TYPES.RAID_PARRY, (client, raw) => {
       this.messagesReceived += 1;
       if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.RAID_PARRY)) {
         this.rejectClient(client, "RATE_LIMITED", "Parry quá nhanh.");
@@ -2047,9 +2063,14 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         this.rejectClient(client, "AUTH_REQUIRED", "Cần đăng nhập nhân vật hợp lệ.");
         return;
       }
+      const telegraphId =
+        raw && typeof raw === "object" && typeof (raw as { telegraphId?: unknown }).telegraphId === "string"
+          ? (raw as { telegraphId: string }).telegraphId
+          : undefined;
       const result = this.simulation.floorBossRaid.triggerParryOrCounter(
         this.simulation.defaultFloorRaidId,
         player,
+        telegraphId,
       );
       if (result.reason) {
         this.rejectClient(client, result.reason, `Parry bị từ chối: ${result.reason}`);
@@ -2069,21 +2090,21 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         this.rejectClient(client, "AUTH_REQUIRED", "Cần đăng nhập nhân vật hợp lệ.");
         return;
       }
-      const rawMult =
-        raw && typeof raw === "object" && typeof (raw as { skillMult?: unknown }).skillMult === "number"
-          ? Math.max(0.5, Math.min(2.5, (raw as { skillMult: number }).skillMult))
-          : 1.0;
-      const dmg = this.simulation.floorBossRaid.applyDamageToBoss(
+      if (raw && typeof raw === "object" && "skillMult" in raw) {
+        this.rejectClient(client, "FORGED_RAID_PAYLOAD", "Client không được tự gửi hệ số sát thương.");
+        return;
+      }
+      const skillId =
+        raw && typeof raw === "object" && typeof (raw as { skillId?: unknown }).skillId === "string"
+          ? (raw as { skillId: string }).skillId
+          : undefined;
+      const attackRes = this.simulation.floorBossRaid.attackBossAuthoritative(
         this.simulation.defaultFloorRaidId,
         player,
-        rawMult,
+        skillId,
       );
-      if (dmg <= 0) {
-        this.rejectClient(
-          client,
-          "RAID_ATTACK_REJECTED",
-          "Cần tham gia Raid và đứng trong Boss Chamber để tấn công Floor Boss.",
-        );
+      if (!attackRes.ok) {
+        this.rejectClient(client, attackRes.code, attackRes.message);
         return;
       }
       this.broadcastLabyrinthRaidState();
@@ -4377,8 +4398,12 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       }
     }
 
-    if (snap.state === "DEFEATED" && !this.finalizedFloorRaidIds.has(raidId)) {
-      this.finalizedFloorRaidIds.add(raidId);
+    if (
+      snap.state === "DEFEATED" &&
+      !this.finalizedFloorRaidIds.has(raidId) &&
+      !this.finalizingFloorRaidIds.has(raidId)
+    ) {
+      this.finalizingFloorRaidIds.add(raidId);
       void this.finalizeFloorBossRaidClear(raidId, snap);
     }
   }
@@ -4388,12 +4413,16 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     _snap: ServerRaidStateSyncDTO,
   ): Promise<void> {
     const raid = this.simulation.floorBossRaid.getRaid(raidId);
-    if (!raid) return;
-    const participantCharIds = [...raid.participants.values()]
-      .filter((p) => p.authenticated && !p.isSpectator && !raid.spectators.has(p.characterId))
-      .map((p) => p.characterId);
-    const repCharId = participantCharIds[0];
-    if (!repCharId) return;
+    if (!raid) {
+      this.finalizingFloorRaidIds.delete(raidId);
+      return;
+    }
+    const eligibleCharIds = this.simulation.floorBossRaid.getEligibleRewardCharacterIds(raidId);
+    const repCharId = eligibleCharIds[0];
+    if (!repCharId) {
+      this.finalizingFloorRaidIds.delete(raidId);
+      return;
+    }
 
     const expGained = 1200;
     const goldGained = 500;
@@ -4401,21 +4430,32 @@ export class WorldRoom extends Room<{ state: WorldState }> {
 
     try {
       let result!: Awaited<ReturnType<AuthoritativeGameplaySink["persistFloorBossRaidClearInTx"]>>;
-      await this.persistenceQueue.enqueueAndWait(repCharId, {
-        eventId: ctx.eventId,
-        label: `FLOOR_BOSS_RAID_CLEAR(${raidId})`,
-        execute: async () => {
-          result = await this.sink.persistFloorBossRaidClearInTx(ctx, {
-            raidInstanceId: raidId,
-            floorId: "floor_01",
-            bossId: raid.bossId,
-            expGained,
-            goldGained,
-            clearedByCharacterId: repCharId,
-            participantCharacterIds: participantCharIds,
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          await this.persistenceQueue.enqueueAndWait(repCharId, {
+            eventId: ctx.eventId,
+            label: `FLOOR_BOSS_RAID_CLEAR(${raidId})`,
+            execute: async () => {
+              result = await this.sink.persistFloorBossRaidClearInTx(ctx, {
+                raidInstanceId: raidId,
+                floorId: "floor_01",
+                bossId: raid.bossId,
+                expGained,
+                goldGained,
+                clearedByCharacterId: repCharId,
+                participantCharacterIds: eligibleCharIds,
+              });
+            },
           });
-        },
-      });
+          break;
+        } catch (err) {
+          if (attempt === 3) throw err;
+          await new Promise((r) => setTimeout(r, 200 * Math.pow(2, attempt - 1)));
+        }
+      }
+
+      // Only mark finalized AFTER PostgreSQL transaction commits successfully
+      this.finalizedFloorRaidIds.add(raidId);
 
       const now = Date.now();
       const defeatedPayload: ServerRaidBossDefeatedDTO = {
@@ -4431,7 +4471,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       this.broadcast(SERVER_EVENT_TYPES.RAID_BOSS_DEFEATED, defeatedPayload);
       this.broadcast(SERVER_EVENT_TYPES.FLOOR_PROGRESSION_SYNC, result.floorProgression);
     } catch (err) {
-      console.error("[realtime] Failed to persist Floor Boss Raid clear:", err);
+      console.error("[realtime] Failed to persist Floor Boss Raid clear after retries:", err);
+    } finally {
+      this.finalizingFloorRaidIds.delete(raidId);
     }
   }
 }

@@ -230,19 +230,18 @@ async function main() {
     }
     assert.ok(raid.activeTelegraphs.some((t) => t.parryable), "Expected parryable telegraph");
     for (let s = 0; s < FLOOR_01_TOWER_BOSS_CONFIG.staggerThreshold; s++) {
-      if (raid.activeTelegraphs.length === 0) {
-        raid.activeTelegraphs.push({
-          id: `tel_${s}`,
-          skillId: "kaelen_sweep",
-          x: 0,
-          z: FLOOR_01_LABYRINTH_BOSS_SPAWN.z,
-          radius: 9,
-          remainingSeconds: 1.5,
-          damageMultiplier: 1.4,
-          parryable: true,
-        });
-      }
-      raidSim.triggerParryOrCounter(raidId, pIn);
+      raid.activeTelegraphs.length = 0;
+      raid.activeTelegraphs.push({
+        id: `tel_${s}`,
+        skillId: "kaelen_sweep",
+        x: 0,
+        z: FLOOR_01_LABYRINTH_BOSS_SPAWN.z,
+        radius: 9,
+        remainingSeconds: 1.5,
+        damageMultiplier: 1.4,
+        parryable: true,
+      });
+      raidSim.triggerParryOrCounter(raidId, pIn, `tel_${s}`);
     }
     assert.ok(raid.vulnerableRemainingSeconds > 0, "Expected Weak Point active after staggerThreshold parries");
 

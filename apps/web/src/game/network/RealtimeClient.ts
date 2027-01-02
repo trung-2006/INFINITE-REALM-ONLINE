@@ -690,15 +690,15 @@ export class RealtimeClient {
     return true;
   }
 
-  public sendRaidParry(): boolean {
+  public sendRaidParry(telegraphId?: string): boolean {
     if (!this.isOnline() || !this.room) return false;
-    this.room.send(CLIENT_MESSAGE_TYPES.RAID_PARRY, {});
+    this.room.send(CLIENT_MESSAGE_TYPES.RAID_PARRY, telegraphId ? { telegraphId } : {});
     return true;
   }
 
-  public sendRaidAttackBoss(skillMult = 1.0): boolean {
+  public sendRaidAttackBoss(skillId?: string): boolean {
     if (!this.isOnline() || !this.room) return false;
-    this.room.send(CLIENT_MESSAGE_TYPES.RAID_ATTACK_BOSS, { skillMult });
+    this.room.send(CLIENT_MESSAGE_TYPES.RAID_ATTACK_BOSS, skillId ? { skillId } : {});
     return true;
   }
 

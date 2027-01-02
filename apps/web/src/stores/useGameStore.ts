@@ -483,7 +483,8 @@ interface GameStore {
       | "RAID_SPECTATE"
       | "RAID_PARRY"
       | "RAID_ATTACK_BOSS";
-    readonly skillMult?: number;
+    readonly skillId?: string;
+    readonly telegraphId?: string;
     readonly seq: number;
   } | null;
   setEngineStatus: (status: EngineStatus, error?: string) => void;
@@ -585,7 +586,7 @@ interface GameStore {
   setRaidBossDefeated: (ev: ServerRaidBossDefeatedDTO | null) => void;
   requestRaidCommand: (
     kind: NonNullable<GameStore["pendingRaidCommand"]>["kind"],
-    skillMult?: number,
+    arg?: string,
   ) => void;
   clearPendingRaidCommand: () => void;
   setScreenStage: (stage: AppScreenStage) => void;
@@ -1009,11 +1010,12 @@ export const useGameStore = create<GameStore>((set) => ({
   setRaidState: (raidState) => set({ raidState }),
   setFloorProgression: (floorProgression) => set({ floorProgression }),
   setRaidBossDefeated: (raidBossDefeated) => set({ raidBossDefeated }),
-  requestRaidCommand: (kind, skillMult) =>
+  requestRaidCommand: (kind, arg) =>
     set((state) => ({
       pendingRaidCommand: {
         kind,
-        skillMult,
+        skillId: kind === "RAID_ATTACK_BOSS" ? arg : undefined,
+        telegraphId: kind === "RAID_PARRY" ? arg : undefined,
         seq: (state.pendingRaidCommand?.seq ?? 0) + 1,
       },
     })),

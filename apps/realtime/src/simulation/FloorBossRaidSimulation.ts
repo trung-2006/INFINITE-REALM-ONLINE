@@ -9,6 +9,9 @@ import {
   type FloorBossSpecConfig,
   type ServerRaidStateSyncDTO,
 } from "@infinite-realm/shared";
+import {
+  SIM_SKILLS,
+} from "../config/WorldSimulationConfig.js";
 import type { CombatSimulation } from "./CombatSimulation.js";
 import type { SimPlayer } from "./SimEntities.js";
 
@@ -19,7 +22,7 @@ export interface FloorBossRaidTelegraph {
   readonly z: number;
   readonly radius: number;
   remainingSeconds: number;
-  readonly damageMultiplier: number;
+  damageMultiplier: number;
   readonly parryable: boolean;
 }
 
@@ -40,6 +43,8 @@ export interface FloorBossRaidInstance {
   attackCooldownRemaining: number;
   telegraphCooldownRemaining: number;
   readonly activeTelegraphs: FloorBossRaidTelegraph[];
+  readonly parriedTelegraphs: Map<string, Set<string>>;
+  readonly contributions: Map<string, number>;
   readonly participants: Map<string, SimPlayer>;
   readonly spectators: Set<string>;
   scaling: FloorBossRaidScalingResult;
@@ -88,6 +93,8 @@ export class FloorBossRaidSimulation {
       attackCooldownRemaining: 0,
       telegraphCooldownRemaining: 3.0,
       activeTelegraphs: [],
+      parriedTelegraphs: new Map(),
+      contributions: new Map(),
       participants: new Map(),
       spectators: new Set(),
       scaling: initialScaling,
@@ -181,6 +188,102 @@ export class FloorBossRaidSimulation {
     return raid.scaling;
   }
 
+  public markRaidClearedFromPersistence(raidId: string): void {
+    const raid = this.raids.get(raidId);
+    if (!raid) return;
+    raid.state = "DEFEATED";
+    raid.bossHp = 0;
+    raid.activeTelegraphs.length = 0;
+    for (const p of raid.participants.values()) {
+      p.effectiveStatMultiplier = 1.0;
+    }
+  }
+
+  public getEligibleRewardCharacterIds(raidId: string, nowMs: number = Date.now()): string[] {
+    const raid = this.raids.get(raidId);
+    if (!raid) return [];
+    const eligible: string[] = [];
+    for (const [charId, p] of raid.participants.entries()) {
+      if (!p.authenticated || p.isSpectator || raid.spectators.has(charId)) continue;
+      if (p.isDead || p.disconnected) continue;
+      if (nowMs - (p.lastRaidActiveAt ?? nowMs) > FLOOR_BOSS_AFK_TIMEOUT_MS) continue;
+      if ((raid.contributions.get(charId) ?? 0) <= 0) continue;
+      eligible.push(charId);
+    }
+    return eligible;
+  }
+
+  public attackBossAuthoritative(
+    raidId: string,
+    attacker: SimPlayer,
+    skillId?: string,
+    nowMs: number = Date.now(),
+  ): { readonly ok: true; readonly damage: number } | { readonly ok: false; readonly code: string; readonly message: string } {
+    const raid = this.raids.get(raidId);
+    if (!raid || raid.state !== "ACTIVE") {
+      return { ok: false, code: "RAID_NOT_ACTIVE", message: "Floor Boss Raid không hoạt động." };
+    }
+    if (!attacker.authenticated || attacker.isDead) {
+      return { ok: false, code: "PLAYER_CANNOT_ATTACK", message: "Nhân vật không thể tấn công lúc này." };
+    }
+    if (attacker.isSpectator || !raid.participants.has(attacker.characterId)) {
+      return { ok: false, code: "NOT_RAID_PARTICIPANT", message: "Bạn chưa tham gia Floor Boss Raid." };
+    }
+    if (attacker.zoneId !== "LABYRINTH_BOSS_CHAMBER") {
+      return { ok: false, code: "OUT_OF_BOSS_CHAMBER", message: "Cần đứng trong Boss Chamber để tấn công." };
+    }
+
+    const dx = FLOOR_01_LABYRINTH_BOSS_SPAWN.x - attacker.x;
+    const dz = FLOOR_01_LABYRINTH_BOSS_SPAWN.z - attacker.z;
+    const dist = Math.hypot(dx, dz);
+
+    let serverSkillMult = 1.0;
+    let maxRange = 4.5;
+
+    if (skillId && skillId !== "basic_attack") {
+      const skill = SIM_SKILLS.find((s) => s.id === skillId);
+      if (!skill || skill.damageMultiplier <= 0) {
+        return { ok: false, code: "INVALID_SKILL", message: "Kỹ năng không hợp lệ." };
+      }
+      if (attacker.level < skill.unlockLevel) {
+        return { ok: false, code: "SKILL_LOCKED", message: "Chưa mở khóa kỹ năng này." };
+      }
+      if ((attacker.skillCooldowns[skill.slot] ?? 0) > 0) {
+        return { ok: false, code: "SKILL_ON_COOLDOWN", message: "Kỹ năng đang hồi chiêu." };
+      }
+      if (attacker.mp < skill.mpCost) {
+        return { ok: false, code: "INSUFFICIENT_MP", message: "Không đủ MP." };
+      }
+      maxRange = Math.max(4.5, skill.range + 1.5);
+      if (dist > maxRange) {
+        return { ok: false, code: "OUT_OF_RANGE", message: "Boss ngoài tầm kỹ năng." };
+      }
+      attacker.mp = Math.max(0, attacker.mp - skill.mpCost);
+      attacker.skillCooldowns[skill.slot] = skill.cooldownSeconds;
+      serverSkillMult = skill.damageMultiplier;
+    } else {
+      if (dist > maxRange) {
+        return { ok: false, code: "OUT_OF_RANGE", message: "Cần tiến lại gần Boss hơn để tấn công." };
+      }
+      if (attacker.attackCooldownRemaining > 0) {
+        return { ok: false, code: "ATTACK_ON_COOLDOWN", message: "Đòn đánh đang hồi." };
+      }
+      attacker.attackCooldownRemaining = 0.6;
+    }
+
+    if (dist > 1.5) {
+      const fx = Math.sin(attacker.rotY);
+      const fz = Math.cos(attacker.rotY);
+      const dot = (fx * dx + fz * dz) / dist;
+      if (dot < 0.2) {
+        return { ok: false, code: "WRONG_FACING", message: "Cần hướng mặt về phía Floor Boss." };
+      }
+    }
+
+    const damage = this.applyDamageToBoss(raidId, attacker, serverSkillMult, nowMs);
+    return { ok: true, damage };
+  }
+
   public applyDamageToBoss(raidId: string, attacker: SimPlayer, rawSkillMult: number = 1.0, nowMs: number = Date.now()): number {
     const raid = this.raids.get(raidId);
     if (!raid || raid.state !== "ACTIVE" || attacker.isDead || !attacker.authenticated) return 0;
@@ -192,6 +295,11 @@ export class FloorBossRaidSimulation {
     const weakMult = raid.vulnerableRemainingSeconds > 0 ? raid.bossConfig.weakPointDamageMult : 1.0;
     const effectiveAtk = attacker.finalStats.attackDamage * scaling.playerEffectiveStatMult * rawSkillMult * weakMult;
     const mitigated = Math.max(1, Math.round(effectiveAtk - raid.bossDef * 0.5));
+
+    raid.contributions.set(
+      attacker.characterId,
+      (raid.contributions.get(attacker.characterId) ?? 0) + mitigated,
+    );
 
     raid.bossHp = Math.max(0, raid.bossHp - mitigated);
     const hpRatio = raid.bossHp / raid.bossMaxHp;
@@ -212,7 +320,11 @@ export class FloorBossRaidSimulation {
     return mitigated;
   }
 
-  public triggerParryOrCounter(raidId: string, player: SimPlayer): { readonly staggered: boolean; readonly staggerCount: number; readonly reason?: string } {
+  public triggerParryOrCounter(
+    raidId: string,
+    player: SimPlayer,
+    telegraphId?: string,
+  ): { readonly staggered: boolean; readonly staggerCount: number; readonly reason?: string } {
     const raid = this.raids.get(raidId);
     if (!raid || raid.state !== "ACTIVE" || player.isDead || !player.authenticated) {
       return { staggered: false, staggerCount: 0, reason: "RAID_NOT_ACTIVE" };
@@ -223,17 +335,43 @@ export class FloorBossRaidSimulation {
     if (player.zoneId !== "LABYRINTH_BOSS_CHAMBER") {
       return { staggered: false, staggerCount: raid.staggerCount, reason: "OUT_OF_BOSS_CHAMBER" };
     }
-    const distToBoss = Math.hypot(
-      player.x - FLOOR_01_LABYRINTH_BOSS_SPAWN.x,
-      player.z - FLOOR_01_LABYRINTH_BOSS_SPAWN.z,
-    );
+    const dx = FLOOR_01_LABYRINTH_BOSS_SPAWN.x - player.x;
+    const dz = FLOOR_01_LABYRINTH_BOSS_SPAWN.z - player.z;
+    const distToBoss = Math.hypot(dx, dz);
     if (distToBoss > 12.0) {
       return { staggered: false, staggerCount: raid.staggerCount, reason: "PARRY_OUT_OF_RANGE" };
     }
-    const parryableTelegraph = raid.activeTelegraphs.find((t) => t.parryable && t.remainingSeconds > 0);
+    if (distToBoss > 1.5) {
+      const fx = Math.sin(player.rotY);
+      const fz = Math.cos(player.rotY);
+      const dot = (fx * dx + fz * dz) / distToBoss;
+      if (dot < 0.1) {
+        return { staggered: false, staggerCount: raid.staggerCount, reason: "PARRY_WRONG_FACING" };
+      }
+    }
+    const parryableTelegraph = raid.activeTelegraphs.find(
+      (t) => t.parryable && t.remainingSeconds > 0 && (!telegraphId || t.id === telegraphId),
+    );
     if (!parryableTelegraph) {
       return { staggered: false, staggerCount: raid.staggerCount, reason: "NO_PARRYABLE_TELEGRAPH" };
     }
+    let parriedSet = raid.parriedTelegraphs.get(parryableTelegraph.id);
+    if (!parriedSet) {
+      parriedSet = new Set();
+      raid.parriedTelegraphs.set(parryableTelegraph.id, parriedSet);
+    }
+    if (parriedSet.has(player.characterId)) {
+      return { staggered: false, staggerCount: raid.staggerCount, reason: "ALREADY_PARRIED_TELEGRAPH" };
+    }
+    parriedSet.add(player.characterId);
+    // Real combat impact: parrying halves the incoming telegraph damage
+    parryableTelegraph.damageMultiplier = Math.max(0.4, parryableTelegraph.damageMultiplier * 0.5);
+    player.lastRaidActiveAt = Date.now();
+    raid.contributions.set(
+      player.characterId,
+      (raid.contributions.get(player.characterId) ?? 0) + 1,
+    );
+
     raid.staggerCount += 1;
     if (raid.staggerCount >= raid.bossConfig.staggerThreshold) {
       raid.staggerCount = 0;

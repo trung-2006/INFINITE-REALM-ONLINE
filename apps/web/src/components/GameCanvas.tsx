@@ -511,10 +511,10 @@ export function GameCanvas() {
           eng.sendRaidSpectate();
           break;
         case "RAID_PARRY":
-          eng.sendRaidParry();
+          eng.sendRaidParry(pendingRaidCommand.telegraphId);
           break;
         case "RAID_ATTACK_BOSS":
-          eng.sendRaidAttackBoss(pendingRaidCommand.skillMult ?? 1.0);
+          eng.sendRaidAttackBoss(pendingRaidCommand.skillId);
           break;
       }
     }

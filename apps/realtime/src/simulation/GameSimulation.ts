@@ -62,7 +62,7 @@ export class GameSimulation {
   private readonly enemySim: EnemySimulation;
   public readonly dungeonSim: DungeonSimulation;
   public readonly floorBossRaid: FloorBossRaidSimulation;
-  public readonly defaultFloorRaidId = "raid_floor_01_tower";
+  public readonly defaultFloorRaidId: string;
   public readonly instanceKey: string;
   public readonly zoneKey: CanonicalFloor1ZoneKey | null;
 
@@ -72,6 +72,7 @@ export class GameSimulation {
   ) {
     this.eventBus = eventBus;
     this.instanceKey = options.instanceKey ?? TRANSITION_CONSTANTS.DEFAULT_SHARED_INSTANCE_KEY;
+    this.defaultFloorRaidId = `raid_floor_01_${this.instanceKey}`;
     this.zoneKey = options.zoneKey ?? null;
     this.overworldPhysics = ServerPhysicsWorld.createOverworldFloor1();
     this.labyrinthPhysics = ServerPhysicsWorld.createLabyrinthFloor1();

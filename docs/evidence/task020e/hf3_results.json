@@ -1,0 +1,48 @@
+{
+  "passed": 6,
+  "failed": 0,
+  "results": [
+    {
+      "id": "HF3-1",
+      "name": "Boss Damage Authority (No skillMult, Facing/Range/MP/Cooldown)",
+      "status": "PASS",
+      "ms": 3,
+      "detail": "outsider/facing/range/cooldown rejected, server skill damage=15, MP=100->80"
+    },
+    {
+      "id": "HF3-2",
+      "name": "Parry Anti-Spam (1/Telegraph) & Real Boss Telegraph Impact",
+      "status": "PASS",
+      "ms": 1,
+      "detail": "parry1=ok (telMult 1.6->0.8, stagger=1), same-telegraph spam=ALREADY_PARRIED_TELEGRAPH"
+    },
+    {
+      "id": "HF3-3",
+      "name": "Raid Rewards Authority (Contribution, Anti-AFK, Anti-Spectator)",
+      "status": "PASS",
+      "ms": 2,
+      "detail": "eligible=[\"char_fighter\"] (freeloader/AFK/spectator/dead excluded)"
+    },
+    {
+      "id": "HF3-4",
+      "name": "Room-Scoped Raid IDs & Post-Restart FloorProgression Lock",
+      "status": "PASS",
+      "ms": 2,
+      "detail": "roomRaidIds=raid_floor_01_floor_01_shared !== raid_floor_01_outskirts_shard_2, cleared state=DEFEATED"
+    },
+    {
+      "id": "HF3-5",
+      "name": "Hidden Difficulty Outgoing + Incoming Scaling & Zero Debuff DTO",
+      "status": "PASS",
+      "ms": 1,
+      "detail": "1P bossAtk=78 (>base 42), statMult=0.48, restored=1.0"
+    },
+    {
+      "id": "HF3-6",
+      "name": "Live Colyseus Forged skillMult Reject + 2-Browser Chrome GPU Boss Combat",
+      "status": "PASS",
+      "ms": 35583,
+      "detail": "FORGED_RAID_PAYLOAD rejected live + 2 Chrome GPUs in Raid Roster (2), 0 errors"
+    }
+  ]
+}

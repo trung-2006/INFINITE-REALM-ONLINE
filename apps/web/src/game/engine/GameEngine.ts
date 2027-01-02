@@ -2774,12 +2774,12 @@ export class GameEngine {
     return this.realtimeClient.sendRaidSpectate();
   }
 
-  public sendRaidParry(): boolean {
-    return this.realtimeClient.sendRaidParry();
+  public sendRaidParry(telegraphId?: string): boolean {
+    return this.realtimeClient.sendRaidParry(telegraphId);
   }
 
-  public sendRaidAttackBoss(skillMult = 1.0): boolean {
-    return this.realtimeClient.sendRaidAttackBoss(skillMult);
+  public sendRaidAttackBoss(skillId?: string): boolean {
+    return this.realtimeClient.sendRaidAttackBoss(skillId);
   }
 
   public dispose(): void {
