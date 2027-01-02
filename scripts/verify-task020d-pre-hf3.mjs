@@ -235,7 +235,10 @@ async function main() {
       assert.equal(dbEquip.length, 1);
       assert.equal(dbEquip[0].itemId, "equip_apprentice_sword");
 
-      const schemaPlayer = sessionA.room.state?.players?.get(sessionA.room.sessionId);
+      const schemaPlayer = await waitFor(() => {
+        const sp = sessionA.room.state?.players?.get(sessionA.room.sessionId);
+        return sp?.equippedSlots?.includes("WEAPON:equip_apprentice_sword") ? sp : null;
+      }, 3000, 30);
       assert.ok(schemaPlayer?.equippedSlots?.includes("WEAPON:equip_apprentice_sword"), `Schema equippedSlots=${schemaPlayer?.equippedSlots}`);
 
       const restUnequip = await httpJson(`/api/characters/${accA.charId}/equipment/unequip`, {
@@ -372,7 +375,8 @@ async function main() {
       return "Equipped WEAPON:equip_apprentice_sword preserved across reconnect & SIGKILL restart";
     });
 
-    await runTest("HF3-8", "Chrome GPU E2E UI equip routes over Colyseus (0 REST /equipment calls)", async () => {
+    await runTest("HF3-8", "Chrome GPU E2E real UI Equip (B) & Unequip (V) + Reload (0 REST /equipment calls)", async () => {
+      const accUI = await createAccountAndChar("ui");
       webProc = startService("web", ["run", "dev", "-w", "@infinite-realm/web"]);
       await waitFor(async () => {
         try {
@@ -442,13 +446,18 @@ async function main() {
           if (res.exceptionDetails) throw new Error(res.exceptionDetails.text);
           return res.result?.value;
         };
+        const pressKey = async (code, key) => {
+          await cdp("Input.dispatchKeyEvent", { type: "keyDown", code, key });
+          await sleep(80);
+          await cdp("Input.dispatchKeyEvent", { type: "keyUp", code, key });
+        };
 
         await cdp("Page.enable");
         await cdp("Runtime.enable");
         await cdp("Network.enable");
         await cdp("Page.navigate", { url: WEB_URL });
 
-        const enterBtn = `enter-world-btn-${accA.charName}`;
+        const enterBtn = `enter-world-btn-${accUI.charName}`;
         await waitFor(() => evalJs(`Boolean(document.querySelector('[data-testid="login-identifier-input"]'))`), 20000, 200);
         await evalJs(`(() => {
           const set = (id, val) => {
@@ -458,7 +467,7 @@ async function main() {
             el.dispatchEvent(new Event('input', { bubbles: true }));
             el.dispatchEvent(new Event('change', { bubbles: true }));
           };
-          set('login-identifier-input', ${JSON.stringify(accA.username)});
+          set('login-identifier-input', ${JSON.stringify(accUI.username)});
           set('login-password-input', 'Password123!');
           document.querySelector('[data-testid="login-submit-btn"]').click();
         })()`);
@@ -467,33 +476,123 @@ async function main() {
         await waitFor(() => evalJs(`Boolean(document.querySelector('canvas'))`), 20000, 200);
         await sleep(3000);
 
-        // Open Inventory/Equipment panel (KeyI) and trigger unequip + equip via UI buttons
-        await cdp("Input.dispatchKeyEvent", { type: "keyDown", code: "KeyI", key: "i" });
-        await sleep(100);
-        await cdp("Input.dispatchKeyEvent", { type: "keyUp", code: "KeyI", key: "i" });
-        await sleep(800);
+        // 1. Read baseline Attack Damage & 0/6 equipment via V
+        await pressKey("KeyV", "v");
+        await waitFor(() => evalJs(`Boolean(document.querySelector('[data-testid="equipment-panel"]'))`), 5000, 100);
+        const initCount = await evalJs(`document.querySelector('[data-testid="equipment-count"]')?.textContent?.trim()`);
+        assert.equal(initCount, "0 / 6", `Expected 0 / 6 initially, got ${initCount}`);
+        const baseAtk = Number(await evalJs(`document.querySelector('[data-testid="equip-stat-atk"]')?.textContent?.trim()`));
+        assert.ok(Number.isFinite(baseAtk) && baseAtk > 0, `Invalid baseAtk: ${baseAtk}`);
+        await pressKey("KeyV", "v");
+        await waitFor(() => evalJs(`!document.querySelector('[data-testid="equipment-panel"]')`), 5000, 100);
 
-        await evalJs(`(() => {
-          const btns = Array.from(document.querySelectorAll('button'));
-          const unequip = btns.find((b) => /tháo|unequip/i.test(b.textContent || ''));
-          if (unequip) unequip.click();
+        // 2. Open Inventory via B, select Apprentice Sword, click Equip button
+        await pressKey("KeyB", "b");
+        await waitFor(() => evalJs(`Boolean(document.querySelector('[data-testid="inventory-panel"]'))`), 5000, 100);
+        const swordFound = await evalJs(`(() => {
+          const slot = document.querySelector('[data-testid="inventory-panel"] [data-item-id="equip_apprentice_sword"]');
+          if (!slot) return false;
+          slot.click();
+          return true;
         })()`);
-        await sleep(600);
-        await evalJs(`(() => {
-          const btns = Array.from(document.querySelectorAll('button'));
-          const equip = btns.find((b) => /trang bị|equip/i.test(b.textContent || ''));
-          if (equip) equip.click();
-        })()`);
-        await sleep(600);
+        assert.equal(swordFound, true, "Apprentice Sword slot not found in Inventory UI");
 
-        const { data } = await cdp("Page.captureScreenshot", { format: "png" });
-        fs.writeFileSync(path.join(EVIDENCE_DIR, "hf3_online_equipment_e2e.png"), Buffer.from(data, "base64"));
+        await waitFor(() => evalJs(`Boolean(document.querySelector('[data-testid="inventory-equip-btn"]'))`), 5000, 100);
+        const equipClicked = await evalJs(`(() => {
+          const btn = document.querySelector('[data-testid="inventory-equip-btn"]');
+          if (!btn || btn.disabled) return false;
+          btn.click();
+          return true;
+        })()`);
+        assert.equal(equipClicked, true, "Inventory Equip button missing or disabled");
+
+        // 3. Wait for server confirmation: sword leaves inventory & DB equipment updates
+        await waitFor(
+          () => evalJs(`!document.querySelector('[data-testid="inventory-panel"] [data-item-id="equip_apprentice_sword"]')`),
+          8000,
+          100,
+        );
+        const dbEquipped = await prisma.equipment.findMany({ where: { characterId: accUI.charId } });
+        assert.equal(dbEquipped.length, 1, "DB equipment should have 1 item after UI Equip");
+        assert.equal(dbEquipped[0].itemId, "equip_apprentice_sword");
+
+        // 4. Close Inventory (B), open Equipment (V), verify Apprentice Sword + Attack Damage increase
+        await pressKey("KeyB", "b");
+        await waitFor(() => evalJs(`!document.querySelector('[data-testid="inventory-panel"]')`), 5000, 100);
+        await pressKey("KeyV", "v");
+        await waitFor(() => evalJs(`Boolean(document.querySelector('[data-testid="equipment-panel"]'))`), 5000, 100);
+
+        const eqCount = await evalJs(`document.querySelector('[data-testid="equipment-count"]')?.textContent?.trim()`);
+        assert.equal(eqCount, "1 / 6", `Expected 1 / 6 after equip, got ${eqCount}`);
+        const eqName = await evalJs(`document.querySelector('[data-testid="equipment-selected-name"]')?.textContent?.trim()`);
+        assert.equal(eqName, "Apprentice Sword", `Expected Apprentice Sword in Equipment UI, got ${eqName}`);
+        const equippedAtk = Number(await evalJs(`document.querySelector('[data-testid="equip-stat-atk"]')?.textContent?.trim()`));
+        assert.ok(equippedAtk > baseAtk, `Expected equippedAtk (${equippedAtk}) > baseAtk (${baseAtk})`);
+
+        const equippedShot = await cdp("Page.captureScreenshot", { format: "png" });
+        fs.writeFileSync(path.join(EVIDENCE_DIR, "hf3_online_equipment_equipped.png"), Buffer.from(equippedShot.data, "base64"));
+        fs.writeFileSync(path.join(EVIDENCE_DIR, "hf3_online_equipment_e2e.png"), Buffer.from(equippedShot.data, "base64"));
+
+        // 5. Click Unequip in Equipment UI & verify revert in UI + DB
+        await waitFor(() => evalJs(`Boolean(document.querySelector('[data-testid="equipment-unequip-btn"]'))`), 5000, 100);
+        const unequipClicked = await evalJs(`(() => {
+          const btn = document.querySelector('[data-testid="equipment-unequip-btn"]');
+          if (!btn || btn.disabled) return false;
+          btn.click();
+          return true;
+        })()`);
+        assert.equal(unequipClicked, true, "Equipment Unequip button missing or disabled");
+
+        await waitFor(
+          () => evalJs(`document.querySelector('[data-testid="equipment-count"]')?.textContent?.trim() === "0 / 6"`),
+          8000,
+          100,
+        );
+        const revertedAtk = Number(await evalJs(`document.querySelector('[data-testid="equip-stat-atk"]')?.textContent?.trim()`));
+        assert.equal(revertedAtk, baseAtk, `Expected ATK to revert to ${baseAtk}, got ${revertedAtk}`);
+
+        const dbUnequipped = await prisma.equipment.findMany({ where: { characterId: accUI.charId } });
+        assert.equal(dbUnequipped.length, 0, "DB equipment should be 0 after UI Unequip");
+
+        const unequippedShot = await cdp("Page.captureScreenshot", { format: "png" });
+        fs.writeFileSync(path.join(EVIDENCE_DIR, "hf3_online_equipment_unequipped.png"), Buffer.from(unequippedShot.data, "base64"));
+
+        // 6. Verify sword is back in Inventory (B)
+        await pressKey("KeyV", "v");
+        await waitFor(() => evalJs(`!document.querySelector('[data-testid="equipment-panel"]')`), 5000, 100);
+        await pressKey("KeyB", "b");
+        await waitFor(
+          () => evalJs(`Boolean(document.querySelector('[data-testid="inventory-panel"] [data-item-id="equip_apprentice_sword"]'))`),
+          5000,
+          100,
+        );
+
+        // 7. Reload page & verify latest unequipped state persists cleanly
+        await cdp("Page.reload", { ignoreCache: true });
+        await waitFor(() => evalJs(`Boolean(document.querySelector('[data-testid="${enterBtn}"]'))`), 20000, 200);
+        await evalJs(`document.querySelector('[data-testid="${enterBtn}"]').click()`);
+        await waitFor(() => evalJs(`Boolean(document.querySelector('canvas'))`), 20000, 200);
+        await sleep(2500);
+
+        await pressKey("KeyV", "v");
+        await waitFor(() => evalJs(`Boolean(document.querySelector('[data-testid="equipment-panel"]'))`), 5000, 100);
+        const reloadCount = await evalJs(`document.querySelector('[data-testid="equipment-count"]')?.textContent?.trim()`);
+        const reloadAtk = Number(await evalJs(`document.querySelector('[data-testid="equip-stat-atk"]')?.textContent?.trim()`));
+        assert.equal(reloadCount, "0 / 6");
+        assert.equal(reloadAtk, baseAtk);
+        await pressKey("KeyV", "v");
+        await pressKey("KeyB", "b");
+        await waitFor(
+          () => evalJs(`Boolean(document.querySelector('[data-testid="inventory-panel"] [data-item-id="equip_apprentice_sword"]'))`),
+          5000,
+          100,
+        );
         ws.close();
 
         assert.equal(pageErrors.length, 0, `Page errors: ${pageErrors.join("; ")}`);
         assert.equal(consoleErrors.length, 0, `Console errors: ${consoleErrors.join("; ")}`);
         assert.equal(restEquipCalls.length, 0, `Unexpected REST equip calls: ${restEquipCalls.join(", ")}`);
-        return `Chrome GPU E2E clean (0 pageErrors, 0 consoleErrors, 0 REST /equipment calls)`;
+        return `UI Equip(B)->ATK ${baseAtk}->${equippedAtk}->Unequip(V)->${revertedAtk} + Reload persisted (0 errors, 0 REST /equipment)`;
       } finally {
         await killProcTree(chromeProc);
         await sleep(300);

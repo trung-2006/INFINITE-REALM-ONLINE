@@ -184,7 +184,7 @@
 
 ### Kết quả kiểm thử HF3 & Regression
 
-- **HF3 Verification (`scripts/verify-task020d-pre-hf3.mjs`):** **8/8 PASS** (`HF3-1`..`HF3-8`: ONLINE REST 409, Colyseus equip/unequip DB+RAM sync `attackDamage 25->33->25`, OFFLINE REST 200, forged item/slot/field/cross-owner rejected, 2-client private isolation, 10 concurrent ops item count=1, reconnect + SIGKILL restart, Chrome GPU E2E `0` console/page errors & `0` REST `/equipment` calls; `docs/evidence/task020d-pre/hf3_online_equipment_e2e.png`).
+- **HF3 Verification (`scripts/verify-task020d-pre-hf3.mjs`):** **8/8 PASS** (`HF3-1`..`HF3-8`: ONLINE REST 409, Colyseus equip/unequip DB+RAM sync `attackDamage 25->33->25`, OFFLINE REST 200, forged item/slot/field/cross-owner rejected, 2-client private isolation, 10 concurrent ops item count=1, reconnect + SIGKILL restart, và HF4 Chrome GPU E2E thao tác UI thật bằng phím `B`/`V` + click nút Equip/Unequip + Reload: `25 -> 33 -> 25`, `0` console/page errors, `0` REST `/equipment` calls; `docs/evidence/task020d-pre/hf3_online_equipment_equipped.png`, `hf3_online_equipment_unequipped.png`).
 - **Task 014-A Security (`scripts/verify-task014a-security.mjs`):** **14/14 PASS**.
 - **Task 020-D-PRE Unit (`scripts/verify-task020d-pre-unit.mjs`):** **12/12 PASS**.
 - **Task 020-D-PRE-HF1 (`scripts/verify-task020d-pre-hf1.mjs`):** **7/7 PASS** (`50.0 FPS` 1C / `27.1 FPS` 2C 60s Intel UHD).
