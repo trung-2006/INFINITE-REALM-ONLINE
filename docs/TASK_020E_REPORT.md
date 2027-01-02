@@ -151,6 +151,36 @@ Kiểm chứng toàn bộ hành trình chơi MMORPG xuyên suốt tại **Floor 
   - `HF5-5`: 1-Chrome GPU 60s benchmark `36.8 FPS avg`, `0` errors.
 - **Regression:** **HF4 4/4 PASS**, **HF3 6/6 PASS**, **HF2 6/6 PASS**, **HF1 8/8 PASS**, **Build & Typecheck 5/5 PASS**.
 
+---
+
+## 11. Task 020-E-HF6 — Raid Roster Lock, Skill-Based Combat & Boss Enrage (`HP <= 50%`)
+
+- **Baseline:** `0adc26e6388387ebc7114b81f191028d9ee61b2d`
+- **Trạng thái:** **Chờ nghiệm thu**
+
+### Các hệ thống đã hoàn thiện
+
+1. **Raid Roster Lock (`LOBBY` -> `ACTIVE`) ([FloorBossRaidSimulation.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/simulation/FloorBossRaidSimulation.ts), [WorldRoom.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/rooms/WorldRoom.ts), [LabyrinthRaidPanel.tsx](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/web/src/components/LabyrinthRaidPanel.tsx)):**
+   - Raid khởi tạo ở trạng thái `LOBBY`; khi `RAID_START` (hoặc đòn đánh hợp lệ đầu tiên), Server khóa danh sách `lockedParticipantIds` (`rosterLocked = true`) và tính Hidden Scaling đúng một lần.
+   - Sau khi khóa, người mới gia nhập chỉ được đưa vào `Spectator` (`RAID_ROSTER_LOCKED`); disconnect/AFK/leave không làm giảm HP/chỉ số Boss; participant gốc reconnect khôi phục đúng slot cũ.
+2. **Boss Enrage System (`HP <= 50%`) ([floorBossRaid.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/packages/shared/src/combat/floorBossRaid.ts), `FloorBossRaidSimulation.ts`, [LabyrinthSceneBuilder.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/web/src/game/world/LabyrinthSceneBuilder.ts)):**
+   - Khi Boss HP lần đầu giảm xuống `<= 50%` Max HP, Server kích hoạt `enraged = true` **đúng một lần** (`ENRAGE_TRANSITION` -> `CHASE`), tăng `ATK` (`1.35x`), `DEF` (`1.25x`), `Attack Speed` (`1.35x`) và `Movement Speed` (`1.45x`), kết hợp chính xác với Hidden Scaling.
+   - Mở khóa `enraged_berserk_rush`, Boss chủ động truy đuổi mục tiêu trong Boss Chamber (`bossX, bossZ`), hiển thị `ENRAGE ACTIVATED` trên HUD và Aura đỏ + xung phát sáng trên Kaelen 3D.
+3. **PostgreSQL Enrage & Roster Lock Persistence ([schema.prisma](file:///C:/Projects/INFINITE-REALM-ONLINE/packages/database/prisma/schema.prisma), [AuthoritativeGameplaySink.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/persistence/AuthoritativeGameplaySink.ts)):**
+   - Bổ sung bảng `floor_boss_raid_states` (`FloorBossRaidState`) lưu `status`, `bossHp`, `bossMaxHp`, `bossPhase`, `enrageTriggered`, `rosterLocked`, `lockedParticipantIds`, `bossX`, `bossZ`, `aiState`.
+   - Khi `WorldRoom.onCreate()` khởi động lại sau `SIGKILL`, tự động khôi phục đúng trạng thái Enrage và Roster Lock.
+
+### Kết quả kiểm thử HF6 & Benchmark 60s
+
+- **HF6 Suite (`scripts/verify-task020e-hf6-enrage-raid.mjs`):** **4/4 PASS** ([hf6_results.json](file:///C:/Projects/INFINITE-REALM-ONLINE/docs/evidence/task020e/hf6_results.json), [hf6_perf_60s.json](file:///C:/Projects/INFINITE-REALM-ONLINE/docs/evidence/task020e/hf6_perf_60s.json), [hf6_enrage_raid_e2e.png](file:///C:/Projects/INFINITE-REALM-ONLINE/docs/evidence/task020e/hf6_enrage_raid_e2e.png)):
+  - `HF6-1`: 1P đánh Boss xuống 50% HP, 9 người mới vào đều bị ép Spectator, Boss HP không đổi (`7200`), reconnect giữ đúng slot.
+  - `HF6-2`: `51% HP` chưa Enrage, `<= 50% HP` kích hoạt Enrage đúng 1 lần (`ATK 78->105`, `DEF 30->38`, `Spd 3.2->4.64`), truy đuổi mục tiêu (`z 76->67.6`).
+  - `HF6-3`: Enrage & Roster Lock lưu PostgreSQL và khôi phục sau `SIGKILL` Realtime Server (`hp=6678/14400`), người thứ 3 vào bị chặn `RAID_ROSTER_LOCKED`.
+  - `HF6-4`: 2 Chrome GPU thật `Start Raid` + `Strike Boss` (`13466->13460` đồng bộ 2 Client), `0` lỗi console/page.
+- **Benchmark Chrome 60s (2-Chrome đồng thời trên Intel UHD):** `avg = 30.2 FPS`, `1% low = 16 FPS`, `p99 = 62.5 ms` ([hf6_perf_60s.json](file:///C:/Projects/INFINITE-REALM-ONLINE/docs/evidence/task020e/hf6_perf_60s.json)).
+- **Regression:** **HF5 5/5 PASS**, **HF4 4/4 PASS**, **HF3 6/6 PASS**, **HF2 6/6 PASS**, **HF1 8/8 PASS**, **Build & Typecheck 5/5 PASS**.
+- **Ghi chú trung thực về test:** 10-player scaling (`HF5-4`) sử dụng 10 client Colyseus tự động với 10 tài khoản/Character ID độc lập (không phải 10 người chơi thật).
+
 ### Phần nền tảng / giới hạn còn lại
 
 - `FloorBossRaidSimulation` và `FLOOR_01_LABYRINTH_ZONES` đã hoàn chỉnh ở tầng shared + realtime simulation + test; phần 3D Babylon Tower Labyrinth mesh/portal & UI Raid Lobby 10 người chưa dựng thành scene riêng trong HF1.
@@ -262,6 +292,36 @@ Kiểm chứng toàn bộ hành trình chơi MMORPG xuyên suốt tại **Floor 
   - `HF5-4`: **10 tài khoản thật qua Colyseus** vào Labyrinth đánh bại Kaelen qua đủ Phase `1->2->3`, ghi `10` completion PostgreSQL, **`SIGKILL` Realtime Server** -> khởi động lại -> reconnect giữ nguyên `DEFEATED`, `bossHp=0`, `floor2Unlocked=true`, `RAID_JOIN` bị từ chối `RAID_NOT_ACTIVE`.
   - `HF5-5`: 1-Chrome GPU 60s benchmark `36.8 FPS avg`, `0` errors.
 - **Regression:** **HF4 4/4 PASS**, **HF3 6/6 PASS**, **HF2 6/6 PASS**, **HF1 8/8 PASS**, **Build & Typecheck 5/5 PASS**.
+
+---
+
+## 11. Task 020-E-HF6 — Raid Roster Lock, Skill-Based Combat & Boss Enrage (`HP <= 50%`)
+
+- **Baseline:** `0adc26e6388387ebc7114b81f191028d9ee61b2d`
+- **Trạng thái:** **Chờ nghiệm thu**
+
+### Các hệ thống đã hoàn thiện
+
+1. **Raid Roster Lock (`LOBBY` -> `ACTIVE`) ([FloorBossRaidSimulation.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/simulation/FloorBossRaidSimulation.ts), [WorldRoom.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/rooms/WorldRoom.ts), [LabyrinthRaidPanel.tsx](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/web/src/components/LabyrinthRaidPanel.tsx)):**
+   - Raid khởi tạo ở trạng thái `LOBBY`; khi `RAID_START` (hoặc đòn đánh hợp lệ đầu tiên), Server khóa danh sách `lockedParticipantIds` (`rosterLocked = true`) và tính Hidden Scaling đúng một lần.
+   - Sau khi khóa, người mới gia nhập chỉ được đưa vào `Spectator` (`RAID_ROSTER_LOCKED`); disconnect/AFK/leave không làm giảm HP/chỉ số Boss; participant gốc reconnect khôi phục đúng slot cũ.
+2. **Boss Enrage System (`HP <= 50%`) ([floorBossRaid.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/packages/shared/src/combat/floorBossRaid.ts), `FloorBossRaidSimulation.ts`, [LabyrinthSceneBuilder.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/web/src/game/world/LabyrinthSceneBuilder.ts)):**
+   - Khi Boss HP lần đầu giảm xuống `<= 50%` Max HP, Server kích hoạt `enraged = true` **đúng một lần** (`ENRAGE_TRANSITION` -> `CHASE`), tăng `ATK` (`1.35x`), `DEF` (`1.25x`), `Attack Speed` (`1.35x`) và `Movement Speed` (`1.45x`), kết hợp chính xác với Hidden Scaling.
+   - Mở khóa `enraged_berserk_rush`, Boss chủ động truy đuổi mục tiêu trong Boss Chamber (`bossX, bossZ`), hiển thị `ENRAGE ACTIVATED` trên HUD và Aura đỏ + xung phát sáng trên Kaelen 3D.
+3. **PostgreSQL Enrage & Roster Lock Persistence ([schema.prisma](file:///C:/Projects/INFINITE-REALM-ONLINE/packages/database/prisma/schema.prisma), [AuthoritativeGameplaySink.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/persistence/AuthoritativeGameplaySink.ts)):**
+   - Bổ sung bảng `floor_boss_raid_states` (`FloorBossRaidState`) lưu `status`, `bossHp`, `bossMaxHp`, `bossPhase`, `enrageTriggered`, `rosterLocked`, `lockedParticipantIds`, `bossX`, `bossZ`, `aiState`.
+   - Khi `WorldRoom.onCreate()` khởi động lại sau `SIGKILL`, tự động khôi phục đúng trạng thái Enrage và Roster Lock.
+
+### Kết quả kiểm thử HF6 & Benchmark 60s
+
+- **HF6 Suite (`scripts/verify-task020e-hf6-enrage-raid.mjs`):** **4/4 PASS** ([hf6_results.json](file:///C:/Projects/INFINITE-REALM-ONLINE/docs/evidence/task020e/hf6_results.json), [hf6_perf_60s.json](file:///C:/Projects/INFINITE-REALM-ONLINE/docs/evidence/task020e/hf6_perf_60s.json), [hf6_enrage_raid_e2e.png](file:///C:/Projects/INFINITE-REALM-ONLINE/docs/evidence/task020e/hf6_enrage_raid_e2e.png)):
+  - `HF6-1`: 1P đánh Boss xuống 50% HP, 9 người mới vào đều bị ép Spectator, Boss HP không đổi (`7200`), reconnect giữ đúng slot.
+  - `HF6-2`: `51% HP` chưa Enrage, `<= 50% HP` kích hoạt Enrage đúng 1 lần (`ATK 78->105`, `DEF 30->38`, `Spd 3.2->4.64`), truy đuổi mục tiêu (`z 76->67.6`).
+  - `HF6-3`: Enrage & Roster Lock lưu PostgreSQL và khôi phục sau `SIGKILL` Realtime Server (`hp=6678/14400`), người thứ 3 vào bị chặn `RAID_ROSTER_LOCKED`.
+  - `HF6-4`: 2 Chrome GPU thật `Start Raid` + `Strike Boss` (`13466->13460` đồng bộ 2 Client), `0` lỗi console/page.
+- **Benchmark Chrome 60s (2-Chrome đồng thời trên Intel UHD):** `avg = 30.2 FPS`, `1% low = 16 FPS`, `p99 = 62.5 ms` ([hf6_perf_60s.json](file:///C:/Projects/INFINITE-REALM-ONLINE/docs/evidence/task020e/hf6_perf_60s.json)).
+- **Regression:** **HF5 5/5 PASS**, **HF4 4/4 PASS**, **HF3 6/6 PASS**, **HF2 6/6 PASS**, **HF1 8/8 PASS**, **Build & Typecheck 5/5 PASS**.
+- **Ghi chú trung thực về test:** 10-player scaling (`HF5-4`) sử dụng 10 client Colyseus tự động với 10 tài khoản/Character ID độc lập (không phải 10 người chơi thật).
 - **Ghi chú regression `verify-task020e-vertical-slice.mjs`:** Do `HF1` đã bật Hell Mode (`PACK_HUNTER` gọi đồng đội & Level Gap damage), bot E2E cũ của `020-E` chưa điều chỉnh chiến thuật cho Hell Mode (chạy trước khi có `HF1` đạt 7/7 PASS, `avgFPS = 45.4`).
 
 ---
@@ -362,3 +422,33 @@ Kiểm chứng toàn bộ hành trình chơi MMORPG xuyên suốt tại **Floor 
   - `HF5-4`: **10 tài khoản thật qua Colyseus** vào Labyrinth đánh bại Kaelen qua đủ Phase `1->2->3`, ghi `10` completion PostgreSQL, **`SIGKILL` Realtime Server** -> khởi động lại -> reconnect giữ nguyên `DEFEATED`, `bossHp=0`, `floor2Unlocked=true`, `RAID_JOIN` bị từ chối `RAID_NOT_ACTIVE`.
   - `HF5-5`: 1-Chrome GPU 60s benchmark `36.8 FPS avg`, `0` errors.
 - **Regression:** **HF4 4/4 PASS**, **HF3 6/6 PASS**, **HF2 6/6 PASS**, **HF1 8/8 PASS**, **Build & Typecheck 5/5 PASS**.
+
+---
+
+## 11. Task 020-E-HF6 — Raid Roster Lock, Skill-Based Combat & Boss Enrage (`HP <= 50%`)
+
+- **Baseline:** `0adc26e6388387ebc7114b81f191028d9ee61b2d`
+- **Trạng thái:** **Chờ nghiệm thu**
+
+### Các hệ thống đã hoàn thiện
+
+1. **Raid Roster Lock (`LOBBY` -> `ACTIVE`) ([FloorBossRaidSimulation.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/simulation/FloorBossRaidSimulation.ts), [WorldRoom.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/rooms/WorldRoom.ts), [LabyrinthRaidPanel.tsx](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/web/src/components/LabyrinthRaidPanel.tsx)):**
+   - Raid khởi tạo ở trạng thái `LOBBY`; khi `RAID_START` (hoặc đòn đánh hợp lệ đầu tiên), Server khóa danh sách `lockedParticipantIds` (`rosterLocked = true`) và tính Hidden Scaling đúng một lần.
+   - Sau khi khóa, người mới gia nhập chỉ được đưa vào `Spectator` (`RAID_ROSTER_LOCKED`); disconnect/AFK/leave không làm giảm HP/chỉ số Boss; participant gốc reconnect khôi phục đúng slot cũ.
+2. **Boss Enrage System (`HP <= 50%`) ([floorBossRaid.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/packages/shared/src/combat/floorBossRaid.ts), `FloorBossRaidSimulation.ts`, [LabyrinthSceneBuilder.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/web/src/game/world/LabyrinthSceneBuilder.ts)):**
+   - Khi Boss HP lần đầu giảm xuống `<= 50%` Max HP, Server kích hoạt `enraged = true` **đúng một lần** (`ENRAGE_TRANSITION` -> `CHASE`), tăng `ATK` (`1.35x`), `DEF` (`1.25x`), `Attack Speed` (`1.35x`) và `Movement Speed` (`1.45x`), kết hợp chính xác với Hidden Scaling.
+   - Mở khóa `enraged_berserk_rush`, Boss chủ động truy đuổi mục tiêu trong Boss Chamber (`bossX, bossZ`), hiển thị `ENRAGE ACTIVATED` trên HUD và Aura đỏ + xung phát sáng trên Kaelen 3D.
+3. **PostgreSQL Enrage & Roster Lock Persistence ([schema.prisma](file:///C:/Projects/INFINITE-REALM-ONLINE/packages/database/prisma/schema.prisma), [AuthoritativeGameplaySink.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/persistence/AuthoritativeGameplaySink.ts)):**
+   - Bổ sung bảng `floor_boss_raid_states` (`FloorBossRaidState`) lưu `status`, `bossHp`, `bossMaxHp`, `bossPhase`, `enrageTriggered`, `rosterLocked`, `lockedParticipantIds`, `bossX`, `bossZ`, `aiState`.
+   - Khi `WorldRoom.onCreate()` khởi động lại sau `SIGKILL`, tự động khôi phục đúng trạng thái Enrage và Roster Lock.
+
+### Kết quả kiểm thử HF6 & Benchmark 60s
+
+- **HF6 Suite (`scripts/verify-task020e-hf6-enrage-raid.mjs`):** **4/4 PASS** ([hf6_results.json](file:///C:/Projects/INFINITE-REALM-ONLINE/docs/evidence/task020e/hf6_results.json), [hf6_perf_60s.json](file:///C:/Projects/INFINITE-REALM-ONLINE/docs/evidence/task020e/hf6_perf_60s.json), [hf6_enrage_raid_e2e.png](file:///C:/Projects/INFINITE-REALM-ONLINE/docs/evidence/task020e/hf6_enrage_raid_e2e.png)):
+  - `HF6-1`: 1P đánh Boss xuống 50% HP, 9 người mới vào đều bị ép Spectator, Boss HP không đổi (`7200`), reconnect giữ đúng slot.
+  - `HF6-2`: `51% HP` chưa Enrage, `<= 50% HP` kích hoạt Enrage đúng 1 lần (`ATK 78->105`, `DEF 30->38`, `Spd 3.2->4.64`), truy đuổi mục tiêu (`z 76->67.6`).
+  - `HF6-3`: Enrage & Roster Lock lưu PostgreSQL và khôi phục sau `SIGKILL` Realtime Server (`hp=6678/14400`), người thứ 3 vào bị chặn `RAID_ROSTER_LOCKED`.
+  - `HF6-4`: 2 Chrome GPU thật `Start Raid` + `Strike Boss` (`13466->13460` đồng bộ 2 Client), `0` lỗi console/page.
+- **Benchmark Chrome 60s (2-Chrome đồng thời trên Intel UHD):** `avg = 30.2 FPS`, `1% low = 16 FPS`, `p99 = 62.5 ms` ([hf6_perf_60s.json](file:///C:/Projects/INFINITE-REALM-ONLINE/docs/evidence/task020e/hf6_perf_60s.json)).
+- **Regression:** **HF5 5/5 PASS**, **HF4 4/4 PASS**, **HF3 6/6 PASS**, **HF2 6/6 PASS**, **HF1 8/8 PASS**, **Build & Typecheck 5/5 PASS**.
+- **Ghi chú trung thực về test:** 10-player scaling (`HF5-4`) sử dụng 10 client Colyseus tự động với 10 tài khoản/Character ID độc lập (không phải 10 người chơi thật).

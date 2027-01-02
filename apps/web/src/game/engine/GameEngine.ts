@@ -2766,6 +2766,10 @@ export class GameEngine {
     return this.realtimeClient.sendRaidJoin();
   }
 
+  public sendRaidStart(): boolean {
+    return this.realtimeClient.sendRaidStart();
+  }
+
   public sendRaidLeave(): boolean {
     return this.realtimeClient.sendRaidLeave();
   }

@@ -1,0 +1,34 @@
+{
+  "passed": 4,
+  "failed": 0,
+  "results": [
+    {
+      "id": "HF6-1",
+      "name": "Raid Roster Lock Exploit Check (1P @ 50% HP -> 9 Latecomers Forced Spectator)",
+      "status": "PASS",
+      "ms": 2,
+      "detail": "1P locked maxHp=14400, 9 latecomers forced spectator, Boss HP unchanged (7200), reconnect slot restored"
+    },
+    {
+      "id": "HF6-2",
+      "name": "Boss Enrage at <= 50% HP (ATK/DEF/Speed/AI/Movement, Once Only)",
+      "status": "PASS",
+      "ms": 2,
+      "detail": "51%=false, <=50%=true (ATK 78->105, DEF 30->38, Spd 3.2->4.64), chased z 76->67.6"
+    },
+    {
+      "id": "HF6-3",
+      "name": "PostgreSQL Enrage + Roster Lock Persistence Across SIGKILL Restart",
+      "status": "PASS",
+      "ms": 26290,
+      "detail": "Enrage persisted in PG & restored after SIGKILL (hp=6678/14400), latecomer=RAID_ROSTER_LOCKED"
+    },
+    {
+      "id": "HF6-4",
+      "name": "Real 2-Browser Chrome GPU E2E + Start Raid + Parry + 60s Frame-Time Bench",
+      "status": "PASS",
+      "ms": 95128,
+      "detail": "2-Browser Start Raid + Strike (13466->13460/13460), 60s(ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)) avg=30.2 FPS, 1%low=16, p99=62.5ms, 0 errors"
+    }
+  ]
+}

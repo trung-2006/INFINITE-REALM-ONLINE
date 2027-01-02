@@ -527,3 +527,24 @@ model FloorBossRaidCompletion {
   @@index([characterId, floorId])
   @@map("floor_boss_raid_completions")
 }
+
+model FloorBossRaidState {
+  id                   String   @id @default(uuid()) @db.Uuid
+  raidId               String   @unique @map("raid_id") @db.VarChar(96)
+  floorId              String   @default("floor_01") @map("floor_id") @db.VarChar(32)
+  bossId               String   @map("boss_id") @db.VarChar(64)
+  status               String   @default("LOBBY") @db.VarChar(16)
+  bossHp               Int      @map("boss_hp")
+  bossMaxHp            Int      @map("boss_max_hp")
+  bossPhase            Int      @default(1) @map("boss_phase")
+  enrageTriggered      Boolean  @default(false) @map("enrage_triggered")
+  rosterLocked         Boolean  @default(false) @map("roster_locked")
+  lockedParticipantIds String[] @default([]) @map("locked_participant_ids")
+  bossX                Float    @default(0) @map("boss_x")
+  bossZ                Float    @default(76) @map("boss_z")
+  aiState              String   @default("IDLE") @map("ai_state") @db.VarChar(32)
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  @@index([floorId])
+  @@map("floor_boss_raid_states")
+}

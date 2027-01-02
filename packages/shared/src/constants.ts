@@ -75,6 +75,7 @@ export const CLIENT_MESSAGE_TYPES = {
   LABYRINTH_ENTER: "labyrinth_enter",
   LABYRINTH_EXIT: "labyrinth_exit",
   RAID_JOIN: "raid_join",
+  RAID_START: "raid_start",
   RAID_LEAVE: "raid_leave",
   RAID_SPECTATE: "raid_spectate",
   RAID_PARRY: "raid_parry",

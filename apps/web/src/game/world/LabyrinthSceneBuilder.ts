@@ -40,6 +40,8 @@ export class LabyrinthSceneBuilder {
   private readonly lights: PointLight[] = [];
   private bossMesh: Mesh | null = null;
   private bossCrownMesh: Mesh | null = null;
+  private enrageAuraMesh: Mesh | null = null;
+  private bossMat: StandardMaterial | null = null;
   private telegraphMat: StandardMaterial | null = null;
   private telegraphParryMat: StandardMaterial | null = null;
   private telegraphMeshes: Mesh[] = [];
@@ -114,6 +116,7 @@ export class LabyrinthSceneBuilder {
       new Color3(0.55, 0.14, 0.18),
       new Color3(0.22, 0.04, 0.06),
     );
+    this.bossMat = bossMat;
     const crownMat = this.createMat(
       "lab_boss_crown_mat",
       new Color3(0.95, 0.72, 0.22),
@@ -203,6 +206,24 @@ export class LabyrinthSceneBuilder {
     this.bossCrownMesh = crown;
     this.meshes.push(crown);
 
+    const auraMat = this.createMat(
+      "lab_boss_enrage_aura_mat",
+      new Color3(1.0, 0.15, 0.1),
+      new Color3(0.95, 0.1, 0.08),
+    );
+    auraMat.alpha = 0.72;
+    const aura = MeshBuilder.CreateTorus(
+      "lab_boss_enrage_aura",
+      { diameter: 3.4, thickness: 0.18, tessellation: 24 },
+      this.scene,
+    );
+    aura.position.set(FLOOR_01_LABYRINTH_BOSS_SPAWN.x, 0.35, FLOOR_01_LABYRINTH_BOSS_SPAWN.z);
+    aura.material = auraMat;
+    aura.parent = this.interiorRoot;
+    aura.setEnabled(false);
+    this.enrageAuraMesh = aura;
+    this.meshes.push(aura);
+
     this.telegraphMat = this.createMat(
       "lab_telegraph_mat",
       new Color3(0.95, 0.18, 0.22),
@@ -249,6 +270,24 @@ export class LabyrinthSceneBuilder {
       const alive = !raid || raid.state !== "DEFEATED";
       this.bossMesh.setEnabled(alive);
       this.bossCrownMesh.setEnabled(alive);
+      if (raid?.bossPosition) {
+        this.bossMesh.position.x = raid.bossPosition.x;
+        this.bossMesh.position.z = raid.bossPosition.z;
+        this.bossCrownMesh.position.x = raid.bossPosition.x;
+        this.bossCrownMesh.position.z = raid.bossPosition.z;
+        if (this.enrageAuraMesh) {
+          this.enrageAuraMesh.position.x = raid.bossPosition.x;
+          this.enrageAuraMesh.position.z = raid.bossPosition.z;
+        }
+      }
+      if (this.enrageAuraMesh) {
+        this.enrageAuraMesh.setEnabled(Boolean(alive && raid?.enraged));
+      }
+      if (this.bossMat) {
+        this.bossMat.emissiveColor = raid?.enraged
+          ? new Color3(0.75, 0.08, 0.08)
+          : new Color3(0.22, 0.04, 0.06);
+      }
     }
 
     const activeList = raid && raid.state === "ACTIVE" ? raid.activeTelegraphs : [];

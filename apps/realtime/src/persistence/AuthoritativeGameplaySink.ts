@@ -3213,4 +3213,55 @@ export class AuthoritativeGameplaySink {
       raidInstanceId: row?.raidInstanceId ?? null,
     };
   }
+
+  public async saveFloorBossRaidState(input: {
+    readonly raidId: string;
+    readonly floorId: string;
+    readonly bossId: string;
+    readonly status: "LOBBY" | "ACTIVE" | "DEFEATED" | "FAILED";
+    readonly bossHp: number;
+    readonly bossMaxHp: number;
+    readonly bossPhase: number;
+    readonly enrageTriggered: boolean;
+    readonly rosterLocked: boolean;
+    readonly lockedParticipantIds: readonly string[];
+    readonly bossX: number;
+    readonly bossZ: number;
+    readonly aiState: string;
+  }): Promise<void> {
+    await prisma.floorBossRaidState.upsert({
+      where: { raidId: input.raidId },
+      update: {
+        status: input.status,
+        bossHp: input.bossHp,
+        bossMaxHp: input.bossMaxHp,
+        bossPhase: input.bossPhase,
+        enrageTriggered: input.enrageTriggered,
+        rosterLocked: input.rosterLocked,
+        lockedParticipantIds: [...input.lockedParticipantIds],
+        bossX: input.bossX,
+        bossZ: input.bossZ,
+        aiState: input.aiState,
+      },
+      create: {
+        raidId: input.raidId,
+        floorId: input.floorId,
+        bossId: input.bossId,
+        status: input.status,
+        bossHp: input.bossHp,
+        bossMaxHp: input.bossMaxHp,
+        bossPhase: input.bossPhase,
+        enrageTriggered: input.enrageTriggered,
+        rosterLocked: input.rosterLocked,
+        lockedParticipantIds: [...input.lockedParticipantIds],
+        bossX: input.bossX,
+        bossZ: input.bossZ,
+        aiState: input.aiState,
+      },
+    });
+  }
+
+  public async loadFloorBossRaidState(raidId: string) {
+    return prisma.floorBossRaidState.findUnique({ where: { raidId } });
+  }
 }

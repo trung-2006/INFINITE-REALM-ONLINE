@@ -169,6 +169,7 @@ async function main() {
     const raid = raidSim.createRaid(raidId);
     const p = makeSimPlayer("parry1");
     raidSim.joinParticipant(raidId, p);
+    raidSim.startRaid(raidId);
 
     raid.activeTelegraphs.push({
       id: "tel_unique_1",
@@ -251,6 +252,8 @@ async function main() {
   });
 
   await runTest("HF3-6", "Live Colyseus Forged skillMult Reject + 2-Browser Chrome GPU Boss Combat", async () => {
+    await prisma.floorProgression.deleteMany({ where: { floorId: "floor_01" } });
+    await prisma.floorBossRaidState.deleteMany({});
     const apiProc = spawn("node", ["apps/api/dist/index.js"], { cwd: ROOT, stdio: "ignore" });
     const rtProc = spawn("node", ["apps/realtime/dist/index.js"], { cwd: ROOT, stdio: "ignore" });
     const webProc = spawn("npm", ["run", "dev", "-w", "@infinite-realm/web"], { cwd: ROOT, shell: true, stdio: "ignore" });

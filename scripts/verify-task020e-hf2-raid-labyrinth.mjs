@@ -218,6 +218,7 @@ async function main() {
     const outsider = makeSimPlayer("outsider", { x: 0, z: FLOOR_01_LABYRINTH_BOSS_SPAWN.z - 4, zoneId: "LABYRINTH_BOSS_CHAMBER" });
     raidSim.joinParticipant(raidId, pIn);
     raidSim.joinParticipant(raidId, pOut);
+    raidSim.startRaid(raidId);
 
     assert.equal(raidSim.applyDamageToBoss(raidId, outsider, 1.0), 0);
     assert.equal(raidSim.applyDamageToBoss(raidId, pOut, 1.0), 0);
@@ -387,6 +388,8 @@ async function main() {
   });
 
   await runTest("HF2-6", "Live 2-Browser Chrome GPU E2E: Labyrinth & Floor Boss Raid", async () => {
+    await prisma.floorProgression.deleteMany({ where: { floorId: "floor_01" } });
+    await prisma.floorBossRaidState.deleteMany({});
     const procs = [];
     const spawnSrv = (cmd, args) => {
       const p = spawn(cmd, args, { cwd: ROOT, stdio: "pipe", shell: true });

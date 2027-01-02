@@ -344,6 +344,7 @@ async function main() {
     const raid = raidSim.createRaid("raid_combat_01");
     const players = Array.from({ length: 10 }, (_, i) => makeSimPlayer(`c${i}`, 10, 45));
     for (const p of players) raidSim.joinParticipant("raid_combat_01", p);
+    raidSim.startRaid("raid_combat_01");
 
     // Step until telegraph spawns and enters Perfect Parry Window (<= 0.85s), then parry 3 times
     raidSim.step("raid_combat_01", 3.5);

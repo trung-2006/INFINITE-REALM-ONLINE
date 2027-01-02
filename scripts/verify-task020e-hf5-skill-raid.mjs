@@ -149,6 +149,7 @@ async function main() {
     const raid = raidSim.createRaid(raidId);
     const p = makeSimPlayer("pw1");
     raidSim.joinParticipant(raidId, p);
+    raidSim.startRaid(raidId);
 
     raid.activeTelegraphs.push({
       id: "tel_pw_1",
@@ -187,6 +188,7 @@ async function main() {
     const raid = raidSim.createRaid(raidId);
     const p = makeSimPlayer("ph1");
     raidSim.joinParticipant(raidId, p);
+    raidSim.startRaid(raidId);
 
     raidSim.step(raidId, 3.2);
     assert.equal(raid.bossPhase, 1);
@@ -245,6 +247,7 @@ async function main() {
   await runTest("HF5-4", "Real 10-Player Colyseus Raid + Global Clear + SIGKILL Restart Persistence", async () => {
     const prevFloor = await prisma.floorProgression.findUnique({ where: { floorId: "floor_01" } });
     await prisma.floorProgression.deleteMany({ where: { floorId: "floor_01" } });
+    await prisma.floorBossRaidState.deleteMany({});
 
     const apiProc = spawn("node", ["apps/api/dist/index.js"], { cwd: ROOT, stdio: "ignore" });
     let rtProc = spawn("node", ["apps/realtime/dist/index.js"], { cwd: ROOT, stdio: "ignore" });
@@ -299,7 +302,7 @@ async function main() {
         });
         await prisma.characterStats.update({
           where: { characterId: ch.character.id },
-          data: { str: 55, vit: 30, currentHp: 400, currentMp: 200 },
+          data: { str: 55, vit: 80, currentHp: 900, currentMp: 200 },
         });
         accounts.push({ username, charName, charId: ch.character.id, token: reg.token });
       }
@@ -327,11 +330,13 @@ async function main() {
         rooms.push(rm);
       }
 
-      // All 10 enter Labyrinth & join Raid
+      // All 10 enter Labyrinth & join Raid & Start Raid
       for (const rm of rooms) rm.send(CLIENT_MESSAGE_TYPES.LABYRINTH_ENTER, {});
       await sleep(300);
       for (const rm of rooms) rm.send(CLIENT_MESSAGE_TYPES.RAID_JOIN, {});
       await waitFor(() => latestRaidByIdx[0]?.participants?.length === 10, 8000);
+      rooms[0].send(CLIENT_MESSAGE_TYPES.RAID_START, {});
+      await sleep(200);
 
       // Steer all 10 into Boss Chamber (around pillar -> central arch x=0,z=46 -> z=73) via 20Hz PLAYER_INPUT
       const seqByIdx = new Array(10).fill(1);
@@ -406,9 +411,26 @@ async function main() {
           seenPhases.add(snap.bossPhase);
           if (snap.state === "DEFEATED") break;
         }
-        for (const rm of rooms) {
-          rm.send(CLIENT_MESSAGE_TYPES.RAID_ATTACK_BOSS, { skillId: "skill_crescent_slash" });
-          rm.send(CLIENT_MESSAGE_TYPES.RAID_ATTACK_BOSS, { skillId: "basic_attack" });
+        const bp = snap?.bossPosition;
+        for (let i = 0; i < rooms.length; i++) {
+          const p = rooms[i].state?.players?.get?.(rooms[i].sessionId);
+          if (p && bp) {
+            const dx = bp.x - p.x;
+            const dz = bp.z - p.z;
+            const dist = Math.hypot(dx, dz);
+            const yaw = Math.atan2(dx, dz);
+            rooms[i].send(CLIENT_MESSAGE_TYPES.PLAYER_INPUT, {
+              seq: seqByIdx[i]++,
+              timestamp: Date.now(),
+              moveX: dist > 3.2 ? dx / dist : 0,
+              moveZ: dist > 3.2 ? dz / dist : 0,
+              sprint: true,
+              jump: false,
+              facingYaw: yaw,
+            });
+          }
+          rooms[i].send(CLIENT_MESSAGE_TYPES.RAID_ATTACK_BOSS, { skillId: "skill_crescent_slash" });
+          rooms[i].send(CLIENT_MESSAGE_TYPES.RAID_ATTACK_BOSS, { skillId: "basic_attack" });
         }
         await sleep(650);
       }

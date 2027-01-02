@@ -479,6 +479,7 @@ interface GameStore {
       | "LABYRINTH_ENTER"
       | "LABYRINTH_EXIT"
       | "RAID_JOIN"
+      | "RAID_START"
       | "RAID_LEAVE"
       | "RAID_SPECTATE"
       | "RAID_PARRY"

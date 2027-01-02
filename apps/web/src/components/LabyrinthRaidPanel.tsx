@@ -95,8 +95,11 @@ export function LabyrinthRaidPanel() {
                     P{raidState.bossPhase}
                   </span>
                   {raidState.enraged && (
-                    <span className="rounded bg-rose-700 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                      ENRAGED
+                    <span
+                      data-testid="raid-enrage-badge"
+                      className="rounded bg-rose-700 px-1.5 py-0.5 text-[10px] font-bold text-white"
+                    >
+                      ENRAGE ACTIVATED
                     </span>
                   )}
                   {raidState.weakPointActive && (
@@ -165,6 +168,16 @@ export function LabyrinthRaidPanel() {
                 >
                   Join Raid
                 </button>
+                {raidState.state === "LOBBY" && (
+                  <button
+                    type="button"
+                    data-testid="raid-start-btn"
+                    onClick={() => requestRaidCommand("RAID_START")}
+                    className="rounded bg-amber-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-amber-500"
+                  >
+                    Start Raid
+                  </button>
+                )}
                 <button
                   type="button"
                   data-testid="raid-spectate-btn"
@@ -181,7 +194,8 @@ export function LabyrinthRaidPanel() {
                 >
                   Leave
                 </button>
-                {currentLabyrinthZone === "LABYRINTH_BOSS_CHAMBER" && raidState.state === "ACTIVE" && (
+                {currentLabyrinthZone === "LABYRINTH_BOSS_CHAMBER" &&
+                  (raidState.state === "ACTIVE" || raidState.state === "LOBBY") && (
                   <button
                     type="button"
                     data-testid="raid-strike-btn"

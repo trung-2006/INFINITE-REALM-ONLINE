@@ -906,11 +906,14 @@ export interface ServerRaidStateSyncDTO {
   readonly raidId: string;
   readonly bossId: string;
   readonly bossName: string;
-  readonly state: "ACTIVE" | "DEFEATED" | "FAILED";
+  readonly state: "LOBBY" | "ACTIVE" | "DEFEATED" | "FAILED";
+  readonly rosterLocked: boolean;
   readonly bossHp: number;
   readonly bossMaxHp: number;
   readonly bossPhase: 1 | 2 | 3;
   readonly enraged: boolean;
+  readonly bossPosition: { readonly x: number; readonly z: number };
+  readonly bossAiState: "IDLE" | "CHASE" | "COMBAT" | "ENRAGE_TRANSITION";
   readonly staggerCount: number;
   readonly staggerThreshold: number;
   readonly weakPointActive: boolean;

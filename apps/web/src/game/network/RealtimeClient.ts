@@ -678,6 +678,12 @@ export class RealtimeClient {
     return true;
   }
 
+  public sendRaidStart(): boolean {
+    if (!this.isOnline() || !this.room) return false;
+    this.room.send(CLIENT_MESSAGE_TYPES.RAID_START, {});
+    return true;
+  }
+
   public sendRaidLeave(): boolean {
     if (!this.isOnline() || !this.room) return false;
     this.room.send(CLIENT_MESSAGE_TYPES.RAID_LEAVE, {});

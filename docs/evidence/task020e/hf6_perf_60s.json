@@ -1,0 +1,9 @@
+{
+  "renderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "avgFPS": 30.2,
+  "minFPS": 9.6,
+  "low1PctFPS": 16,
+  "p95FrameMs": 55.6,
+  "p99FrameMs": 62.5,
+  "heapMB": 394.27
+}

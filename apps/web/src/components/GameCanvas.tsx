@@ -504,6 +504,9 @@ export function GameCanvas() {
         case "RAID_JOIN":
           eng.sendRaidJoin();
           break;
+        case "RAID_START":
+          eng.sendRaidStart();
+          break;
         case "RAID_LEAVE":
           eng.sendRaidLeave();
           break;

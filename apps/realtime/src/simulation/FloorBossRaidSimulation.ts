@@ -39,6 +39,13 @@ export interface FloorBossRaidInstance {
   bossPhase: 1 | 2 | 3;
   readonly phaseHistory: number[];
   enraged: boolean;
+  enrageTransitionRemaining: number;
+  bossX: number;
+  bossZ: number;
+  bossMoveSpeed: number;
+  bossAiState: "IDLE" | "CHASE" | "COMBAT" | "ENRAGE_TRANSITION";
+  rosterLocked: boolean;
+  readonly lockedParticipantIds: Set<string>;
   elapsedSeconds: number;
   staggerCount: number;
   vulnerableRemainingSeconds: number;
@@ -55,7 +62,7 @@ export interface FloorBossRaidInstance {
   readonly participants: Map<string, SimPlayer>;
   readonly spectators: Set<string>;
   scaling: FloorBossRaidScalingResult;
-  state: "ACTIVE" | "DEFEATED" | "FAILED";
+  state: "LOBBY" | "ACTIVE" | "DEFEATED" | "FAILED";
 }
 
 /**
@@ -94,6 +101,13 @@ export class FloorBossRaidSimulation {
       bossPhase: 1,
       phaseHistory: [1],
       enraged: false,
+      enrageTransitionRemaining: 0,
+      bossX: FLOOR_01_LABYRINTH_BOSS_SPAWN.x,
+      bossZ: FLOOR_01_LABYRINTH_BOSS_SPAWN.z,
+      bossMoveSpeed: bossConfig.baseMoveSpeed,
+      bossAiState: "IDLE",
+      rosterLocked: false,
+      lockedParticipantIds: new Set(),
       elapsedSeconds: 0,
       staggerCount: 0,
       vulnerableRemainingSeconds: 0,
@@ -110,7 +124,7 @@ export class FloorBossRaidSimulation {
       participants: new Map(),
       spectators: new Set(),
       scaling: initialScaling,
-      state: "ACTIVE",
+      state: "LOBBY",
     };
     this.raids.set(raidId, raid);
     this.recalculateScaling(raidId, nowMs);
@@ -121,15 +135,53 @@ export class FloorBossRaidSimulation {
     return this.raids.get(raidId);
   }
 
+  public startRaid(raidId: string, nowMs: number = Date.now()): boolean {
+    const raid = this.raids.get(raidId);
+    if (!raid || raid.state === "DEFEATED" || raid.state === "FAILED") return false;
+    if (raid.state === "ACTIVE" && raid.rosterLocked) return true;
+
+    // Compute final scaling ONCE before locking roster (ignores NPC/Bot/Spectator/AFK)
+    this.recalculateScaling(raidId, nowMs);
+    raid.lockedParticipantIds.clear();
+    for (const charId of raid.scaling.eligibleCharacterIds) {
+      raid.lockedParticipantIds.add(charId);
+    }
+    for (const [charId, p] of raid.participants.entries()) {
+      if (!p.isSpectator && !raid.spectators.has(charId) && p.authenticated) {
+        raid.lockedParticipantIds.add(charId);
+      }
+    }
+    raid.rosterLocked = true;
+    raid.state = "ACTIVE";
+    raid.bossAiState = "CHASE";
+    return true;
+  }
+
   public joinParticipant(raidId: string, player: SimPlayer, nowMs: number = Date.now()): FloorBossRaidScalingResult | null {
     const raid = this.raids.get(raidId);
-    if (!raid || raid.state !== "ACTIVE") return null;
+    if (!raid || raid.state === "DEFEATED" || raid.state === "FAILED") return null;
     if (!player.authenticated || !player.characterId) return null;
 
     if (player.isSpectator) {
       raid.spectators.add(player.characterId);
       player.effectiveStatMultiplier = 1.0;
-      return this.recalculateScaling(raidId, nowMs);
+      return raid.rosterLocked ? raid.scaling : this.recalculateScaling(raidId, nowMs);
+    }
+
+    // If Raid is already ACTIVE / roster locked:
+    // - Original locked participants may reconnect into their slot WITHOUT changing scaling.
+    // - Latecomers are forced into Spectator mode and CANNOT alter Boss HP or scaling!
+    if (raid.rosterLocked || raid.state === "ACTIVE") {
+      if (raid.lockedParticipantIds.has(player.characterId)) {
+        player.lastRaidActiveAt = nowMs;
+        raid.participants.set(player.characterId, player);
+        player.effectiveStatMultiplier = raid.scaling.playerEffectiveStatMult;
+        return raid.scaling;
+      }
+      player.isSpectator = true;
+      raid.spectators.add(player.characterId);
+      player.effectiveStatMultiplier = 1.0;
+      return raid.scaling;
     }
 
     player.lastRaidActiveAt = nowMs;
@@ -154,6 +206,10 @@ export class FloorBossRaidSimulation {
       raid.participants.delete(characterId);
     }
     raid.spectators.delete(characterId);
+    // Leaving/disconnecting mid-fight NEVER reduces Boss HP or scaling once roster is locked!
+    if (raid.rosterLocked || raid.state !== "LOBBY") {
+      return raid.scaling;
+    }
     return this.recalculateScaling(raidId, nowMs);
   }
 
@@ -169,6 +225,10 @@ export class FloorBossRaidSimulation {
   public recalculateScaling(raidId: string, nowMs: number = Date.now()): FloorBossRaidScalingResult | null {
     const raid = this.raids.get(raidId);
     if (!raid) return null;
+    // Never recalculate Boss HP/ATK/DEF after roster is locked
+    if (raid.rosterLocked) {
+      return raid.scaling;
+    }
 
     const candidates = [...raid.participants.values()].map((p) => ({
       characterId: p.characterId,
@@ -196,11 +256,69 @@ export class FloorBossRaidSimulation {
     const eligibleSet = new Set(eligibleIds);
     for (const [charId, player] of raid.participants.entries()) {
       player.effectiveStatMultiplier =
-        raid.state === "ACTIVE" && eligibleSet.has(charId)
+        (raid.state === "ACTIVE" || raid.state === "LOBBY") && eligibleSet.has(charId)
           ? nextScaling.playerEffectiveStatMult
           : 1.0;
     }
     return raid.scaling;
+  }
+
+  public restoreRaidStateFromPersistence(
+    raidId: string,
+    persisted: {
+      readonly status: "LOBBY" | "ACTIVE" | "DEFEATED" | "FAILED";
+      readonly bossHp: number;
+      readonly bossMaxHp: number;
+      readonly bossPhase: 1 | 2 | 3;
+      readonly enrageTriggered: boolean;
+      readonly rosterLocked: boolean;
+      readonly lockedParticipantIds: readonly string[];
+      readonly bossX: number;
+      readonly bossZ: number;
+      readonly aiState: "IDLE" | "CHASE" | "COMBAT" | "ENRAGE_TRANSITION";
+    },
+  ): void {
+    const raid = this.createRaid(raidId);
+    raid.state = persisted.status;
+    raid.bossMaxHp = persisted.bossMaxHp;
+    raid.bossHp = persisted.bossHp;
+    raid.bossPhase = persisted.bossPhase;
+    raid.rosterLocked = persisted.rosterLocked;
+    raid.lockedParticipantIds.clear();
+    for (const id of persisted.lockedParticipantIds) {
+      raid.lockedParticipantIds.add(id);
+    }
+    raid.bossX = persisted.bossX;
+    raid.bossZ = persisted.bossZ;
+    raid.bossAiState = persisted.aiState;
+    if (persisted.rosterLocked) {
+      const count = Math.max(1, persisted.lockedParticipantIds.length);
+      raid.scaling = {
+        ...computeFloorBossRaidScaling(count, raid.bossConfig),
+        eligibleCharacterIds: [...persisted.lockedParticipantIds],
+      };
+    }
+    if (persisted.enrageTriggered) {
+      raid.enraged = true;
+      raid.bossAtk = Math.round(raid.scaling.scaledBossAtk * raid.bossConfig.enrage.atkMult);
+      raid.bossDef = Math.round(raid.scaling.scaledBossDef * raid.bossConfig.enrage.defMult);
+      raid.bossMoveSpeed = Number((raid.bossConfig.baseMoveSpeed * raid.bossConfig.enrage.moveSpeedMult).toFixed(2));
+    }
+  }
+
+  private triggerEnrageIfEligible(raid: FloorBossRaidInstance): void {
+    if (raid.enraged || raid.bossHp <= 0 || raid.state === "DEFEATED") return;
+    if (raid.bossHp <= raid.bossMaxHp * raid.bossConfig.enrage.hpThresholdRatio) {
+      raid.enraged = true;
+      raid.bossAiState = "ENRAGE_TRANSITION";
+      raid.enrageTransitionRemaining = 1.2;
+      raid.bossAtk = Math.round(raid.scaling.scaledBossAtk * raid.bossConfig.enrage.atkMult);
+      raid.bossDef = Math.round(raid.scaling.scaledBossDef * raid.bossConfig.enrage.defMult);
+      raid.bossMoveSpeed = Number(
+        (raid.bossConfig.baseMoveSpeed * raid.bossConfig.enrage.moveSpeedMult).toFixed(2),
+      );
+      raid.telegraphCooldownRemaining = Math.min(raid.telegraphCooldownRemaining, 1.2);
+    }
   }
 
   public markRaidClearedFromPersistence(raidId: string): void {
@@ -248,7 +366,7 @@ export class FloorBossRaidSimulation {
     nowMs: number = Date.now(),
   ): { readonly ok: true; readonly damage: number } | { readonly ok: false; readonly code: string; readonly message: string } {
     const raid = this.raids.get(raidId);
-    if (!raid || raid.state !== "ACTIVE") {
+    if (!raid || raid.state === "DEFEATED" || raid.state === "FAILED") {
       return { ok: false, code: "RAID_NOT_ACTIVE", message: "Floor Boss Raid không hoạt động." };
     }
     if (!attacker.authenticated || attacker.isDead) {
@@ -260,9 +378,12 @@ export class FloorBossRaidSimulation {
     if (attacker.zoneId !== "LABYRINTH_BOSS_CHAMBER") {
       return { ok: false, code: "OUT_OF_BOSS_CHAMBER", message: "Cần đứng trong Boss Chamber để tấn công." };
     }
+    if (raid.state === "LOBBY") {
+      this.startRaid(raidId, nowMs);
+    }
 
-    const dx = FLOOR_01_LABYRINTH_BOSS_SPAWN.x - attacker.x;
-    const dz = FLOOR_01_LABYRINTH_BOSS_SPAWN.z - attacker.z;
+    const dx = raid.bossX - attacker.x;
+    const dz = raid.bossZ - attacker.z;
     const dist = Math.hypot(dx, dz);
 
     let serverSkillMult = 1.0;
@@ -323,12 +444,16 @@ export class FloorBossRaidSimulation {
 
   public applyDamageToBoss(raidId: string, attacker: SimPlayer, rawSkillMult: number = 1.0, nowMs: number = Date.now()): number {
     const raid = this.raids.get(raidId);
-    if (!raid || raid.state !== "ACTIVE" || attacker.isDead || !attacker.authenticated) return 0;
+    if (!raid || raid.state === "DEFEATED" || raid.state === "FAILED" || attacker.isDead || !attacker.authenticated) return 0;
     if (attacker.isSpectator || !raid.participants.has(attacker.characterId)) return 0;
     if (attacker.zoneId !== "LABYRINTH_BOSS_CHAMBER") return 0;
 
+    if (raid.state === "LOBBY") {
+      this.startRaid(raidId, nowMs);
+    }
+
     attacker.lastRaidActiveAt = nowMs;
-    const scaling = this.recalculateScaling(raidId, nowMs) ?? raid.scaling;
+    const scaling = raid.scaling;
     const weakMult = raid.vulnerableRemainingSeconds > 0 ? raid.bossConfig.weakPointDamageMult : 1.0;
     const effectiveAtk = attacker.finalStats.attackDamage * scaling.playerEffectiveStatMult * rawSkillMult * weakMult;
     const mitigated = Math.max(
@@ -354,9 +479,13 @@ export class FloorBossRaidSimulation {
 
     if (raid.bossHp <= 0) {
       raid.state = "DEFEATED";
+      raid.activeTelegraphs.length = 0;
       for (const p of raid.participants.values()) {
         p.effectiveStatMultiplier = 1.0;
       }
+    } else {
+      // Trigger Enrage strictly once at <= 50% HP (never resets on phase change)
+      this.triggerEnrageIfEligible(raid);
     }
     return mitigated;
   }
@@ -379,8 +508,8 @@ export class FloorBossRaidSimulation {
     if (player.zoneId !== "LABYRINTH_BOSS_CHAMBER") {
       return { staggered: false, staggerCount: raid.staggerCount, reason: "OUT_OF_BOSS_CHAMBER" };
     }
-    const dx = FLOOR_01_LABYRINTH_BOSS_SPAWN.x - player.x;
-    const dz = FLOOR_01_LABYRINTH_BOSS_SPAWN.z - player.z;
+    const dx = raid.bossX - player.x;
+    const dz = raid.bossZ - player.z;
     const distToBoss = Math.hypot(dx, dz);
     if (distToBoss > 12.0) {
       return { staggered: false, staggerCount: raid.staggerCount, reason: "PARRY_OUT_OF_RANGE" };
@@ -454,10 +583,13 @@ export class FloorBossRaidSimulation {
       bossId: raid.bossId,
       bossName: raid.bossConfig.name,
       state: raid.state,
+      rosterLocked: raid.rosterLocked,
       bossHp: raid.bossHp,
       bossMaxHp: raid.bossMaxHp,
       bossPhase: raid.bossPhase,
       enraged: raid.enraged,
+      bossPosition: { x: Number(raid.bossX.toFixed(2)), z: Number(raid.bossZ.toFixed(2)) },
+      bossAiState: raid.bossAiState,
       staggerCount: raid.staggerCount,
       staggerThreshold: raid.bossConfig.staggerThreshold,
       weakPointActive: raid.vulnerableRemainingSeconds > 0,
@@ -486,12 +618,52 @@ export class FloorBossRaidSimulation {
     raid.elapsedSeconds += dt;
     if (!raid.enraged && raid.elapsedSeconds >= raid.bossConfig.enrageSeconds) {
       raid.enraged = true;
-      raid.bossAtk = Math.round(raid.scaling.scaledBossAtk * 1.5);
+      raid.bossAiState = "ENRAGE_TRANSITION";
+      raid.enrageTransitionRemaining = 1.2;
+      raid.bossAtk = Math.round(raid.scaling.scaledBossAtk * raid.bossConfig.enrage.atkMult);
+      raid.bossDef = Math.round(raid.scaling.scaledBossDef * raid.bossConfig.enrage.defMult);
+      raid.bossMoveSpeed = Number(
+        (raid.bossConfig.baseMoveSpeed * raid.bossConfig.enrage.moveSpeedMult).toFixed(2),
+      );
+    }
+
+    if (raid.enrageTransitionRemaining > 0) {
+      raid.enrageTransitionRemaining = Math.max(0, raid.enrageTransitionRemaining - dt);
+      if (raid.enrageTransitionRemaining === 0) {
+        raid.bossAiState = "CHASE";
+      }
     }
 
     if (raid.vulnerableRemainingSeconds > 0) {
       raid.vulnerableRemainingSeconds = Math.max(0, raid.vulnerableRemainingSeconds - dt);
       return;
+    }
+
+    // Dynamic Boss Movement & Target Selection inside Boss Chamber
+    const chamberTargets = [...raid.participants.values()].filter(
+      (p) => !p.isDead && !p.disconnected && !p.isSpectator && p.zoneId === "LABYRINTH_BOSS_CHAMBER",
+    );
+    let primaryTarget = chamberTargets[0];
+    if (chamberTargets.length > 1) {
+      // In Phase 2/Enraged, Boss dynamically switches to nearest / highest pressure target
+      primaryTarget = chamberTargets.reduce((best, cur) => {
+        const dBest = Math.hypot(best.x - raid.bossX, best.z - raid.bossZ);
+        const dCur = Math.hypot(cur.x - raid.bossX, cur.z - raid.bossZ);
+        return raid.enraged || raid.bossPhase >= 2 ? (dCur < dBest ? cur : best) : best;
+      });
+    }
+    if (primaryTarget && raid.enrageTransitionRemaining <= 0) {
+      const dx = primaryTarget.x - raid.bossX;
+      const dz = primaryTarget.z - raid.bossZ;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 2.8) {
+        raid.bossAiState = "CHASE";
+        const stepDist = Math.min(dist - 2.5, raid.bossMoveSpeed * dt);
+        raid.bossX = Math.max(-22, Math.min(22, raid.bossX + (dx / dist) * stepDist));
+        raid.bossZ = Math.max(50, Math.min(92, raid.bossZ + (dz / dist) * stepDist));
+      } else {
+        raid.bossAiState = "COMBAT";
+      }
     }
     if (raid.attackCooldownRemaining > 0) {
       raid.attackCooldownRemaining = Math.max(0, raid.attackCooldownRemaining - dt);
@@ -524,35 +696,34 @@ export class FloorBossRaidSimulation {
       }
     }
 
-    // Spawn distinct phase-specific attack patterns & telegraphs
+    // Spawn distinct phase-specific + Enrage attack patterns & telegraphs
     if (raid.telegraphCooldownRemaining <= 0) {
       raid.phasePatternStep += 1;
-      const targetPlayer = [...raid.participants.values()].find(
-        (p) => !p.isDead && !p.disconnected && !p.isSpectator && p.zoneId === "LABYRINTH_BOSS_CHAMBER",
-      );
+      const targetPlayer = primaryTarget;
+      const cdFactor = raid.enraged ? 1 / raid.bossConfig.enrage.attackSpeedMult : 1.0;
 
       if (raid.bossPhase === 1) {
-        raid.telegraphCooldownRemaining = 4.2;
+        raid.telegraphCooldownRemaining = Number((4.2 * cdFactor).toFixed(2));
         raid.activeTelegraphs.push({
           id: `raid_tel_p1_${Math.round(nowMs)}_${raid.phasePatternStep}`,
-          skillId: "vanguard_halberd_sweep",
-          x: FLOOR_01_LABYRINTH_BOSS_SPAWN.x,
-          z: FLOOR_01_LABYRINTH_BOSS_SPAWN.z,
+          skillId: raid.enraged ? "enraged_berserk_rush" : "vanguard_halberd_sweep",
+          x: raid.enraged && targetPlayer ? targetPlayer.x : raid.bossX,
+          z: raid.enraged && targetPlayer ? targetPlayer.z : raid.bossZ,
           radius: 5.5,
-          remainingSeconds: 1.6,
+          remainingSeconds: raid.enraged ? 1.25 : 1.6,
           damageMultiplier: 1.3,
           parryable: true,
         });
       } else if (raid.bossPhase === 2) {
-        raid.telegraphCooldownRemaining = 3.2;
+        raid.telegraphCooldownRemaining = Number((3.2 * cdFactor).toFixed(2));
         if (raid.phasePatternStep % 2 === 1 && targetPlayer) {
           raid.activeTelegraphs.push({
             id: `raid_tel_p2a_${Math.round(nowMs)}_${raid.phasePatternStep}`,
-            skillId: "iron_shield_bash",
+            skillId: raid.enraged ? "enraged_berserk_rush" : "iron_shield_bash",
             x: targetPlayer.x,
             z: targetPlayer.z,
-            radius: 4.8,
-            remainingSeconds: 1.35,
+            radius: raid.enraged ? 5.5 : 4.8,
+            remainingSeconds: raid.enraged ? 1.15 : 1.35,
             damageMultiplier: 1.55,
             parryable: true,
           });
@@ -560,8 +731,8 @@ export class FloorBossRaidSimulation {
           raid.activeTelegraphs.push({
             id: `raid_tel_p2b_${Math.round(nowMs)}_${raid.phasePatternStep}`,
             skillId: "vanguard_twin_cleave",
-            x: FLOOR_01_LABYRINTH_BOSS_SPAWN.x,
-            z: FLOOR_01_LABYRINTH_BOSS_SPAWN.z,
+            x: raid.bossX,
+            z: raid.bossZ,
             radius: 6.5,
             remainingSeconds: 1.5,
             damageMultiplier: 1.45,
@@ -569,12 +740,12 @@ export class FloorBossRaidSimulation {
           });
         }
       } else {
-        raid.telegraphCooldownRemaining = raid.enraged ? 1.8 : 2.4;
+        raid.telegraphCooldownRemaining = Number((2.4 * cdFactor).toFixed(2));
         raid.activeTelegraphs.push({
           id: `raid_tel_p3a_${Math.round(nowMs)}_${raid.phasePatternStep}`,
           skillId: "iron_cataclysm",
-          x: FLOOR_01_LABYRINTH_BOSS_SPAWN.x,
-          z: FLOOR_01_LABYRINTH_BOSS_SPAWN.z,
+          x: raid.bossX,
+          z: raid.bossZ,
           radius: 8.5,
           remainingSeconds: 1.4,
           damageMultiplier: 1.85,

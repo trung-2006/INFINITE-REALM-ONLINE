@@ -23,6 +23,22 @@ export const FLOOR_01_BOSS_PARRY_WINDOW: FloorBossParryWindowConfig = {
   closeBeforeImpactSeconds: 0.0,
 };
 
+export interface FloorBossEnrageConfig {
+  readonly hpThresholdRatio: number;
+  readonly atkMult: number;
+  readonly defMult: number;
+  readonly attackSpeedMult: number;
+  readonly moveSpeedMult: number;
+}
+
+export const FLOOR_01_BOSS_ENRAGE_CONFIG: FloorBossEnrageConfig = {
+  hpThresholdRatio: 0.5,
+  atkMult: 1.35,
+  defMult: 1.25,
+  attackSpeedMult: 1.35,
+  moveSpeedMult: 1.45,
+};
+
 export interface FloorBossSpecConfig {
   readonly bossId: string;
   readonly floorId: string;
@@ -31,6 +47,7 @@ export interface FloorBossSpecConfig {
   readonly baseMaxHp: number;
   readonly baseAtk: number;
   readonly baseDef: number;
+  readonly baseMoveSpeed: number;
   readonly enrageSeconds: number;
   readonly staggerThreshold: number;
   readonly weakPointDamageMult: number;
@@ -39,6 +56,7 @@ export interface FloorBossSpecConfig {
   readonly maxBossDefMultAt1Player: number;
   readonly minPlayerEffectiveStatMultAt1Player: number;
   readonly parryWindow: FloorBossParryWindowConfig;
+  readonly enrage: FloorBossEnrageConfig;
 }
 
 export const FLOOR_01_TOWER_BOSS_CONFIG: FloorBossSpecConfig = {
@@ -49,6 +67,7 @@ export const FLOOR_01_TOWER_BOSS_CONFIG: FloorBossSpecConfig = {
   baseMaxHp: 6000,
   baseAtk: 42,
   baseDef: 18,
+  baseMoveSpeed: 3.2,
   enrageSeconds: 240,
   staggerThreshold: 3,
   weakPointDamageMult: 1.5,
@@ -57,6 +76,7 @@ export const FLOOR_01_TOWER_BOSS_CONFIG: FloorBossSpecConfig = {
   maxBossDefMultAt1Player: 1.65,
   minPlayerEffectiveStatMultAt1Player: 0.48,
   parryWindow: FLOOR_01_BOSS_PARRY_WINDOW,
+  enrage: FLOOR_01_BOSS_ENRAGE_CONFIG,
 };
 
 export interface RaidParticipantCandidate {

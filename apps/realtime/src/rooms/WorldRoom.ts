@@ -118,6 +118,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private partyTickAccumulatorMs = 0;
   private leaseRenewAccumulatorMs = 0;
   private raidSyncAccumulatorMs = 0;
+  private raidPersistAccumulatorMs = 0;
+  private lastPersistedEnraged = false;
+  private lastPersistedPhase = 1;
 
   private readonly characterToSession = new Map<string, string>();
   private readonly evictedTransferSessions = new Set<string>();
@@ -181,15 +184,35 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     this.sink = new AuthoritativeGameplaySink();
     this.persistenceQueue = new PersistenceQueue();
 
-    // Task 020-E-HF4: Fail-closed startup hydration of Floor 1 progression from PostgreSQL
-    this.floorProgressionInitPromise = this.sink
-      .loadFloorProgression("floor_01")
-      .then((fp) => {
+    // Task 020-E-HF4 + HF6: Fail-closed startup hydration of Floor 1 progression & Raid State from PostgreSQL
+    this.floorProgressionInitPromise = Promise.all([
+      this.sink.loadFloorProgression("floor_01"),
+      this.sink.loadFloorBossRaidState(this.simulation.defaultFloorRaidId),
+    ])
+      .then(([fp, raidRow]) => {
         if (fp.cleared) {
           this.simulation.floorBossRaid.markRaidClearedFromPersistence(
             this.simulation.defaultFloorRaidId,
           );
           this.finalizedFloorRaidIds.add(this.simulation.defaultFloorRaidId);
+        } else if (raidRow) {
+          this.simulation.floorBossRaid.restoreRaidStateFromPersistence(
+            this.simulation.defaultFloorRaidId,
+            {
+              status: raidRow.status as "LOBBY" | "ACTIVE" | "DEFEATED" | "FAILED",
+              bossHp: raidRow.bossHp,
+              bossMaxHp: raidRow.bossMaxHp,
+              bossPhase: (raidRow.bossPhase === 2 ? 2 : raidRow.bossPhase === 3 ? 3 : 1) as 1 | 2 | 3,
+              enrageTriggered: raidRow.enrageTriggered,
+              rosterLocked: raidRow.rosterLocked,
+              lockedParticipantIds: raidRow.lockedParticipantIds,
+              bossX: raidRow.bossX,
+              bossZ: raidRow.bossZ,
+              aiState: raidRow.aiState as "IDLE" | "CHASE" | "COMBAT" | "ENRAGE_TRANSITION",
+            },
+          );
+          this.lastPersistedEnraged = raidRow.enrageTriggered;
+          this.lastPersistedPhase = raidRow.bossPhase;
         }
         this.floorProgressionReady = true;
       })
@@ -257,9 +280,14 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       this.partyTickAccumulatorMs += deltaMs;
       this.leaseRenewAccumulatorMs += deltaMs;
       this.raidSyncAccumulatorMs += deltaMs;
+      this.raidPersistAccumulatorMs += deltaMs;
       if (this.raidSyncAccumulatorMs >= 200) {
         this.raidSyncAccumulatorMs = 0;
         this.broadcastLabyrinthRaidState();
+      }
+      if (this.raidPersistAccumulatorMs >= 2000) {
+        this.raidPersistAccumulatorMs = 0;
+        this.persistActiveRaidStateIfNeeded(false);
       }
       if (this.leaseRenewAccumulatorMs >= PLAYER_RECOVERY_CONFIG.ONLINE_LEASE_RENEW_MS) {
         this.leaseRenewAccumulatorMs = 0;
@@ -2038,11 +2066,40 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       }
       player.isSpectator = false;
       const raid = this.simulation.floorBossRaid.createRaid(this.simulation.defaultFloorRaidId);
-      if (raid.state !== "ACTIVE") {
+      if (raid.state === "DEFEATED" || raid.state === "FAILED") {
         this.rejectClient(client, "RAID_NOT_ACTIVE", "Floor Boss Raid hiện không hoạt động.");
         return;
       }
+      const wasLockedOut = raid.rosterLocked && !raid.lockedParticipantIds.has(player.characterId);
       this.simulation.floorBossRaid.joinParticipant(raid.raidId, player);
+      this.broadcastLabyrinthRaidState();
+      if (wasLockedOut) {
+        this.rejectClient(
+          client,
+          "RAID_ROSTER_LOCKED",
+          "Raid đã bắt đầu và khóa danh sách — bạn chỉ có thể theo dõi (Spectate).",
+        );
+      }
+    });
+
+    this.onMessage(CLIENT_MESSAGE_TYPES.RAID_START, (client) => {
+      this.messagesReceived += 1;
+      if (!this.floorProgressionReady || this.floorProgressionLoadFailed) {
+        this.rejectClient(client, "FLOOR_PROGRESSION_NOT_READY", "Dữ liệu tiến trình Tầng chưa sẵn sàng.");
+        return;
+      }
+      const player = this.simulation.players.get(client.sessionId);
+      if (!player || !player.authenticated) {
+        this.rejectClient(client, "AUTH_REQUIRED", "Cần đăng nhập nhân vật hợp lệ.");
+        return;
+      }
+      const raid = this.simulation.floorBossRaid.createRaid(this.simulation.defaultFloorRaidId);
+      if (!raid.participants.has(player.characterId) || player.isSpectator) {
+        this.rejectClient(client, "NOT_RAID_PARTICIPANT", "Bạn phải tham gia Raid trước khi bắt đầu.");
+        return;
+      }
+      this.simulation.floorBossRaid.startRaid(raid.raidId);
+      this.persistActiveRaidStateIfNeeded(true);
       this.broadcastLabyrinthRaidState();
     });
 
@@ -2136,6 +2193,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         this.rejectClient(client, attackRes.code, attackRes.message);
         return;
       }
+      this.persistActiveRaidStateIfNeeded(false);
       this.broadcastLabyrinthRaidState();
     });
 
@@ -4432,9 +4490,37 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       !this.finalizedFloorRaidIds.has(raidId) &&
       !this.finalizingFloorRaidIds.has(raidId)
     ) {
+      this.persistActiveRaidStateIfNeeded(true);
       this.finalizingFloorRaidIds.add(raidId);
       void this.finalizeFloorBossRaidClear(raidId, snap);
     }
+  }
+
+  private persistActiveRaidStateIfNeeded(force: boolean): void {
+    const raid = this.simulation.floorBossRaid.getRaid(this.simulation.defaultFloorRaidId);
+    if (!raid) return;
+    const stateChanged =
+      raid.enraged !== this.lastPersistedEnraged || raid.bossPhase !== this.lastPersistedPhase;
+    if (!force && !stateChanged && raid.state !== "ACTIVE") return;
+    this.lastPersistedEnraged = raid.enraged;
+    this.lastPersistedPhase = raid.bossPhase;
+    void this.sink
+      .saveFloorBossRaidState({
+        raidId: raid.raidId,
+        floorId: raid.bossConfig.floorId,
+        bossId: raid.bossId,
+        status: raid.state,
+        bossHp: raid.bossHp,
+        bossMaxHp: raid.bossMaxHp,
+        bossPhase: raid.bossPhase,
+        enrageTriggered: raid.enraged,
+        rosterLocked: raid.rosterLocked,
+        lockedParticipantIds: [...raid.lockedParticipantIds],
+        bossX: raid.bossX,
+        bossZ: raid.bossZ,
+        aiState: raid.bossAiState,
+      })
+      .catch(() => {});
   }
 
   private async finalizeFloorBossRaidClear(
