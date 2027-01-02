@@ -717,7 +717,12 @@ export class DungeonSimulation {
 
       const hpRatio = enemy.hp / enemy.maxHp;
       const phaseSpec = this.resolveBossPhase(hpRatio);
-      enemy.bossPhase = phaseSpec.phase;
+      if (enemy.bossPhase !== phaseSpec.phase) {
+        enemy.bossPhase = phaseSpec.phase;
+        if (instance.bossPhaseHistory && !instance.bossPhaseHistory.includes(phaseSpec.phase)) {
+          instance.bossPhaseHistory.push(phaseSpec.phase);
+        }
+      }
 
       if (enemy.attackCooldownRemaining > 0) {
         enemy.attackCooldownRemaining = Math.max(0, enemy.attackCooldownRemaining - dt);

@@ -1,156 +1,156 @@
 {
-  "avgFps": 44.3,
+  "avgFps": 45.4,
   "minFps": 36,
   "samples": [
     {
-      "fps": 46,
-      "meshes": 1281,
-      "heapMB": 312.2
-    },
-    {
-      "fps": 51,
-      "meshes": 1265,
-      "heapMB": 311.6
-    },
-    {
-      "fps": 50,
-      "meshes": 1265,
-      "heapMB": 308.6
-    },
-    {
-      "fps": 53,
-      "meshes": 1265,
-      "heapMB": 307.1
-    },
-    {
-      "fps": 53,
-      "meshes": 1265,
-      "heapMB": 305.7
-    },
-    {
-      "fps": 42,
-      "meshes": 1265,
-      "heapMB": 326.6
-    },
-    {
       "fps": 36,
-      "meshes": 1265,
-      "heapMB": 305.8
+      "meshes": 1300,
+      "heapMB": 322.2
     },
     {
-      "fps": 37,
-      "meshes": 1265,
-      "heapMB": 314.2
-    },
-    {
-      "fps": 42,
-      "meshes": 1265,
-      "heapMB": 322.7
+      "fps": 40,
+      "meshes": 1284,
+      "heapMB": 314.7
     },
     {
       "fps": 41,
-      "meshes": 1265,
-      "heapMB": 307.4
+      "meshes": 1284,
+      "heapMB": 328.5
     },
     {
-      "fps": 44,
-      "meshes": 1265,
-      "heapMB": 317.9
-    },
-    {
-      "fps": 42,
-      "meshes": 1265,
-      "heapMB": 329.3
-    },
-    {
-      "fps": 47,
-      "meshes": 1265,
-      "heapMB": 314.5
-    },
-    {
-      "fps": 42,
-      "meshes": 1265,
-      "heapMB": 323.4
-    },
-    {
-      "fps": 41,
-      "meshes": 1265,
-      "heapMB": 332.1
-    },
-    {
-      "fps": 44,
-      "meshes": 1265,
+      "fps": 43,
+      "meshes": 1284,
       "heapMB": 315.7
     },
     {
-      "fps": 45,
-      "meshes": 1265,
-      "heapMB": 324.8
-    },
-    {
       "fps": 42,
-      "meshes": 1265,
-      "heapMB": 309.3
+      "meshes": 1284,
+      "heapMB": 329.5
     },
     {
-      "fps": 43,
-      "meshes": 1265,
-      "heapMB": 318.4
+      "fps": 40,
+      "meshes": 1284,
+      "heapMB": 317.1
     },
     {
       "fps": 44,
-      "meshes": 1265,
-      "heapMB": 326.5
-    },
-    {
-      "fps": 42,
-      "meshes": 1265,
-      "heapMB": 311.6
-    },
-    {
-      "fps": 45,
-      "meshes": 1265,
-      "heapMB": 320.4
-    },
-    {
-      "fps": 39,
-      "meshes": 1265,
-      "heapMB": 329.2
-    },
-    {
-      "fps": 45,
-      "meshes": 1265,
-      "heapMB": 316.9
-    },
-    {
-      "fps": 43,
-      "meshes": 1265,
-      "heapMB": 324.5
-    },
-    {
-      "fps": 43,
-      "meshes": 1265,
-      "heapMB": 335.5
-    },
-    {
-      "fps": 44,
-      "meshes": 1265,
-      "heapMB": 318.3
-    },
-    {
-      "fps": 48,
-      "meshes": 1265,
-      "heapMB": 332.9
-    },
-    {
-      "fps": 48,
-      "meshes": 1265,
-      "heapMB": 320.3
+      "meshes": 1284,
+      "heapMB": 332.2
     },
     {
       "fps": 46,
-      "meshes": 1265,
-      "heapMB": 334.6
+      "meshes": 1284,
+      "heapMB": 321.3
+    },
+    {
+      "fps": 44,
+      "meshes": 1284,
+      "heapMB": 310.7
+    },
+    {
+      "fps": 37,
+      "meshes": 1284,
+      "heapMB": 321
+    },
+    {
+      "fps": 40,
+      "meshes": 1284,
+      "heapMB": 328.9
+    },
+    {
+      "fps": 46,
+      "meshes": 1284,
+      "heapMB": 313.8
+    },
+    {
+      "fps": 46,
+      "meshes": 1284,
+      "heapMB": 327.7
+    },
+    {
+      "fps": 46,
+      "meshes": 1284,
+      "heapMB": 314.2
+    },
+    {
+      "fps": 46,
+      "meshes": 1284,
+      "heapMB": 327.3
+    },
+    {
+      "fps": 47,
+      "meshes": 1284,
+      "heapMB": 316.6
+    },
+    {
+      "fps": 46,
+      "meshes": 1284,
+      "heapMB": 331.6
+    },
+    {
+      "fps": 47,
+      "meshes": 1284,
+      "heapMB": 320
+    },
+    {
+      "fps": 47,
+      "meshes": 1284,
+      "heapMB": 335.9
+    },
+    {
+      "fps": 45,
+      "meshes": 1284,
+      "heapMB": 323.5
+    },
+    {
+      "fps": 45,
+      "meshes": 1284,
+      "heapMB": 335.9
+    },
+    {
+      "fps": 48,
+      "meshes": 1284,
+      "heapMB": 325.2
+    },
+    {
+      "fps": 46,
+      "meshes": 1284,
+      "heapMB": 312.8
+    },
+    {
+      "fps": 39,
+      "meshes": 1284,
+      "heapMB": 325.3
+    },
+    {
+      "fps": 50,
+      "meshes": 1284,
+      "heapMB": 312.8
+    },
+    {
+      "fps": 54,
+      "meshes": 1284,
+      "heapMB": 331.6
+    },
+    {
+      "fps": 52,
+      "meshes": 1284,
+      "heapMB": 321.8
+    },
+    {
+      "fps": 53,
+      "meshes": 1284,
+      "heapMB": 314.1
+    },
+    {
+      "fps": 53,
+      "meshes": 1284,
+      "heapMB": 333.9
+    },
+    {
+      "fps": 53,
+      "meshes": 1284,
+      "heapMB": 327.4
     }
   ]
 }

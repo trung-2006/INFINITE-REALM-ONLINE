@@ -29,6 +29,12 @@ export class EnemySimulation {
     if (enemy.attackCooldownRemaining > 0) {
       enemy.attackCooldownRemaining = Math.max(0, enemy.attackCooldownRemaining - dt);
     }
+    if (enemy.telegraphCooldownRemaining && enemy.telegraphCooldownRemaining > 0) {
+      enemy.telegraphCooldownRemaining = Math.max(0, enemy.telegraphCooldownRemaining - dt);
+    }
+    if (enemy.vulnerableRemaining && enemy.vulnerableRemaining > 0) {
+      enemy.vulnerableRemaining = Math.max(0, enemy.vulnerableRemaining - dt);
+    }
 
     // 1. DEAD state: tick respawn timer for overworld mobs (dungeon mobs have respawnSeconds === 0)
     if (enemy.aiState === "DEAD") {
@@ -108,20 +114,57 @@ export class EnemySimulation {
       return;
     }
 
-    // 4. Target locked -> CHASE or ATTACK
+    // 4. Target locked -> Telegraph Windup / CHASE / ATTACK
     enemy.targetSessionId = target.sessionId;
     const distToTarget = Math.hypot(target.x - enemy.x, target.z - enemy.z);
     const effectiveAttackRange = enemy.spec.attackRange + 0.35;
+    const tSkill = enemy.spec.telegraphSkill;
+
+    // Resolve active Hell Mode telegraph skill windup (gives player dodge + counter-attack window)
+    if (enemy.telegraphWindupRemaining && enemy.telegraphWindupRemaining > 0 && tSkill) {
+      enemy.telegraphWindupRemaining = Math.max(0, enemy.telegraphWindupRemaining - dt);
+      enemy.aiState = "ATTACK";
+      if (enemy.telegraphWindupRemaining <= 0) {
+        enemy.activeSkillId = "";
+        if (distToTarget <= tSkill.aoeRadius) {
+          this.combat.applyEnemyDamageToPlayer({
+            attackerId: enemy.id,
+            attackerName: enemy.spec.name,
+            attackerType: "ENEMY",
+            attackerLevel: enemy.spec.level,
+            baseDamage: Math.round(enemy.spec.damage * tSkill.damageMultiplier),
+            skillId: tSkill.id,
+            player: target,
+          });
+        } else {
+          // Player dodged the telegraphed strike -> open counter-attack window!
+          enemy.vulnerableRemaining = tSkill.vulnerableSeconds;
+        }
+        enemy.attackCooldownRemaining = enemy.spec.attackCooldown;
+      }
+      return;
+    }
 
     if (distToTarget <= effectiveAttackRange) {
       enemy.aiState = "ATTACK";
       enemy.rotY = Math.atan2(target.x - enemy.x, target.z - enemy.z);
+      if (
+        tSkill &&
+        (!enemy.telegraphCooldownRemaining || enemy.telegraphCooldownRemaining <= 0) &&
+        enemy.attackCooldownRemaining <= 0
+      ) {
+        enemy.telegraphWindupRemaining = tSkill.windupSeconds;
+        enemy.telegraphCooldownRemaining = tSkill.cooldownSeconds;
+        enemy.activeSkillId = tSkill.id;
+        return;
+      }
       if (enemy.attackCooldownRemaining <= 0) {
         enemy.attackCooldownRemaining = enemy.spec.attackCooldown;
         this.combat.applyEnemyDamageToPlayer({
           attackerId: enemy.id,
           attackerName: enemy.spec.name,
           attackerType: "ENEMY",
+          attackerLevel: enemy.spec.level,
           baseDamage: enemy.spec.damage,
           player: target,
         });

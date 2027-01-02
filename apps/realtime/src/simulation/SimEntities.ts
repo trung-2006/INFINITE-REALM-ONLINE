@@ -57,6 +57,10 @@ export interface SimPlayer {
   attackCooldownRemaining: number;
   skillCooldowns: Record<1 | 2 | 3 | 4, number>;
   battleFocusRemaining: number;
+  /** Task 020-E-HF1: Hidden Floor Boss Raid effective stat multiplier (1.0 outside Raid / at 10 players). */
+  effectiveStatMultiplier: number;
+  isSpectator?: boolean;
+  lastRaidActiveAt?: number;
   lastProcessedSeq: number;
   pendingInput: NormalizedMoveInput | null;
   jumpQueued: boolean;
@@ -88,6 +92,10 @@ export interface SimEnemy {
   bossPhase: 1 | 2 | 3;
   bossSkillCooldowns: Record<string, number>;
   activeSkillId: string;
+  /** Task 020-E-HF1: Monster telegraph windup & counter-attack vulnerability window. */
+  telegraphWindupRemaining?: number;
+  telegraphCooldownRemaining?: number;
+  vulnerableRemaining?: number;
 }
 
 export interface SimLootDrop {
@@ -162,6 +170,7 @@ export interface SimDungeonInstance {
   gateBossOpen: boolean;
   bossSpawned: boolean;
   bossDefeated: boolean;
+  bossPhaseHistory?: number[];
   rewardClaimed: boolean;
   readonly startedAt: number;
 }

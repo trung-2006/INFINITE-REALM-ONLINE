@@ -1,4 +1,5 @@
 import {
+  computeExpRequiredForLevel,
   FLOOR_01_CITY_BOX_COLLIDERS,
   FLOOR_01_CITY_CYLINDER_COLLIDERS,
   FLOOR_01_CITY_PLATFORMS,
@@ -9,6 +10,8 @@ import {
   SHARED_ITEM_BY_ID,
   SHARED_NPC_LOOKUP_WITH_ALIASES,
   type ComputedFinalStatsDTO,
+  type EnemyAIArchetype,
+  type EnemyTier,
   type EquipmentSlotDTO,
   type PersistedBaseStatsDTO,
   type SharedQuestObjectiveType,
@@ -190,10 +193,23 @@ export function resolveZoneAt(mapId: string, x: number, z: number): string {
   return mapId === "dungeon_aethelgard_ruins" ? "DUNGEON_ENTRANCE" : "OUTSKIRTS";
 }
 
+export interface SimEnemyTelegraphSkillSpec {
+  readonly id: string;
+  readonly windupSeconds: number;
+  readonly damageMultiplier: number;
+  readonly aoeRadius: number;
+  readonly cooldownSeconds: number;
+  readonly vulnerableSeconds: number;
+}
+
 export interface SimEnemySpec {
   readonly id: string;
   readonly preset: string;
   readonly name: string;
+  readonly level?: number;
+  readonly tier?: EnemyTier;
+  readonly archetype?: EnemyAIArchetype;
+  readonly telegraphSkill?: SimEnemyTelegraphSkillSpec;
   readonly x: number;
   readonly z: number;
   readonly rotY: number;
@@ -215,6 +231,7 @@ export interface SimEnemySpec {
 }
 
 const OUTSKIRTS_ENEMY_BOUNDS: SimWorldBounds = { minX: -48, maxX: 48, minZ: 35.5, maxZ: 68.5 };
+const MYSTIC_FOREST_ENEMY_BOUNDS: SimWorldBounds = { minX: -48, maxX: 48, minZ: 71.5, maxZ: 104.5 };
 const CORRIDOR_BOUNDS: SimWorldBounds = { minX: -9.2, maxX: 9.2, minZ: -13.0, maxZ: 22.0 };
 const SANCTUARY_BOUNDS: SimWorldBounds = { minX: -16.5, maxX: 16.5, minZ: 25.0, maxZ: 59.5 };
 const BOSS_ARENA_BOUNDS: SimWorldBounds = { minX: -20.5, maxX: 20.5, minZ: 64.5, maxZ: 101.5 };
@@ -224,13 +241,24 @@ export const OVERWORLD_ENEMY_SPECS: readonly SimEnemySpec[] = [
     id: "enemy_forest_wolf_001",
     preset: "forest_wolf",
     name: "Forest Wolf",
+    level: 2,
+    tier: "NORMAL",
+    archetype: "PACK_HUNTER",
+    telegraphSkill: {
+      id: "wolf_lunge",
+      windupSeconds: 0.65,
+      damageMultiplier: 1.45,
+      aoeRadius: 2.2,
+      cooldownSeconds: 5.5,
+      vulnerableSeconds: 1.25,
+    },
     x: 7.5,
     z: 50.5,
     rotY: -2.4,
     maxHp: 100,
     damage: 10,
     defense: 0,
-    expReward: 25,
+    expReward: 14,
     walkSpeed: 2.5,
     runSpeed: 4.5,
     detectionRange: 9.0,
@@ -268,13 +296,24 @@ export const OVERWORLD_ENEMY_SPECS: readonly SimEnemySpec[] = [
     id: "enemy_forest_wolf_003",
     preset: "forest_wolf",
     name: "Forest Wolf",
+    level: 2,
+    tier: "NORMAL",
+    archetype: "PACK_HUNTER",
+    telegraphSkill: {
+      id: "wolf_lunge",
+      windupSeconds: 0.65,
+      damageMultiplier: 1.45,
+      aoeRadius: 2.2,
+      cooldownSeconds: 5.5,
+      vulnerableSeconds: 1.25,
+    },
     x: 18.0,
     z: 57.0,
     rotY: -1.8,
     maxHp: 100,
     damage: 10,
     defense: 0,
-    expReward: 25,
+    expReward: 14,
     walkSpeed: 2.5,
     runSpeed: 4.5,
     detectionRange: 9.0,
@@ -285,6 +324,72 @@ export const OVERWORLD_ENEMY_SPECS: readonly SimEnemySpec[] = [
     respawnSeconds: 8.0,
     colliderRadius: 0.62,
     territoryBounds: OUTSKIRTS_ENEMY_BOUNDS,
+  },
+  {
+    id: "enemy_shadow_wolf_001",
+    preset: "forest_wolf",
+    name: "Dire Shadow Wolf",
+    level: 4,
+    tier: "NORMAL",
+    archetype: "STALKER",
+    telegraphSkill: {
+      id: "shadow_pounce",
+      windupSeconds: 0.6,
+      damageMultiplier: 1.6,
+      aoeRadius: 2.4,
+      cooldownSeconds: 5.0,
+      vulnerableSeconds: 1.3,
+    },
+    x: -14.0,
+    z: 84.0,
+    rotY: 1.2,
+    maxHp: 165,
+    damage: 16,
+    defense: 3,
+    expReward: 18,
+    walkSpeed: 2.8,
+    runSpeed: 5.0,
+    detectionRange: 10.5,
+    attackRange: 1.9,
+    attackCooldown: 1.25,
+    returnDistance: 18.0,
+    patrolRadius: 4.0,
+    respawnSeconds: 10.0,
+    colliderRadius: 0.65,
+    territoryBounds: MYSTIC_FOREST_ENEMY_BOUNDS,
+  },
+  {
+    id: "enemy_corrupted_treant_001",
+    preset: "ancient_guardian_elite",
+    name: "Corrupted Forest Sentinel",
+    level: 5,
+    tier: "ELITE",
+    archetype: "SENTINEL",
+    telegraphSkill: {
+      id: "sentinel_slam",
+      windupSeconds: 0.85,
+      damageMultiplier: 1.75,
+      aoeRadius: 3.0,
+      cooldownSeconds: 6.5,
+      vulnerableSeconds: 1.6,
+    },
+    x: 14.0,
+    z: 92.0,
+    rotY: -1.5,
+    maxHp: 280,
+    damage: 22,
+    defense: 6,
+    expReward: 24,
+    walkSpeed: 2.0,
+    runSpeed: 3.4,
+    detectionRange: 11.0,
+    attackRange: 2.3,
+    attackCooldown: 1.75,
+    returnDistance: 18.0,
+    patrolRadius: 2.5,
+    respawnSeconds: 14.0,
+    colliderRadius: 0.9,
+    territoryBounds: MYSTIC_FOREST_ENEMY_BOUNDS,
   },
 ];
 
@@ -325,6 +430,9 @@ export const DUNGEON_BOSS_SPEC: SimEnemySpec = {
   id: "boss_ancient_ruin_guardian",
   preset: "ancient_ruin_guardian_boss",
   name: "ANCIENT RUIN GUARDIAN",
+  level: 5,
+  tier: "DUNGEON_BOSS",
+  archetype: "GUARDIAN",
   x: 0,
   z: 86,
   rotY: Math.PI,
@@ -651,7 +759,7 @@ export function applySimExpGain(
   let gained = 0;
 
   while (curLv < PROGRESSION_RULES.maxLevel) {
-    const req = PROGRESSION_RULES.expBasePerLevel * curLv;
+    const req = computeExpRequiredForLevel(curLv);
     if (curExp < req) break;
     curExp -= req;
     curLv += 1;

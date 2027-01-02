@@ -646,7 +646,8 @@ async function main() {
         await waitFor(() => browserA.evalJS(`Boolean(document.querySelector('[data-testid="character-status-panel"]'))`), 5000);
         const ptsToSpend = Math.min(9, progRow.attributePoints);
         for (let i = 0; i < ptsToSpend; i++) {
-          await browserA.evalJS(`document.querySelector('[data-testid="status-add-str"]')?.click()`);
+          const btnId = i % 2 === 0 ? "status-add-vit" : "status-add-str";
+          await browserA.evalJS(`document.querySelector('[data-testid="${btnId}"]')?.click()`);
           await sleep(180);
         }
         await browserA.pressKey("KeyC", "c", 80);

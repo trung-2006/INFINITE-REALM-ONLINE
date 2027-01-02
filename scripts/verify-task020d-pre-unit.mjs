@@ -812,7 +812,7 @@ await runTest(10, "9.D/LevelUp", "Lv1->Lv2 grants +5 pts, multi-level Lv1->Lv3 g
   assert.equal(lv2.attributePoints, 5);
   assert.equal(lv2.exp, 0);
 
-  const lv3 = applySimExpGain(1, 0, 0, 320); // 100 for lv2 + 200 for lv3 = 300 -> lv3, 20 exp, +10 pts
+  const lv3 = applySimExpGain(1, 0, 0, 412); // 100 for lv2 + 292 for lv3 (Slow Progression) = 392 -> lv3, 20 exp, +10 pts
   assert.equal(lv3.level, 3);
   assert.equal(lv3.exp, 20);
   assert.equal(lv3.attributePoints, 10);

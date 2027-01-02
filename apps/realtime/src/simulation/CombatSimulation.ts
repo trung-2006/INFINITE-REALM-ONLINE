@@ -1,5 +1,9 @@
 import crypto from "node:crypto";
-import { PLAYER_RECOVERY_CONFIG } from "@infinite-realm/shared";
+import {
+  computeHellModeExpReward,
+  computeLevelGapCombatModifier,
+  PLAYER_RECOVERY_CONFIG,
+} from "@infinite-realm/shared";
 import {
   applySimExpGain,
   calculateAuthoritativeDamage,
@@ -158,11 +162,16 @@ export class CombatSimulation {
     }
 
     const buffMult = input.attacker.battleFocusRemaining > 0 ? 1.5 : 1.0;
+    const raidMult = input.attacker.effectiveStatMultiplier ?? 1.0;
+    const enemyLevel = input.enemy.spec.level ?? 1;
+    const levelGapMult = computeLevelGapCombatModifier(input.attacker.level, enemyLevel).outgoingDamageMult;
+    const counterMult =
+      input.enemy.vulnerableRemaining && input.enemy.vulnerableRemaining > 0 ? 1.25 : 1.0;
     const calc = calculateAuthoritativeDamage({
-      baseDamage: input.attacker.finalStats.attackDamage,
-      multiplier: input.damageMultiplier * buffMult,
+      baseDamage: input.attacker.finalStats.attackDamage * raidMult,
+      multiplier: input.damageMultiplier * buffMult * levelGapMult * counterMult,
       defense: input.enemy.spec.defense,
-      critChance: input.attacker.finalStats.critChance,
+      critChance: input.attacker.finalStats.critChance * raidMult,
       critMultiplier: input.attacker.finalStats.critMultiplier,
       rng: input.rng,
     });
@@ -208,11 +217,17 @@ export class CombatSimulation {
       const killEventId = `kill_${input.enemy.id}_${input.enemy.deathCycle}_${crypto.randomBytes(4).toString("hex")}`;
 
       // Update live simulation progression immediately (DB persistence runs async & idempotently)
+      const scaledExpReward = computeHellModeExpReward(
+        input.enemy.spec.expReward,
+        input.enemy.spec.tier ?? "NORMAL",
+        input.attacker.level,
+        input.enemy.spec.level ?? 1,
+      );
       const nextProg = applySimExpGain(
         input.attacker.level,
         input.attacker.exp,
         input.attacker.attributePoints,
-        input.enemy.spec.expReward,
+        scaledExpReward,
       );
       input.attacker.level = nextProg.level;
       input.attacker.exp = nextProg.exp;
@@ -227,7 +242,7 @@ export class CombatSimulation {
         enemyId: input.enemy.id,
         enemyPreset: input.enemy.spec.preset,
         enemyName: input.enemy.spec.name,
-        expReward: input.enemy.spec.expReward,
+        expReward: scaledExpReward,
         x: input.enemy.x,
         z: input.enemy.z,
         dungeonInstanceId: input.enemy.dungeonInstanceId,
@@ -252,16 +267,22 @@ export class CombatSimulation {
     readonly attackerId: string;
     readonly attackerName: string;
     readonly attackerType: "ENEMY" | "BOSS";
+    readonly attackerLevel?: number;
     readonly baseDamage: number;
     readonly skillId?: string;
     readonly player: SimPlayer;
   }): number {
     if (input.player.isDead) return 0;
 
+    const levelGapMult =
+      input.attackerLevel !== undefined
+        ? computeLevelGapCombatModifier(input.player.level, input.attackerLevel).incomingDamageMult
+        : 1.0;
+    const raidMult = input.player.effectiveStatMultiplier ?? 1.0;
     const calc = calculateAuthoritativeDamage({
       baseDamage: input.baseDamage,
-      multiplier: 1.0,
-      defense: input.player.finalStats.defense,
+      multiplier: levelGapMult,
+      defense: Math.floor(input.player.finalStats.defense * raidMult),
       critChance: 0,
     });
 

@@ -49,3 +49,38 @@ Kiểm chứng toàn bộ hành trình chơi MMORPG xuyên suốt tại **Floor 
 
 - Phạm vi Task 020-E chỉ triển khai và kiểm chứng **Floor 1 — Aethelgard** (Floor 2–100 chưa triển khai theo đúng thiết kế).
 - Kiến trúc Realtime hiện chạy single-node Colyseus + PostgreSQL 17 (chưa dùng Redis/Multi-node).
+
+---
+
+## 6. Task 020-E-HF1 — Hell Mode & Floor 1 Raid Foundation
+
+- **Baseline:** `c60356f80fd3cac61dbff4667b130e3893da4bb4`
+- **Trạng thái:** **Chờ nghiệm thu**
+
+### Các hệ thống đã triển khai
+
+1. **Hell Mode Combat, AI & Level Gap (`packages/shared/src/combat/hellModeCombat.ts`, `CombatSimulation.ts`, `EnemySimulation.ts`, `WorldSimulationConfig.ts`):**
+   - Monster `level`, `tier` (`NORMAL`, `ELITE`, `MINI_BOSS`, `DUNGEON_BOSS`, `FLOOR_BOSS`), `archetype` (`PACK_HUNTER`, `SENTINEL`, `STALKER`, `GUARDIAN`, `FLOOR_BOSS`) và `telegraphSkill` windup -> dodge -> counter-attack window (`+25%` damage).
+   - Quái nguy hiểm mới tại Lumina Mystic Forest (`Dire Shadow Wolf Lv.4`, `Corrupted Forest Sentinel Elite Lv.5`).
+   - Level Gap combat modifier (`computeLevelGapCombatModifier`) áp dụng trực tiếp trong `CombatSimulation`: chênh 1–2 cấp tạo khác biệt rõ rệt, chênh 3–5–10 cấp giảm mạnh outgoing damage (`0.88 -> 0.64 -> 0.40 -> 0.15`) và tăng incoming damage (`1.16 -> 1.48 -> 1.80 -> 2.60`).
+2. **Slow Progression & Anti-Farm (`computeExpRequiredForLevel`, `computeHellModeExpReward`, `applySimExpGain`):**
+   - Đường cong EXP phi tuyến (`Lv1=100, Lv2=292, Lv5=1211, Lv10=3548`), giữ nguyên `+5 Attribute Points` mỗi cấp.
+   - EXP quái thường thấp, Elite/Boss cao hơn tương ứng rủi ro, giảm mạnh EXP khi farm quái thấp cấp (`gap 0/1/3/5/10 = 14/11/4/1/1`).
+3. **Floor 1 Tower Labyrinth & 10-Player Floor Boss Raid (`packages/shared/src/world/floor1Labyrinth.ts`, `floorBossRaid.ts`, `FloorBossRaidSimulation.ts`):**
+   - Tách biệt hoàn toàn Q6 Dungeon Boss (`ancient_ruin_guardian_boss`, `DungeonSimulation` 3 phases `[1,2,3]`) với Floor 1 Tower Boss (`floor_01_tower_boss` — `Kaelen, The Iron Vanguard`).
+   - 5 khu vực Labyrinth (`LABYRINTH_ENTRY_HALL`, `LABYRINTH_WEST_WING`, `LABYRINTH_EAST_WING`, `LABYRINTH_INNER_SANCTUM`, `LABYRINTH_BOSS_CHAMBER`).
+   - **10-Player Baseline Raid Scaling:** dưới 10 người chơi thật (đủ điều kiện, không AFK >45s, không NPC/Bot/Spectator, chống trùng/reconnect), Server bí mật tăng Boss HP/ATK/DEF (`1P: 2.4x HP, 1.85x ATK, 1.65x DEF`) và giảm `effectiveStatMultiplier` (`1P: 0.48x -> 5P: 0.7111x -> 9P: 0.9422x -> 10P: 1.0x`) mà **không sửa PostgreSQL base stats**, **không hiện debuff UI**, và **khôi phục `1.0x`** ngay khi rời/kết thúc Raid.
+   - Skill-based Floor Boss: 3 Phases (`[1,2,3]`), Telegraph AoE, Parry/Stagger Weak-Point Window (`1.5x` damage), Enrage (`240s`).
+
+### Kết quả kiểm thử HF1 & Regression
+
+- **HF1 Suite (`scripts/verify-task020e-hf1-hellmode-raid.mjs`):** **8/8 PASS** (`docs/evidence/task020e/hf1_results.json`, `hf1_2browser_combat_e2e.png`).
+- **Vertical Slice 020-E (`scripts/verify-task020e-vertical-slice.mjs`):** **7/7 PASS** với Hell Mode + Slow Progression đang bật (`avgFPS = 45.4`, `minFPS = 36`, `0` console/page errors).
+- **Task 014-A Security:** **14/14 PASS**.
+- **Task 020-D-PRE Unit:** **12/12 PASS** (đã cập nhật ngưỡng Slow Progression Lv.1→3 = `392` EXP).
+- **Task 020-D-PRE-HF2 / HF3+HF4:** **4/4 PASS** / **8/8 PASS**.
+- **Build & Typecheck (`5/5` workspaces):** **PASS**.
+
+### Phần nền tảng / giới hạn còn lại
+
+- `FloorBossRaidSimulation` và `FLOOR_01_LABYRINTH_ZONES` đã hoàn chỉnh ở tầng shared + realtime simulation + test; phần 3D Babylon Tower Labyrinth mesh/portal & UI Raid Lobby 10 người chưa dựng thành scene riêng trong HF1.

@@ -1,0 +1,62 @@
+{
+  "passed": 8,
+  "failed": 0,
+  "results": [
+    {
+      "id": "HF1-1",
+      "name": "Hell Mode Monster AI, Telegraph Windup, Dodge & Counter-Attack Window",
+      "status": "PASS",
+      "ms": 1,
+      "detail": "Telegraph=sentinel_slam, dodge=0dmg, counterDmg=38 > normal=30"
+    },
+    {
+      "id": "HF1-2",
+      "name": "Slow Progression non-linear EXP curve & low-level anti-farm penalty (gap 0/1/3/5/10)",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "Req=[100,292,1211,3548], WolfEXP@gap(0,1,3,5,10)=[14,11,4,1,1], Elite=39"
+    },
+    {
+      "id": "HF1-3",
+      "name": "Level Gap Combat Damage comparison (same level vs -1, -3, -5, -10)",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "Out=[1,0.88,0.64,0.4,0.15], In=[1,1.16,1.48,1.8,2.6]"
+    },
+    {
+      "id": "HF1-4",
+      "name": "Open World zones, Floor 1 Tower Labyrinth structure & separate Boss IDs",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "Overworld(4 zones) + Labyrinth(5 zones) + Q6 Boss(ancient_ruin_guardian_boss) !== Tower Boss(floor_01_tower_boss)"
+    },
+    {
+      "id": "HF1-5",
+      "name": "Floor Boss Raid 10-player baseline (1, 5, 9, 10 players), hidden stat reduction & Q6 isolation",
+      "status": "PASS",
+      "ms": 2,
+      "detail": "1P(HP=14400,stat=0.48) -> 5P(10667,0.7111) -> 9P(6934,0.9422) -> 10P(6000,1.0)"
+    },
+    {
+      "id": "HF1-6",
+      "name": "Raid anti-spoofing (NPC/guest, spectator, AFK, duplicate/reconnect) & clean stat restore",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "activeCount=1 (dup/npc/spec/afk ignored), leave restored effectiveStatMultiplier=1.0"
+    },
+    {
+      "id": "HF1-7",
+      "name": "Skill-based Floor Boss Combat (Phases 1->2->3, Parry/Stagger Weak Point, Enrage, Defeat)",
+      "status": "PASS",
+      "ms": 1,
+      "detail": "Phases=[1,2,3], staggered=true, enraged=true, state=DEFEATED"
+    },
+    {
+      "id": "HF1-8",
+      "name": "Live 2-Browser Chrome GPU Mutual Visibility & Combat Interaction (0 errors)",
+      "status": "PASS",
+      "ms": 14004,
+      "detail": "2 Chrome GPUs synced live (HUD_B=\"ONLINE · 2P · 1ms\", 0 errors)"
+    }
+  ]
+}

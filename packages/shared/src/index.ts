@@ -9,3 +9,6 @@ export * from "./world/worldInteractables.js";
 export * from "./catalog/index.js";
 export * from "./gameplay/gameplayStateMachine.js";
 export * from "./tutorial/floor1Tutorial.js";
+export * from "./combat/hellModeCombat.js";
+export * from "./combat/floorBossRaid.js";
+export * from "./world/floor1Labyrinth.js";
