@@ -60,7 +60,9 @@ const removeItemSchema = z
 const useItemSchema = z
   .object({
     slotIndex: z.number().int().min(0).max(29),
-    requestId: z.string().regex(/^[a-zA-Z0-9_-]{8,64}$/).optional(),
+    requestId: z
+      .string()
+      .regex(/^[a-zA-Z0-9_-]{8,64}$/, "requestId hợp lệ (8-64 ký tự) là bắt buộc."),
   })
   .strict("Payload sử dụng vật phẩm chứa trường không hợp lệ.");
 
@@ -329,6 +331,7 @@ export function createCharactersRouter(
         characterId,
         req.auth!.userId,
         parsed.data.slotIndex,
+        parsed.data.requestId,
       );
       res.status(200).json({ character });
     }),

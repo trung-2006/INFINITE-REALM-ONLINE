@@ -2396,7 +2396,12 @@ export class GameEngine {
   }
 
   public syncPositionToServer(): void {
-    if (this.isDisposed || !this.authToken || !this.persistedCharacterId) {
+    if (
+      this.isDisposed ||
+      !this.authToken ||
+      !this.persistedCharacterId ||
+      this.onlineSessionExpected
+    ) {
       return;
     }
     if (this.dungeonManager.isInDungeon()) {

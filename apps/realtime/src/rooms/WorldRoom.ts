@@ -672,9 +672,10 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     player.pendingInput = null;
     player.vx = 0;
     player.vz = 0;
+    let checkpointPromise: Promise<void> | null = null;
     if (!wasReplaced && player.authenticated && !player.dungeonInstanceId) {
       const ctx = createRealtimeTrustedContext("COLYSEUS_WORLD_ROOM", this.roomId);
-      this.persistenceQueue.enqueue(player.characterId, {
+      checkpointPromise = this.persistenceQueue.enqueueAndWait(player.characterId, {
         eventId: ctx.eventId,
         label: "DISCONNECT_CHECKPOINT",
         execute: () =>
@@ -727,7 +728,27 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       sharedNodeCoordinator.unbindCharacterSession(player.characterId, client.sessionId);
       sharedMapInstanceManager.removeActiveCharacter(this.instanceKey, player.characterId);
       if (!wasReplaced && player.authenticated) {
-        void this.sink.releaseOnlineLease(player.characterId, this.roomId).catch(() => {});
+        let checkpointOk = true;
+        if (checkpointPromise) {
+          try {
+            await checkpointPromise;
+          } catch (err) {
+            checkpointOk = false;
+            console.warn(
+              `[realtime] Disconnect checkpoint failed for char=${player.characterId.slice(0, 8)}; retaining online lease:`,
+              err instanceof Error ? err.message : String(err),
+            );
+          }
+        }
+        await this.persistenceQueue.drainPartition(player.characterId);
+        const latestLocalSid = this.characterToSession.get(player.characterId);
+        const latestGlobal = sharedNodeCoordinator.getCharacterPresence(player.characterId);
+        const sessionReplacedDuringAwait =
+          (latestLocalSid !== undefined && latestLocalSid !== client.sessionId) ||
+          (latestGlobal !== undefined && latestGlobal.sessionId !== client.sessionId);
+        if (checkpointOk && !sessionReplacedDuringAwait) {
+          await this.sink.releaseOnlineLease(player.characterId, this.roomId).catch(() => {});
+        }
       }
     }
     const leftDungeonId = player.dungeonInstanceId;

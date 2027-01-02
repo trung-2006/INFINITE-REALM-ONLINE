@@ -1,0 +1,37 @@
+{
+  "task": "020-D-PRE-HF2",
+  "timestamp": "2027-01-02T11:42:20.912Z",
+  "passed": 4,
+  "failed": 0,
+  "total": 4,
+  "results": [
+    {
+      "id": "HF2-1",
+      "name": "ONLINE PATCH (currentMp=100, currentHp, pos) rejected 409; OFFLINE PATCH works & blocks MP self-heal",
+      "status": "PASS",
+      "ms": 1145,
+      "detail": "ONLINE MP/HP/pos PATCH=409, OFFLINE valid pos=200 & HP/MP clamped (50/40)"
+    },
+    {
+      "id": "HF2-2",
+      "name": "REST Potion requires requestId; 10x same requestId -> 1 potion; API+RT restart replay -> 0 dup",
+      "status": "PASS",
+      "ms": 2684,
+      "detail": "missing=400, 10x+restart replay qty=2(HP=60), distinct qty=1(HP=100), failed not burned"
+    },
+    {
+      "id": "HF2-3",
+      "name": "Delayed PG checkpoint (1200ms) on disconnect keeps REST locked until checkpoint commits",
+      "status": "PASS",
+      "ms": 5127,
+      "detail": "at +200ms REST=409(locked), at +1600ms PG posX=1.17 & REST=200"
+    },
+    {
+      "id": "HF2-4",
+      "name": "Session replacement & Zone transfer preserve active online lease (REST stays 409)",
+      "status": "PASS",
+      "ms": 5633,
+      "detail": "session-replacement lease preserved (409); zone-transfer lease transferred cleanly to destRoom"
+    }
+  ]
+}

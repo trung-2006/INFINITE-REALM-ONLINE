@@ -320,7 +320,7 @@ try {
     const restPot = await httpJson(`/api/characters/${p.character.id}/inventory/use`, {
       method: "POST",
       token: p.token,
-      body: { slotIndex: 0 },
+      body: { slotIndex: 0, requestId: "hf1_online_block_001" },
     });
     assert.equal(restPot.status, 409);
     assert.equal(restPot.data.error, "CHARACTER_ONLINE_REALTIME_REQUIRED");

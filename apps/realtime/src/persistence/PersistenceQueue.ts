@@ -124,6 +124,13 @@ export class PersistenceQueue {
     }
   }
 
+  public async drainPartition(partitionKey: string): Promise<void> {
+    const chain = this.chains.get(partitionKey);
+    if (chain) {
+      await chain;
+    }
+  }
+
   public async flushAll(): Promise<void> {
     await Promise.allSettled([...this.chains.values()]);
     this.chains.clear();

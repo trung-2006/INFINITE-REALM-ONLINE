@@ -705,6 +705,10 @@ export class AuthoritativeGameplaySink {
     },
   ): Promise<void> {
     assertRealtimeTrustedContext(ctx);
+    const delayMs = Math.max(0, Number(process.env.IRO_TEST_DELAY_CHECKPOINT_MS ?? 0) || 0);
+    if (delayMs > 0) {
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
     await prisma.$transaction(async (tx) => {
       const locked = await this.lockCharacter(input.leaderCharacterId, tx);
       if (!locked) return;
@@ -901,6 +905,10 @@ export class AuthoritativeGameplaySink {
     },
   ): Promise<void> {
     assertRealtimeTrustedContext(ctx);
+    const delayMs = Math.max(0, Number(process.env.IRO_TEST_DELAY_CHECKPOINT_MS ?? 0) || 0);
+    if (delayMs > 0) {
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
     await prisma.$transaction(async (tx) => {
       const locked = await this.lockCharacter(input.characterId, tx);
       if (!locked) return;
@@ -947,6 +955,10 @@ export class AuthoritativeGameplaySink {
     input: { readonly partyId: string; readonly characterId: string },
   ): Promise<void> {
     assertRealtimeTrustedContext(ctx);
+    const delayMs = Math.max(0, Number(process.env.IRO_TEST_DELAY_CHECKPOINT_MS ?? 0) || 0);
+    if (delayMs > 0) {
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
     await prisma.$transaction(async (tx) => {
       const session = await tx.partyDungeonSession.findFirst({
         where: { partyId: input.partyId, state: DungeonRunState.ACTIVE },
@@ -1045,6 +1057,10 @@ export class AuthoritativeGameplaySink {
     input: { readonly characterId: string; readonly instanceId: string },
   ): Promise<void> {
     assertRealtimeTrustedContext(ctx);
+    const delayMs = Math.max(0, Number(process.env.IRO_TEST_DELAY_CHECKPOINT_MS ?? 0) || 0);
+    if (delayMs > 0) {
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
     await prisma.$transaction(async (tx) => {
       const locked = await this.lockCharacter(input.characterId, tx);
       if (!locked) return;
@@ -1573,6 +1589,10 @@ export class AuthoritativeGameplaySink {
     },
   ): Promise<void> {
     assertRealtimeTrustedContext(ctx);
+    const delayMs = Math.max(0, Number(process.env.IRO_TEST_DELAY_CHECKPOINT_MS ?? 0) || 0);
+    if (delayMs > 0) {
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
     await prisma.$transaction(async (tx) => {
       const locked = await this.lockCharacter(input.characterId, tx);
       if (!locked) return;

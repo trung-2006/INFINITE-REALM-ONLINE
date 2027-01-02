@@ -477,7 +477,12 @@ try {
         browserDie.evalJs(`(() => {
           const st = window.__IRO_STORE__.getState();
           const banner = document.querySelector('[data-testid="player-dead-banner"]');
-          if (!st.combat.playerHealth.isDead && !banner && st.combat.playerHealth.currentHp >= st.combat.playerHealth.maxHp) {
+          if (
+            !st.combat.playerHealth.isDead &&
+            !banner &&
+            st.combat.playerHealth.currentHp >= st.combat.playerHealth.maxHp &&
+            Math.hypot(st.telemetry.position.x - 0, st.telemetry.position.z - -7) < 2.0
+          ) {
             return {
               hp: st.combat.playerHealth.currentHp,
               maxHp: st.combat.playerHealth.maxHp,

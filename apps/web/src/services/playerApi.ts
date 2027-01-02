@@ -173,10 +173,16 @@ export const playerApi = {
     token: string,
     characterId: string,
     slotIndex: number,
+    requestId?: string,
   ): Promise<{ character: FullCharacterSnapshotDTO }> {
+    const generatedId =
+      requestId ??
+      (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `rest_pot_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`);
     return requestJson<{ character: FullCharacterSnapshotDTO }>(
       `/api/characters/${characterId}/inventory/use`,
-      { method: "POST", token, body: { slotIndex } },
+      { method: "POST", token, body: { slotIndex, requestId: generatedId } },
     );
   },
 

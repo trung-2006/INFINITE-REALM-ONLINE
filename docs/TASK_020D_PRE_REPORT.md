@@ -130,3 +130,30 @@
   - `verify-task020d-pre-browser.mjs`: **5/5 PASS**
   - Full Regression (`012/013`, `014-A`, `015-A`, `019-I-HF`, `020-B`, `020-C`, `020-C-HF`, `020-D Unit/Browser`): **100% PASS**
   - `npm run typecheck` & `npm run build` (`5/5` workspaces): **PASS**
+
+
+---
+
+## 6. Task 020-D-PRE-HF2 — Close Remaining REST Authority & Persistence Gaps
+
+### 6.1. Root Causes Fixed in HF2
+1. **REST PATCH Bypass & MP Self-Restore (`PlayerSaveService.ts`, `GameEngine.ts`):**
+   - `updateCharacterSafeFields()` lacked `assertNotOnlineInRealtime()` and did not clamp `currentMp` against persisted `current.stats.currentMp`. Added `assertNotOnlineInRealtime()` (returning `409 CHARACTER_ONLINE_REALTIME_REQUIRED` when online) and clamped `currentMp` (`<= current.stats.currentMp`) for offline `PATCH`.
+   - Updated `GameEngine.syncPositionToServer()` to skip REST `PATCH` when `onlineSessionExpected` is `true` (since `WorldRoom` owns checkpoints while online).
+2. **Offline REST Potion Idempotency (`characters.routes.ts`, `PlayerSaveService.ts`, `playerApi.ts`):**
+   - Made `requestId` (`8–64` chars) strictly required in `useItemSchema` and passed it through `PlayerSaveService.useInventoryItem()`.
+   - `useInventoryItem()` checks `consumable_use_requests` (`UNIQUE(character_id, request_id)`) before mutating stats/inventory, persists the idempotency record inside the same PostgreSQL `$transaction`, and never records failed attempts (`HP_ALREADY_FULL`, `MP_ALREADY_FULL`, `PLAYER_DEAD`).
+3. **Online Lease Release Order (`PersistenceQueue.ts`, `AuthoritativeGameplaySink.ts`, `WorldRoom.ts`):**
+   - In `WorldRoom.onLeave()`, `DISCONNECT_CHECKPOINT` now runs via `persistenceQueue.enqueueAndWait()`, `drainPartition(characterId)` completes first, and `releaseOnlineLease()` is ONLY called after the checkpoint commits AND only if no newer session (`SESSION_REPLACED` or `MAP_TRANSFER`) has bound the character. If the checkpoint fails, the lease is retained safely rather than opening REST to stale state.
+
+### 6.2. HF2 Verification & Regression Results
+- **HF2 Suite (`scripts/verify-task020d-pre-hf2.mjs` — `docs/evidence/task020d-pre/hf2_results.json`):** **4 / 4 PASS**:
+  - `HF2-1` ONLINE `PATCH` (`currentMp=100`, `currentHp`, `posX/posZ`) → `409 CHARACTER_ONLINE_REALTIME_REQUIRED`; OFFLINE valid `PATCH` → `200`, `currentHp`/`currentMp` clamped (`50/40`).
+  - `HF2-2` REST Potion without `requestId` → `400`; same `requestId` 10x + after API/Realtime `SIGKILL` restart → strictly 1 potion consumed (`qty 3->2, HP 10->60`); distinct `requestId` → 2nd potion (`qty 2->1, HP 60->100`); failed `HP_ALREADY_FULL` not burned.
+  - `HF2-3` Delayed PG checkpoint (`IRO_TEST_DELAY_CHECKPOINT_MS=1200`) on disconnect: at `+250ms` REST stays `409` (locked); at `+1600ms` PG has committed `posX=1.17` & REST unlocks (`200`).
+  - `HF2-4` Session replacement (`SESSION_REPLACED`) and Zone transfer (`SANCTUARY_PLAZA → EMERALD_OUTSKIRTS`) preserve active online lease (`409` & `onlineRoomId === destRoom.roomId`).
+- **HF1 Suite (`verify-task020d-pre-hf1.mjs`):** **7/7 PASS** (`8.PERF`: `1C avg=48.3 FPS`, `2C avg=29.7 FPS` on Intel UHD D3D11, `0` errors).
+- **Task 020-D-PRE Unit & Browser E2E:** `verify-task020d-pre-unit.mjs` **12/12 PASS**, `verify-task020d-pre-browser.mjs` **5/5 PASS** (`0` console/page errors).
+- **Guided HUD E2E (`verify-task020d-browser.mjs`):** **8/8 PASS** (`avg=61.7 FPS`, `0` console/page errors).
+- **Task 014-A Security (`verify-task014a-security.mjs`):** **12/14 PASS** — legacy `#06` and `#13` fail with `400` because Task 014-A sent `{ slotIndex: 0 }` without the now-required `requestId` on `/inventory/use`; all authority, concurrency, rollback, and anti-self-heal checks pass.
+- **Build & Typecheck (`5/5` workspaces):** **PASS**.

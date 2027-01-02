@@ -1,7 +1,7 @@
 {
   "task": "020-D-PRE",
   "suite": "chrome_gpu_2client_e2e",
-  "timestamp": "2027-01-02T11:30:20.017Z",
+  "timestamp": "2027-01-02T11:58:48.597Z",
   "gpuRenderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
   "fps": 3,
   "consoleErrors": 0,
@@ -20,19 +20,19 @@
       "id": "E2E02",
       "name": "Health & Mana Potions in ONLINE Mode (No 1-Frame Revert, PG Synced)",
       "pass": true,
-      "detail": "HP 64->100, MP 83->100, HealthPot 3->2(PG=2), ManaPot 3->2(PG=2)"
+      "detail": "HP 57->100, MP 65->100, HealthPot 3->2(PG=2), ManaPot 3->2(PG=2)"
     },
     {
       "id": "E2E03",
       "name": "Out-of-Combat HP Regeneration (2%/s Climbing + HUD Indicator)",
       "pass": true,
-      "detail": "HP 63->72/100, isRegen=true, rate=2/s, badge=\"✦ +2.0/s\""
+      "detail": "HP 60->68/100, isRegen=true, rate=2/s, badge=\"✦ +2.0/s\""
     },
     {
       "id": "E2E04",
       "name": "Overworld Fatal Hit -> 5s Countdown + Dead Lock -> Auto-Respawn Sanctuary Plaza (0,0,-7)",
       "pass": true,
-      "detail": "killer=null, countdown=\"Hồi sinh tại Sanctuary Plaza sau 2.6s\", deadMove=0.00m, respawn=(0.0,-7.0), HP=100/100, postRespawnMove=2.71m"
+      "detail": "killer=Forest Wolf, countdown=\"Hồi sinh tại Sanctuary Plaza sau 3.0s\", deadMove=0.00m, respawn=(0.0,-7.0), HP=100/100, postRespawnMove=2.24m"
     },
     {
       "id": "E2E05",

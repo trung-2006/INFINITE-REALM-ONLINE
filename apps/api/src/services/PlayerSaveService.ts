@@ -1,6 +1,7 @@
 import { prisma } from "@infinite-realm/database";
 import {
   GUILD_CONSTANTS,
+  PLAYER_RECOVERY_CONFIG,
   type EquipmentSlotDTO,
   type FullCharacterSnapshotDTO,
 } from "@infinite-realm/shared";
@@ -116,6 +117,7 @@ export class PlayerSaveService {
 
     return prisma.$transaction(async (tx) => {
       await this.characterRepo.lockCharacterRow(characterId, tx);
+      await this.assertNotOnlineInRealtime(characterId, tx);
       const current = await this.characterRepo.findOwnedFullById(characterId, userId, tx);
       if (!current) {
         throw new AppError(404, "CHARACTER_NOT_FOUND", "Nhân vật không tồn tại.");
@@ -156,16 +158,17 @@ export class PlayerSaveService {
           current.stats,
           current.equipments.map((e) => e.itemId),
         );
-        // Anti-self-heal hardening: PATCH may persist HP loss (<= persisted currentHp),
-        // NEVER increase HP above persisted currentHp (healing requires consumable or server event).
+        // Anti-self-heal hardening: PATCH may persist HP/MP loss (<= persisted currentHp/currentMp),
+        // NEVER increase HP or MP above persisted state (healing requires consumable or server event).
         const maxAllowedPatchHp = Math.min(finalStats.maxHp, current.stats.currentHp);
+        const maxAllowedPatchMp = Math.min(finalStats.maxMp, current.stats.currentMp);
         const safeHp =
           input.currentHp !== undefined
             ? Math.max(0, Math.min(maxAllowedPatchHp, Math.round(input.currentHp)))
             : current.stats.currentHp;
         const safeMp =
           input.currentMp !== undefined
-            ? Math.max(0, Math.min(finalStats.maxMp, Math.round(input.currentMp)))
+            ? Math.max(0, Math.min(maxAllowedPatchMp, Math.round(input.currentMp)))
             : current.stats.currentMp;
 
         await tx.characterStats.update({
@@ -256,11 +259,29 @@ export class PlayerSaveService {
     characterId: string,
     userId: string,
     slotIndex: number,
+    requestId: string,
   ): Promise<FullCharacterSnapshotDTO> {
     await this.assertOwnership(characterId, userId);
+    if (!/^[a-zA-Z0-9_-]{8,64}$/.test(requestId)) {
+      throw new AppError(400, "INVALID_REQUEST_ID", "requestId hợp lệ (8-64 ký tự) là bắt buộc.");
+    }
     return prisma.$transaction(async (tx) => {
       await this.characterRepo.lockCharacterRow(characterId, tx);
       await this.assertNotOnlineInRealtime(characterId, tx);
+
+      // Idempotency check BEFORE any inventory/stats mutation
+      const existingReq = await tx.consumableUseRequest.findUnique({
+        where: {
+          characterId_requestId: {
+            characterId,
+            requestId,
+          },
+        },
+      });
+      if (existingReq) {
+        return this.loadService.loadOwnedCharacter(characterId, userId, tx);
+      }
+
       const record = await this.characterRepo.findOwnedFullById(characterId, userId, tx);
       if (!record || !record.stats || !record.inventory) {
         throw new AppError(404, "CHARACTER_NOT_FOUND", "Không tìm thấy dữ liệu nhân vật.");
@@ -282,25 +303,30 @@ export class PlayerSaveService {
         throw new AppError(409, "PLAYER_DEAD", "Không thể dùng vật phẩm khi nhân vật đã DEAD.");
       }
 
+      let nextHp = record.stats.currentHp;
+      let nextMp = record.stats.currentMp;
+      let healedHp = 0;
+      let restoredMp = 0;
+
       if (spec.useEffect.kind === "HEAL_HP") {
         if (record.stats.currentHp >= finalStats.maxHp) {
           throw new AppError(409, "HP_ALREADY_FULL", "HP đã đầy.");
         }
+        nextHp = Math.min(finalStats.maxHp, record.stats.currentHp + spec.useEffect.amount);
+        healedHp = nextHp - record.stats.currentHp;
         await tx.characterStats.update({
           where: { characterId },
-          data: {
-            currentHp: Math.min(finalStats.maxHp, record.stats.currentHp + spec.useEffect.amount),
-          },
+          data: { currentHp: nextHp },
         });
       } else {
         if (record.stats.currentMp >= finalStats.maxMp) {
           throw new AppError(409, "MP_ALREADY_FULL", "MP đã đầy.");
         }
+        nextMp = Math.min(finalStats.maxMp, record.stats.currentMp + spec.useEffect.amount);
+        restoredMp = nextMp - record.stats.currentMp;
         await tx.characterStats.update({
           where: { characterId },
-          data: {
-            currentMp: Math.min(finalStats.maxMp, record.stats.currentMp + spec.useEffect.amount),
-          },
+          data: { currentMp: nextMp },
         });
       }
 
@@ -308,6 +334,25 @@ export class PlayerSaveService {
       await tx.character.update({
         where: { id: characterId },
         data: { version: { increment: 1 } },
+      });
+
+      const now = new Date();
+      await tx.consumableUseRequest.deleteMany({
+        where: { characterId, expiresAt: { lt: now } },
+      });
+      await tx.consumableUseRequest.create({
+        data: {
+          characterId,
+          requestId,
+          slotIndex,
+          itemId: row.itemId,
+          itemName: spec.name,
+          healedHp,
+          restoredMp,
+          resultHp: nextHp,
+          resultMp: nextMp,
+          expiresAt: new Date(now.getTime() + PLAYER_RECOVERY_CONFIG.CONSUMABLE_IDEMPOTENCY_TTL_MS),
+        },
       });
 
       return this.loadService.loadOwnedCharacter(characterId, userId, tx);
@@ -323,7 +368,6 @@ export class PlayerSaveService {
     await this.assertOwnership(characterId, userId);
     return prisma.$transaction(async (tx) => {
       await this.characterRepo.lockCharacterRow(characterId, tx);
-      await this.assertNotOnlineInRealtime(characterId, tx);
       const prog = await tx.characterProgression.findUnique({ where: { characterId } });
       if (!prog) {
         throw new AppError(404, "CHARACTER_NOT_FOUND", "Không tìm thấy tiến trình nhân vật.");
@@ -345,7 +389,6 @@ export class PlayerSaveService {
     await this.assertOwnership(characterId, userId);
     return prisma.$transaction(async (tx) => {
       await this.characterRepo.lockCharacterRow(characterId, tx);
-      await this.assertNotOnlineInRealtime(characterId, tx);
       await this.equipmentRepo.unequipSlot(characterId, slot, tx);
       await tx.character.update({
         where: { id: characterId },
