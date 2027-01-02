@@ -5,6 +5,8 @@ import {
   CLIENT_MESSAGE_TYPES,
   deriveAuthoritativeGameplayState,
   evaluateDungeonUnlockStatus,
+  FLOOR_01_LABYRINTH_MAP_ID,
+  FLOOR_01_LABYRINTH_OVERWORLD_PORTAL,
   formatPartyDungeonRoomRedirectError,
   getZoneDefinition,
   isOneTimeWorldInteractable,
@@ -20,12 +22,16 @@ import {
   type QuestProgressSyncReasonDTO,
   type ServerCharacterProgressionSyncDTO,
   type ServerDungeonEntryResultDTO,
+  type ServerFloorProgressionSyncDTO,
   type ServerGameplayStateSyncDTO,
+  type ServerLabyrinthStateSyncDTO,
   type ServerMapTransferCompleteDTO,
   type ServerMapTransferFailedDTO,
   type ServerPlayerLifeStateSyncDTO,
   type ServerPlayerResourceSyncDTO,
   type ServerQuestProgressSyncDTO,
+  type ServerRaidBossDefeatedDTO,
+  type ServerRaidStateSyncDTO,
   type ServerRejectEventDTO,
   type WorldRoomOptions,
 } from "@infinite-realm/shared";
@@ -111,11 +117,13 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private unsubscribeEvents: (() => void) | null = null;
   private partyTickAccumulatorMs = 0;
   private leaseRenewAccumulatorMs = 0;
+  private raidSyncAccumulatorMs = 0;
 
   private readonly characterToSession = new Map<string, string>();
   private readonly evictedTransferSessions = new Set<string>();
   private readonly discoveryHydrationInFlight = new Set<string>();
   private readonly dungeonEntryInFlight = new Set<string>();
+  private readonly finalizedFloorRaidIds = new Set<string>();
   private readonly pendingBossFinalizeTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private messagesReceived = 0;
   private messagesRejected = 0;
@@ -227,6 +235,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       }
       this.partyTickAccumulatorMs += deltaMs;
       this.leaseRenewAccumulatorMs += deltaMs;
+      this.raidSyncAccumulatorMs += deltaMs;
+      if (this.raidSyncAccumulatorMs >= 200) {
+        this.raidSyncAccumulatorMs = 0;
+        this.broadcastLabyrinthRaidState();
+      }
       if (this.leaseRenewAccumulatorMs >= PLAYER_RECOVERY_CONFIG.ONLINE_LEASE_RENEW_MS) {
         this.leaseRenewAccumulatorMs = 0;
         const activeCharIds: string[] = [];
@@ -620,6 +633,14 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         reason: "INITIAL_JOIN",
         timestamp: joinNow,
       } satisfies ServerCharacterProgressionSyncDTO);
+
+      void this.sink
+        .loadFloorProgression("floor_01")
+        .then((fp) => {
+          if (client.state !== 1) return;
+          client.send(SERVER_EVENT_TYPES.FLOOR_PROGRESSION_SYNC, fp);
+        })
+        .catch(() => {});
 
       console.log(
         `[realtime] Authenticated player joined: ${simPlayer.name} (char=${simPlayer.characterId.slice(0, 8)}, instance=${this.instanceKey}, transfer=${Boolean(consumedTransfer)})`,
@@ -1881,6 +1902,191 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         .catch(() => {
           this.rejectClient(client, "UNEQUIP_SLOT_ERROR", "Không thể tháo trang bị lúc này.");
         });
+    });
+
+    // ==========================================
+    // Task 020-E-HF2 — Authoritative Tower Labyrinth & Floor Boss Raid Handlers
+    // ==========================================
+    this.onMessage(CLIENT_MESSAGE_TYPES.LABYRINTH_ENTER, (client) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.LABYRINTH_ENTER)) {
+        this.rejectClient(client, "RATE_LIMITED", "Vào Tower Labyrinth quá nhanh.");
+        return;
+      }
+      const player = this.simulation.players.get(client.sessionId);
+      if (!player || !player.authenticated) {
+        this.rejectClient(client, "AUTH_REQUIRED", "Cần đăng nhập nhân vật hợp lệ.");
+        return;
+      }
+      if (player.isDead) {
+        this.rejectClient(client, "PLAYER_DEAD", "Không thể vào Tower Labyrinth khi đang gục ngã.");
+        return;
+      }
+      if (player.dungeonInstanceId) {
+        this.rejectClient(client, "IN_DUNGEON", "Không thể vào Tower Labyrinth khi đang ở trong Dungeon.");
+        return;
+      }
+      if (player.mapId !== FLOOR_01_LABYRINTH_MAP_ID) {
+        const distToPortal = Math.hypot(
+          player.x - FLOOR_01_LABYRINTH_OVERWORLD_PORTAL.x,
+          player.z - FLOOR_01_LABYRINTH_OVERWORLD_PORTAL.z,
+        );
+        if (distToPortal > FLOOR_01_LABYRINTH_OVERWORLD_PORTAL.radius + 4.0) {
+          this.rejectClient(
+            client,
+            "LABYRINTH_PORTAL_OUT_OF_RANGE",
+            "Bạn cần đứng gần cổng Tower Labyrinth để tiến vào.",
+          );
+          return;
+        }
+      }
+      const entered = this.simulation.enterLabyrinth(client.sessionId);
+      if (!entered.ok) {
+        this.rejectClient(client, entered.code, entered.message);
+        return;
+      }
+      this.syncWorldStateToSchema();
+      client.send(SERVER_EVENT_TYPES.LABYRINTH_STATE_SYNC, {
+        inLabyrinth: true,
+        mapId: entered.player.mapId,
+        zoneId: entered.player.zoneId,
+        position: { x: entered.player.x, y: entered.player.y, z: entered.player.z },
+        raidId: this.simulation.defaultFloorRaidId,
+        timestamp: Date.now(),
+      } satisfies ServerLabyrinthStateSyncDTO);
+      const raidSnap = this.simulation.floorBossRaid.getSnapshot(this.simulation.defaultFloorRaidId);
+      if (raidSnap) {
+        client.send(SERVER_EVENT_TYPES.RAID_STATE_SYNC, raidSnap);
+      }
+    });
+
+    this.onMessage(CLIENT_MESSAGE_TYPES.LABYRINTH_EXIT, (client) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.LABYRINTH_EXIT)) {
+        this.rejectClient(client, "RATE_LIMITED", "Rời Tower Labyrinth quá nhanh.");
+        return;
+      }
+      const player = this.simulation.players.get(client.sessionId);
+      if (!player || !player.authenticated) {
+        this.rejectClient(client, "AUTH_REQUIRED", "Cần đăng nhập nhân vật hợp lệ.");
+        return;
+      }
+      const exited = this.simulation.exitLabyrinth(client.sessionId);
+      if (!exited.ok) {
+        this.rejectClient(client, exited.code, exited.message);
+        return;
+      }
+      this.syncWorldStateToSchema();
+      client.send(SERVER_EVENT_TYPES.LABYRINTH_STATE_SYNC, {
+        inLabyrinth: false,
+        mapId: exited.player.mapId,
+        zoneId: exited.player.zoneId,
+        position: { x: exited.player.x, y: exited.player.y, z: exited.player.z },
+        raidId: null,
+        timestamp: Date.now(),
+      } satisfies ServerLabyrinthStateSyncDTO);
+      this.broadcastLabyrinthRaidState();
+    });
+
+    this.onMessage(CLIENT_MESSAGE_TYPES.RAID_JOIN, (client) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.RAID_JOIN)) {
+        this.rejectClient(client, "RATE_LIMITED", "Thao tác Raid quá nhanh.");
+        return;
+      }
+      const player = this.simulation.players.get(client.sessionId);
+      if (!player || !player.authenticated) {
+        this.rejectClient(client, "AUTH_REQUIRED", "Cần đăng nhập nhân vật hợp lệ.");
+        return;
+      }
+      if (player.mapId !== FLOOR_01_LABYRINTH_MAP_ID) {
+        this.rejectClient(client, "NOT_IN_LABYRINTH", "Bạn phải ở trong Floor 1 Tower Labyrinth mới có thể tham gia Raid.");
+        return;
+      }
+      player.isSpectator = false;
+      const raid = this.simulation.floorBossRaid.createRaid(this.simulation.defaultFloorRaidId);
+      if (raid.state !== "ACTIVE") {
+        this.rejectClient(client, "RAID_NOT_ACTIVE", "Floor Boss Raid hiện không hoạt động.");
+        return;
+      }
+      this.simulation.floorBossRaid.joinParticipant(raid.raidId, player);
+      this.broadcastLabyrinthRaidState();
+    });
+
+    this.onMessage(CLIENT_MESSAGE_TYPES.RAID_LEAVE, (client) => {
+      this.messagesReceived += 1;
+      const player = this.simulation.players.get(client.sessionId);
+      if (!player || !player.authenticated) return;
+      player.isSpectator = false;
+      this.simulation.floorBossRaid.leaveParticipant(this.simulation.defaultFloorRaidId, player.characterId);
+      this.broadcastLabyrinthRaidState();
+    });
+
+    this.onMessage(CLIENT_MESSAGE_TYPES.RAID_SPECTATE, (client) => {
+      this.messagesReceived += 1;
+      const player = this.simulation.players.get(client.sessionId);
+      if (!player || !player.authenticated) return;
+      if (player.mapId !== FLOOR_01_LABYRINTH_MAP_ID) {
+        this.rejectClient(client, "NOT_IN_LABYRINTH", "Cần ở trong Tower Labyrinth để theo dõi Raid.");
+        return;
+      }
+      player.isSpectator = true;
+      const raid = this.simulation.floorBossRaid.createRaid(this.simulation.defaultFloorRaidId);
+      this.simulation.floorBossRaid.joinParticipant(raid.raidId, player);
+      this.broadcastLabyrinthRaidState();
+    });
+
+    this.onMessage(CLIENT_MESSAGE_TYPES.RAID_PARRY, (client) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.RAID_PARRY)) {
+        this.rejectClient(client, "RATE_LIMITED", "Parry quá nhanh.");
+        return;
+      }
+      const player = this.simulation.players.get(client.sessionId);
+      if (!player || !player.authenticated) {
+        this.rejectClient(client, "AUTH_REQUIRED", "Cần đăng nhập nhân vật hợp lệ.");
+        return;
+      }
+      const result = this.simulation.floorBossRaid.triggerParryOrCounter(
+        this.simulation.defaultFloorRaidId,
+        player,
+      );
+      if (result.reason) {
+        this.rejectClient(client, result.reason, `Parry bị từ chối: ${result.reason}`);
+        return;
+      }
+      this.broadcastLabyrinthRaidState();
+    });
+
+    this.onMessage(CLIENT_MESSAGE_TYPES.RAID_ATTACK_BOSS, (client, raw) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.RAID_ATTACK_BOSS)) {
+        this.rejectClient(client, "RATE_LIMITED", "Tấn công quá nhanh.");
+        return;
+      }
+      const player = this.simulation.players.get(client.sessionId);
+      if (!player || !player.authenticated) {
+        this.rejectClient(client, "AUTH_REQUIRED", "Cần đăng nhập nhân vật hợp lệ.");
+        return;
+      }
+      const rawMult =
+        raw && typeof raw === "object" && typeof (raw as { skillMult?: unknown }).skillMult === "number"
+          ? Math.max(0.5, Math.min(2.5, (raw as { skillMult: number }).skillMult))
+          : 1.0;
+      const dmg = this.simulation.floorBossRaid.applyDamageToBoss(
+        this.simulation.defaultFloorRaidId,
+        player,
+        rawMult,
+      );
+      if (dmg <= 0) {
+        this.rejectClient(
+          client,
+          "RAID_ATTACK_REJECTED",
+          "Cần tham gia Raid và đứng trong Boss Chamber để tấn công Floor Boss.",
+        );
+        return;
+      }
+      this.broadcastLabyrinthRaidState();
     });
 
     // ==========================================
@@ -4156,6 +4362,76 @@ export class WorldRoom extends Room<{ state: WorldState }> {
       this.worldInteractionSim.markCharacterHydrationFailed(characterId);
     } finally {
       this.discoveryHydrationInFlight.delete(characterId);
+    }
+  }
+
+  private broadcastLabyrinthRaidState(): void {
+    const raidId = this.simulation.defaultFloorRaidId;
+    const snap = this.simulation.floorBossRaid.getSnapshot(raidId);
+    if (!snap) return;
+
+    for (const c of this.clients) {
+      const p = this.simulation.players.get(c.sessionId);
+      if (p && p.mapId === FLOOR_01_LABYRINTH_MAP_ID) {
+        c.send(SERVER_EVENT_TYPES.RAID_STATE_SYNC, snap);
+      }
+    }
+
+    if (snap.state === "DEFEATED" && !this.finalizedFloorRaidIds.has(raidId)) {
+      this.finalizedFloorRaidIds.add(raidId);
+      void this.finalizeFloorBossRaidClear(raidId, snap);
+    }
+  }
+
+  private async finalizeFloorBossRaidClear(
+    raidId: string,
+    _snap: ServerRaidStateSyncDTO,
+  ): Promise<void> {
+    const raid = this.simulation.floorBossRaid.getRaid(raidId);
+    if (!raid) return;
+    const participantCharIds = [...raid.participants.values()]
+      .filter((p) => p.authenticated && !p.isSpectator && !raid.spectators.has(p.characterId))
+      .map((p) => p.characterId);
+    const repCharId = participantCharIds[0];
+    if (!repCharId) return;
+
+    const expGained = 1200;
+    const goldGained = 500;
+    const ctx = createRealtimeTrustedContext("COLYSEUS_WORLD_ROOM", this.roomId);
+
+    try {
+      let result!: Awaited<ReturnType<AuthoritativeGameplaySink["persistFloorBossRaidClearInTx"]>>;
+      await this.persistenceQueue.enqueueAndWait(repCharId, {
+        eventId: ctx.eventId,
+        label: `FLOOR_BOSS_RAID_CLEAR(${raidId})`,
+        execute: async () => {
+          result = await this.sink.persistFloorBossRaidClearInTx(ctx, {
+            raidInstanceId: raidId,
+            floorId: "floor_01",
+            bossId: raid.bossId,
+            expGained,
+            goldGained,
+            clearedByCharacterId: repCharId,
+            participantCharacterIds: participantCharIds,
+          });
+        },
+      });
+
+      const now = Date.now();
+      const defeatedPayload: ServerRaidBossDefeatedDTO = {
+        raidId,
+        floorId: "floor_01",
+        bossId: raid.bossId,
+        bossName: raid.bossConfig.name,
+        expGained,
+        goldGained,
+        floor2Unlocked: result.floorProgression.floor2Unlocked,
+        timestamp: now,
+      };
+      this.broadcast(SERVER_EVENT_TYPES.RAID_BOSS_DEFEATED, defeatedPayload);
+      this.broadcast(SERVER_EVENT_TYPES.FLOOR_PROGRESSION_SYNC, result.floorProgression);
+    } catch (err) {
+      console.error("[realtime] Failed to persist Floor Boss Raid clear:", err);
     }
   }
 }

@@ -10,9 +10,13 @@ import type {
   PartyChatMessageDTO,
   PartyInvitationDTO,
   PartySnapshotDTO,
+  ServerFloorProgressionSyncDTO,
+  ServerLabyrinthStateSyncDTO,
   ServerPartyTravelInviteDTO,
   ServerPlayerLifeStateSyncDTO,
   ServerPlayerResourceSyncDTO,
+  ServerRaidBossDefeatedDTO,
+  ServerRaidStateSyncDTO,
 } from "@infinite-realm/shared";
 import type { CombatHUDState } from "../game/combat/Combat.types";
 import type { DungeonHUDState } from "../game/dungeon/types/Dungeon.types";
@@ -466,6 +470,22 @@ interface GameStore {
   pendingQuestClaim: PendingQuestAction | null;
   pendingQuestTrack: PendingQuestAction | null;
   pendingDungeonCommand: PendingDungeonCommand | null;
+  labyrinthState: ServerLabyrinthStateSyncDTO | null;
+  raidState: ServerRaidStateSyncDTO | null;
+  floorProgression: ServerFloorProgressionSyncDTO | null;
+  raidBossDefeated: ServerRaidBossDefeatedDTO | null;
+  pendingRaidCommand: {
+    readonly kind:
+      | "LABYRINTH_ENTER"
+      | "LABYRINTH_EXIT"
+      | "RAID_JOIN"
+      | "RAID_LEAVE"
+      | "RAID_SPECTATE"
+      | "RAID_PARRY"
+      | "RAID_ATTACK_BOSS";
+    readonly skillMult?: number;
+    readonly seq: number;
+  } | null;
   setEngineStatus: (status: EngineStatus, error?: string) => void;
   setNetworkStatus: (status: NetworkStatusSnapshot) => void;
   requestManualReconnect: () => void;
@@ -559,6 +579,15 @@ interface GameStore {
   clearPendingQuestTrack: () => void;
   requestDungeonCommand: (kind: PendingDungeonCommand["kind"], dungeonId?: string) => void;
   clearPendingDungeonCommand: () => void;
+  setLabyrinthState: (state: ServerLabyrinthStateSyncDTO | null) => void;
+  setRaidState: (state: ServerRaidStateSyncDTO | null) => void;
+  setFloorProgression: (state: ServerFloorProgressionSyncDTO | null) => void;
+  setRaidBossDefeated: (ev: ServerRaidBossDefeatedDTO | null) => void;
+  requestRaidCommand: (
+    kind: NonNullable<GameStore["pendingRaidCommand"]>["kind"],
+    skillMult?: number,
+  ) => void;
+  clearPendingRaidCommand: () => void;
   setScreenStage: (stage: AppScreenStage) => void;
   setAuthSession: (user: AuthUserDTO, token: string) => void;
   clearAuthSession: () => void;
@@ -647,6 +676,11 @@ export const useGameStore = create<GameStore>((set) => ({
   pendingQuestClaim: null,
   pendingQuestTrack: null,
   pendingDungeonCommand: null,
+  labyrinthState: null,
+  raidState: null,
+  floorProgression: null,
+  raidBossDefeated: null,
+  pendingRaidCommand: null,
   setEngineStatus: (status, error) =>
     set({
       engineStatus: status,
@@ -971,6 +1005,19 @@ export const useGameStore = create<GameStore>((set) => ({
       },
     })),
   clearPendingDungeonCommand: () => set({ pendingDungeonCommand: null }),
+  setLabyrinthState: (labyrinthState) => set({ labyrinthState }),
+  setRaidState: (raidState) => set({ raidState }),
+  setFloorProgression: (floorProgression) => set({ floorProgression }),
+  setRaidBossDefeated: (raidBossDefeated) => set({ raidBossDefeated }),
+  requestRaidCommand: (kind, skillMult) =>
+    set((state) => ({
+      pendingRaidCommand: {
+        kind,
+        skillMult,
+        seq: (state.pendingRaidCommand?.seq ?? 0) + 1,
+      },
+    })),
+  clearPendingRaidCommand: () => set({ pendingRaidCommand: null }),
   setScreenStage: (screenStage) => set({ screenStage }),
   setAuthSession: (authUser, authToken) => {
     try {

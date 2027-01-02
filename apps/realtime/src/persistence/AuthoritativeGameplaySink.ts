@@ -28,6 +28,7 @@ import {
   type PersistedProgressionDTO,
   type PersistedQuestDTO,
   type QuestStateDTO,
+  type ServerFloorProgressionSyncDTO,
   type SharedInventoryPlacementPlan,
   type SharedInventorySlotSnapshot,
   type SharedQuestObjectiveType,
@@ -3065,5 +3066,125 @@ export class AuthoritativeGameplaySink {
       }
       throw err;
     }
+  }
+
+  /**
+   * Task 020-E-HF2: Authoritative, idempotent persistence for Floor Boss Raid Clear & Floor 2 Unlock.
+   */
+  public async persistFloorBossRaidClearInTx(
+    ctx: RealtimeTrustedContext,
+    input: {
+      readonly raidInstanceId: string;
+      readonly floorId: string;
+      readonly bossId: string;
+      readonly expGained: number;
+      readonly goldGained: number;
+      readonly clearedByCharacterId: string;
+      readonly participantCharacterIds: readonly string[];
+    },
+  ): Promise<{
+    readonly floorProgression: ServerFloorProgressionSyncDTO;
+    readonly newlyRewardedCharacterIds: readonly string[];
+  }> {
+    assertRealtimeTrustedContext(ctx);
+    return prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const newlyRewarded: string[] = [];
+
+      for (const charId of new Set(input.participantCharacterIds)) {
+        const existing = await tx.floorBossRaidCompletion.findUnique({
+          where: {
+            raidInstanceId_characterId: {
+              raidInstanceId: input.raidInstanceId,
+              characterId: charId,
+            },
+          },
+        });
+        if (existing) continue;
+
+        await tx.floorBossRaidCompletion.create({
+          data: {
+            raidInstanceId: input.raidInstanceId,
+            characterId: charId,
+            floorId: input.floorId,
+            bossId: input.bossId,
+            expGained: input.expGained,
+            goldGained: input.goldGained,
+            rewardClaimed: true,
+            clearedAt: now,
+          },
+        });
+
+        const prog = await tx.characterProgression.findUnique({ where: { characterId: charId } });
+        if (prog) {
+          const next = applySimExpGain(prog.level, prog.exp, prog.attributePoints, input.expGained);
+          await tx.characterProgression.update({
+            where: { characterId: charId },
+            data: {
+              level: next.level,
+              exp: next.exp,
+              attributePoints: next.attributePoints,
+              unlockedSkillIds: next.unlockedSkillIds,
+            },
+          });
+        }
+        await tx.character.update({
+          where: { id: charId },
+          data: {
+            ...(input.goldGained > 0 ? { gold: { increment: input.goldGained } } : {}),
+            version: { increment: 1 },
+          },
+        });
+        newlyRewarded.push(charId);
+      }
+
+      const existingFloor = await tx.floorProgression.findUnique({
+        where: { floorId: input.floorId },
+      });
+      const floorRow = existingFloor?.cleared
+        ? existingFloor
+        : await tx.floorProgression.upsert({
+            where: { floorId: input.floorId },
+            update: {
+              cleared: true,
+              clearedAt: now,
+              clearedByCharacterId: input.clearedByCharacterId,
+              raidInstanceId: input.raidInstanceId,
+              floor2Unlocked: true,
+            },
+            create: {
+              floorId: input.floorId,
+              cleared: true,
+              clearedAt: now,
+              clearedByCharacterId: input.clearedByCharacterId,
+              raidInstanceId: input.raidInstanceId,
+              floor2Unlocked: true,
+            },
+          });
+
+      return {
+        floorProgression: {
+          floorId: floorRow.floorId,
+          cleared: floorRow.cleared,
+          floor2Unlocked: floorRow.floor2Unlocked,
+          clearedAt: floorRow.clearedAt ? floorRow.clearedAt.toISOString() : null,
+          clearedByCharacterId: floorRow.clearedByCharacterId,
+          raidInstanceId: floorRow.raidInstanceId,
+        },
+        newlyRewardedCharacterIds: newlyRewarded,
+      };
+    });
+  }
+
+  public async loadFloorProgression(floorId: string = "floor_01"): Promise<ServerFloorProgressionSyncDTO> {
+    const row = await prisma.floorProgression.findUnique({ where: { floorId } });
+    return {
+      floorId,
+      cleared: Boolean(row?.cleared),
+      floor2Unlocked: Boolean(row?.floor2Unlocked),
+      clearedAt: row?.clearedAt ? row.clearedAt.toISOString() : null,
+      clearedByCharacterId: row?.clearedByCharacterId ?? null,
+      raidInstanceId: row?.raidInstanceId ?? null,
+    };
   }
 }

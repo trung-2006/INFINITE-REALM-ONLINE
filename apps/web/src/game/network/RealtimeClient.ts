@@ -46,7 +46,9 @@ import {
   type ServerCharacterProgressionSyncDTO,
   type ServerCombatHitEventDTO,
   type ServerDungeonEntryResultDTO,
+  type ServerFloorProgressionSyncDTO,
   type ServerGameplayStateSyncDTO,
+  type ServerLabyrinthStateSyncDTO,
   type ServerMapTransferCompleteDTO,
   type ServerMapTransferFailedDTO,
   type ServerMapTransferReadyDTO,
@@ -55,6 +57,8 @@ import {
   type ServerPlayerLifeStateSyncDTO,
   type ServerPlayerResourceSyncDTO,
   type ServerQuestProgressSyncDTO,
+  type ServerRaidBossDefeatedDTO,
+  type ServerRaidStateSyncDTO,
   type ServerRejectEventDTO,
   type ServerSkillCastEventDTO,
   type ServerWorldInteractResultDTO,
@@ -154,6 +158,10 @@ export interface RealtimeClientCallbacks {
   readonly onPlayerLifeStateSync?: (sync: ServerPlayerLifeStateSyncDTO) => void;
   readonly onPlayerResourceSync?: (sync: ServerPlayerResourceSyncDTO) => void;
   readonly onCharacterProgressionSync?: (sync: ServerCharacterProgressionSyncDTO) => void;
+  readonly onLabyrinthStateSync?: (sync: ServerLabyrinthStateSyncDTO) => void;
+  readonly onRaidStateSync?: (sync: ServerRaidStateSyncDTO) => void;
+  readonly onRaidBossDefeated?: (ev: ServerRaidBossDefeatedDTO) => void;
+  readonly onFloorProgressionSync?: (sync: ServerFloorProgressionSyncDTO) => void;
 }
 
 /**
@@ -652,6 +660,48 @@ export class RealtimeClient {
     return true;
   }
 
+  public sendLabyrinthEnter(): boolean {
+    if (!this.isOnline() || !this.room) return false;
+    this.room.send(CLIENT_MESSAGE_TYPES.LABYRINTH_ENTER, {});
+    return true;
+  }
+
+  public sendLabyrinthExit(): boolean {
+    if (!this.isOnline() || !this.room) return false;
+    this.room.send(CLIENT_MESSAGE_TYPES.LABYRINTH_EXIT, {});
+    return true;
+  }
+
+  public sendRaidJoin(): boolean {
+    if (!this.isOnline() || !this.room) return false;
+    this.room.send(CLIENT_MESSAGE_TYPES.RAID_JOIN, {});
+    return true;
+  }
+
+  public sendRaidLeave(): boolean {
+    if (!this.isOnline() || !this.room) return false;
+    this.room.send(CLIENT_MESSAGE_TYPES.RAID_LEAVE, {});
+    return true;
+  }
+
+  public sendRaidSpectate(): boolean {
+    if (!this.isOnline() || !this.room) return false;
+    this.room.send(CLIENT_MESSAGE_TYPES.RAID_SPECTATE, {});
+    return true;
+  }
+
+  public sendRaidParry(): boolean {
+    if (!this.isOnline() || !this.room) return false;
+    this.room.send(CLIENT_MESSAGE_TYPES.RAID_PARRY, {});
+    return true;
+  }
+
+  public sendRaidAttackBoss(skillMult = 1.0): boolean {
+    if (!this.isOnline() || !this.room) return false;
+    this.room.send(CLIENT_MESSAGE_TYPES.RAID_ATTACK_BOSS, { skillMult });
+    return true;
+  }
+
   public dispose(): void {
     this.disposed = true;
     this.connectGen += 1;
@@ -850,6 +900,30 @@ export class RealtimeClient {
       SERVER_EVENT_TYPES.CHARACTER_PROGRESSION_SYNC,
       (payload: ServerCharacterProgressionSyncDTO) => {
         this.callbacks.onCharacterProgressionSync?.(payload);
+      },
+    );
+    room.onMessage(
+      SERVER_EVENT_TYPES.LABYRINTH_STATE_SYNC,
+      (payload: ServerLabyrinthStateSyncDTO) => {
+        this.callbacks.onLabyrinthStateSync?.(payload);
+      },
+    );
+    room.onMessage(
+      SERVER_EVENT_TYPES.RAID_STATE_SYNC,
+      (payload: ServerRaidStateSyncDTO) => {
+        this.callbacks.onRaidStateSync?.(payload);
+      },
+    );
+    room.onMessage(
+      SERVER_EVENT_TYPES.RAID_BOSS_DEFEATED,
+      (payload: ServerRaidBossDefeatedDTO) => {
+        this.callbacks.onRaidBossDefeated?.(payload);
+      },
+    );
+    room.onMessage(
+      SERVER_EVENT_TYPES.FLOOR_PROGRESSION_SYNC,
+      (payload: ServerFloorProgressionSyncDTO) => {
+        this.callbacks.onFloorProgressionSync?.(payload);
       },
     );
 

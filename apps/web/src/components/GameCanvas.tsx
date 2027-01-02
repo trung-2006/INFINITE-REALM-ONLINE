@@ -91,6 +91,12 @@ export function GameCanvas() {
   const clearPendingQuestTrack = useGameStore((state) => state.clearPendingQuestTrack);
   const pendingDungeonCommand = useGameStore((state) => state.pendingDungeonCommand);
   const clearPendingDungeonCommand = useGameStore((state) => state.clearPendingDungeonCommand);
+  const setLabyrinthState = useGameStore((state) => state.setLabyrinthState);
+  const setRaidState = useGameStore((state) => state.setRaidState);
+  const setFloorProgression = useGameStore((state) => state.setFloorProgression);
+  const setRaidBossDefeated = useGameStore((state) => state.setRaidBossDefeated);
+  const pendingRaidCommand = useGameStore((state) => state.pendingRaidCommand);
+  const clearPendingRaidCommand = useGameStore((state) => state.clearPendingRaidCommand);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -238,6 +244,18 @@ export function GameCanvas() {
           },
           onGuildEvent: () => {
             bumpGuildEventSeq();
+          },
+          onLabyrinthStateChange: (sync) => {
+            setLabyrinthState(sync);
+          },
+          onRaidStateChange: (sync) => {
+            setRaidState(sync);
+          },
+          onRaidBossDefeated: (ev) => {
+            setRaidBossDefeated(ev);
+          },
+          onFloorProgressionChange: (sync) => {
+            setFloorProgression(sync);
           },
         },
       });
@@ -469,6 +487,39 @@ export function GameCanvas() {
     }
     clearPendingDungeonCommand();
   }, [pendingDungeonCommand, clearPendingDungeonCommand]);
+
+  useEffect(() => {
+    if (!pendingRaidCommand) {
+      return;
+    }
+    const eng = engineRef.current;
+    if (eng) {
+      switch (pendingRaidCommand.kind) {
+        case "LABYRINTH_ENTER":
+          eng.sendLabyrinthEnter();
+          break;
+        case "LABYRINTH_EXIT":
+          eng.sendLabyrinthExit();
+          break;
+        case "RAID_JOIN":
+          eng.sendRaidJoin();
+          break;
+        case "RAID_LEAVE":
+          eng.sendRaidLeave();
+          break;
+        case "RAID_SPECTATE":
+          eng.sendRaidSpectate();
+          break;
+        case "RAID_PARRY":
+          eng.sendRaidParry();
+          break;
+        case "RAID_ATTACK_BOSS":
+          eng.sendRaidAttackBoss(pendingRaidCommand.skillMult ?? 1.0);
+          break;
+      }
+    }
+    clearPendingRaidCommand();
+  }, [pendingRaidCommand, clearPendingRaidCommand]);
 
   useEffect(() => {
     if (pendingManualReconnectSeq > 0) {

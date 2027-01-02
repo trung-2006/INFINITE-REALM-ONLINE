@@ -1,8 +1,11 @@
 import crypto from "node:crypto";
 import {
+  FLOOR_01_LABYRINTH_MAP_ID,
+  FLOOR_01_LABYRINTH_SPAWN,
   getDefaultSpawnForZone,
   getZoneDefinition,
   PLAYER_RECOVERY_CONFIG,
+  resolveLabyrinthZoneAt,
   TRANSITION_CONSTANTS,
   type CanonicalFloor1ZoneKey,
   type ClientAttackIntentPayload,
@@ -25,6 +28,7 @@ import { MovementValidator } from "../validation/MovementValidator.js";
 import { CombatSimulation, type AttackAttemptResult } from "./CombatSimulation.js";
 import { DungeonSimulation } from "./DungeonSimulation.js";
 import { EnemySimulation } from "./EnemySimulation.js";
+import { FloorBossRaidSimulation } from "./FloorBossRaidSimulation.js";
 import { MovementSimulation } from "./MovementSimulation.js";
 import { ServerPhysicsWorld } from "./ServerPhysicsWorld.js";
 import type {
@@ -44,6 +48,7 @@ import { SkillSimulation, type SkillCastResult } from "./SkillSimulation.js";
 export class GameSimulation {
   public readonly eventBus: GameplayEventBus;
   public readonly overworldPhysics: ServerPhysicsWorld;
+  public readonly labyrinthPhysics: ServerPhysicsWorld;
   public readonly players = new Map<string, SimPlayer>();
   public readonly enemies = new Map<string, SimEnemy>();
   public readonly lootDrops = new Map<string, SimLootDrop>();
@@ -56,6 +61,8 @@ export class GameSimulation {
   private readonly skillSim: SkillSimulation;
   private readonly enemySim: EnemySimulation;
   public readonly dungeonSim: DungeonSimulation;
+  public readonly floorBossRaid: FloorBossRaidSimulation;
+  public readonly defaultFloorRaidId = "raid_floor_01_tower";
   public readonly instanceKey: string;
   public readonly zoneKey: CanonicalFloor1ZoneKey | null;
 
@@ -67,10 +74,13 @@ export class GameSimulation {
     this.instanceKey = options.instanceKey ?? TRANSITION_CONSTANTS.DEFAULT_SHARED_INSTANCE_KEY;
     this.zoneKey = options.zoneKey ?? null;
     this.overworldPhysics = ServerPhysicsWorld.createOverworldFloor1();
+    this.labyrinthPhysics = ServerPhysicsWorld.createLabyrinthFloor1();
     this.combatSim = new CombatSimulation(this.combatValidator, eventBus);
     this.skillSim = new SkillSimulation(this.combatValidator, this.combatSim, eventBus);
     this.enemySim = new EnemySimulation(this.combatSim);
     this.dungeonSim = new DungeonSimulation(this.combatSim, eventBus);
+    this.floorBossRaid = new FloorBossRaidSimulation(this.combatSim);
+    this.floorBossRaid.createRaid(this.defaultFloorRaidId);
     this.combatSim.setOnPlayerDeath((player) =>
       this.dungeonSim.failParticipantOnDeath(player, this.enemies, this.lootDrops),
     );
@@ -771,8 +781,14 @@ export class GameSimulation {
       const prevMp = Math.floor(player.mp);
       const prevRegen = player.isRegeneratingHp;
 
-      const physics = this.getPhysicsForInstance(player.dungeonInstanceId);
+      const physics =
+        player.mapId === FLOOR_01_LABYRINTH_MAP_ID
+          ? this.labyrinthPhysics
+          : this.getPhysicsForInstance(player.dungeonInstanceId);
       this.movementSim.stepPlayer(player, physics, dt);
+      if (player.mapId === FLOOR_01_LABYRINTH_MAP_ID) {
+        player.zoneId = resolveLabyrinthZoneAt(player.x, player.z);
+      }
       this.skillSim.tickPlayerResources(player, dt, now);
 
       const curHp = Math.round(player.hp);
@@ -847,15 +863,16 @@ export class GameSimulation {
       dt,
     });
 
-    // 3. Step all non-boss enemies (7-state AI FSM + aggro + melee + respawn)
+    // 3. Step all non-boss enemies (7-state AI FSM + archetype coordination + melee + respawn)
     for (const enemy of this.enemies.values()) {
       if (enemy.spec.isBoss) continue;
       const physics = this.getPhysicsForInstance(enemy.dungeonInstanceId);
-      this.enemySim.stepEnemy(enemy, this.players.values(), physics, dt);
+      this.enemySim.stepEnemy(enemy, this.players.values(), physics, dt, this.enemies.values());
     }
 
-    // 4. Step Dungeon bosses & telegraph AoE impacts
+    // 4. Step Dungeon bosses & Floor 1 Tower Raid Boss
     this.dungeonSim.stepBossesAndTelegraphs(this.enemies, this.players, dt);
+    this.floorBossRaid.step(this.defaultFloorRaidId, dt, now);
 
     // 5. Expire old unclaimed ground loot drops
     for (const [dropId, drop] of this.lootDrops.entries()) {
@@ -881,5 +898,46 @@ export class GameSimulation {
       currentMp: Math.floor(player.mp),
       timestamp: Date.now(),
     });
+  }
+
+  public enterLabyrinth(sessionId: string): { readonly ok: true; readonly player: SimPlayer } | { readonly ok: false; readonly code: string; readonly message: string } {
+    const player = this.players.get(sessionId);
+    if (!player || !player.authenticated) {
+      return { ok: false, code: "AUTH_REQUIRED", message: "Cần đăng nhập nhân vật để vào Tower Labyrinth." };
+    }
+    if (player.isDead) {
+      return { ok: false, code: "PLAYER_DEAD", message: "Không thể vào Tower Labyrinth khi đang tử trận." };
+    }
+    if (player.dungeonInstanceId) {
+      return { ok: false, code: "IN_DUNGEON", message: "Hãy thoát Dungeon hiện tại trước khi vào Tower Labyrinth." };
+    }
+    player.mapId = FLOOR_01_LABYRINTH_MAP_ID;
+    player.zoneId = "LABYRINTH_ENTRY_HALL";
+    player.x = FLOOR_01_LABYRINTH_SPAWN.x;
+    player.y = FLOOR_01_LABYRINTH_SPAWN.y;
+    player.z = FLOOR_01_LABYRINTH_SPAWN.z;
+    player.vx = 0;
+    player.vy = 0;
+    player.vz = 0;
+    return { ok: true, player };
+  }
+
+  public exitLabyrinth(sessionId: string): { readonly ok: true; readonly player: SimPlayer } | { readonly ok: false; readonly code: string; readonly message: string } {
+    const player = this.players.get(sessionId);
+    if (!player) {
+      return { ok: false, code: "PLAYER_NOT_FOUND", message: "Không tìm thấy người chơi." };
+    }
+    this.floorBossRaid.leaveParticipant(this.defaultFloorRaidId, player.characterId);
+    player.effectiveStatMultiplier = 1.0;
+    player.isSpectator = false;
+    player.mapId = "floor_01_aethelgard";
+    player.zoneId = "DUNGEON_GATE";
+    player.x = 18;
+    player.y = 0;
+    player.z = 108;
+    player.vx = 0;
+    player.vy = 0;
+    player.vz = 0;
+    return { ok: true, player };
   }
 }

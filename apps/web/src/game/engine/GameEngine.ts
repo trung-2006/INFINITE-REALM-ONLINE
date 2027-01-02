@@ -13,10 +13,14 @@ import {
   type PartySnapshotDTO,
   type ServerCharacterProgressionSyncDTO,
   type ServerDungeonEntryResultDTO,
+  type ServerFloorProgressionSyncDTO,
+  type ServerLabyrinthStateSyncDTO,
   type ServerPartyTravelInviteDTO,
   type ServerPartyTravelResolvedDTO,
   type ServerPlayerLifeStateSyncDTO,
   type ServerPlayerResourceSyncDTO,
+  type ServerRaidBossDefeatedDTO,
+  type ServerRaidStateSyncDTO,
 } from "@infinite-realm/shared";
 import { playerApi } from "../../services/playerApi";
 import type { GameplayTelemetry, OnlinePlayerEntry } from "../../stores/useGameStore";
@@ -26,6 +30,7 @@ import {
   MAIN_PLAYER_CHARACTER_ASSET_ID,
 } from "../assets";
 import { ThirdPersonCamera } from "../camera/ThirdPersonCamera";
+import { LabyrinthSceneBuilder } from "../world/LabyrinthSceneBuilder";
 import { CharacterAnimator } from "../character/CharacterAnimator";
 import {
   DEFAULT_CAMERA_CONFIG,
@@ -133,6 +138,10 @@ export interface GameEngineCallbacks {
   readonly onAttributeAllocatingChange?: (pending: boolean) => void;
   readonly onAttributeErrorChange?: (error: string | null) => void;
   readonly onConsumableUsePendingChange?: (pending: boolean) => void;
+  readonly onLabyrinthStateChange?: (sync: ServerLabyrinthStateSyncDTO) => void;
+  readonly onRaidStateChange?: (sync: ServerRaidStateSyncDTO | null) => void;
+  readonly onRaidBossDefeated?: (ev: ServerRaidBossDefeatedDTO) => void;
+  readonly onFloorProgressionChange?: (sync: ServerFloorProgressionSyncDTO) => void;
 }
 
 export interface GameEngineOptions {
@@ -152,6 +161,7 @@ export class GameEngine {
   private readonly input: InputManager;
   private readonly physics: GroundPhysics;
   private readonly worldManager: WorldManager;
+  private readonly labyrinthSceneBuilder: LabyrinthSceneBuilder;
   private readonly npcManager: NPCManager;
   private readonly npcInteractionManager: NPCInteractionManager;
   private readonly npcDialogueManager: NPCDialogueManager;
@@ -268,6 +278,7 @@ export class GameEngine {
       this.worldManager.getShadowGenerator(),
       this.assetLoader,
     );
+    this.labyrinthSceneBuilder = new LabyrinthSceneBuilder(this.scene, this.physics);
     this.npcManager.loadNPCsForMap(worldConfig.defaultMapId);
     this.npcInteractionManager = new NPCInteractionManager(this.npcManager, this.physics);
     this.npcDialogueManager = new NPCDialogueManager();
@@ -675,6 +686,33 @@ export class GameEngine {
         this.skillManager.mp.setCurrentMp(sync.baseStats.currentMp);
         this.callbacks.onProgressionChange?.(this.progressionManager.getSnapshot());
         this.emitEquipmentAndCombatSnapshots();
+      },
+      onLabyrinthStateSync: (sync) => {
+        if (this.isDisposed) return;
+        this.labyrinthSceneBuilder.setInteriorActive(sync.inLabyrinth);
+        this.predictionReconciler.reset();
+        this.controller.teleportTo(sync.position.x, sync.position.y, sync.position.z);
+        this.camera.snapToTarget(this.character.getPosition());
+        this.callbacks.onLabyrinthStateChange?.(sync);
+        if (!sync.inLabyrinth) {
+          this.callbacks.onRaidStateChange?.(null);
+        }
+      },
+      onRaidStateSync: (sync) => {
+        if (this.isDisposed) return;
+        this.labyrinthSceneBuilder.updateRaidVisuals(sync);
+        this.callbacks.onRaidStateChange?.(sync);
+      },
+      onRaidBossDefeated: (ev) => {
+        if (this.isDisposed) return;
+        this.combatManager.pushSystemEvent(
+          `[Floor Boss Clear] ${ev.bossName} đã bị đánh bại! Tầng 2 đã mở khóa toàn máy chủ (+${ev.expGained} EXP, +${ev.goldGained} Gold).`,
+        );
+        this.callbacks.onRaidBossDefeated?.(ev);
+      },
+      onFloorProgressionSync: (sync) => {
+        if (this.isDisposed) return;
+        this.callbacks.onFloorProgressionChange?.(sync);
       },
     });
 
@@ -2716,6 +2754,34 @@ export class GameEngine {
     this.maxServerTerrainYError = 0;
   }
 
+  public sendLabyrinthEnter(): boolean {
+    return this.realtimeClient.sendLabyrinthEnter();
+  }
+
+  public sendLabyrinthExit(): boolean {
+    return this.realtimeClient.sendLabyrinthExit();
+  }
+
+  public sendRaidJoin(): boolean {
+    return this.realtimeClient.sendRaidJoin();
+  }
+
+  public sendRaidLeave(): boolean {
+    return this.realtimeClient.sendRaidLeave();
+  }
+
+  public sendRaidSpectate(): boolean {
+    return this.realtimeClient.sendRaidSpectate();
+  }
+
+  public sendRaidParry(): boolean {
+    return this.realtimeClient.sendRaidParry();
+  }
+
+  public sendRaidAttackBoss(skillMult = 1.0): boolean {
+    return this.realtimeClient.sendRaidAttackBoss(skillMult);
+  }
+
   public dispose(): void {
     if (this.isDisposed) {
       return;
@@ -2769,6 +2835,7 @@ export class GameEngine {
     this.camera.dispose();
     this.character.dispose();
     this.assetLoader.dispose();
+    this.labyrinthSceneBuilder.dispose();
     this.worldManager.dispose();
     this.scene.dispose();
     this.engine.dispose();

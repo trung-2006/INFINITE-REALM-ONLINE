@@ -1,0 +1,48 @@
+{
+  "passed": 6,
+  "failed": 0,
+  "results": [
+    {
+      "id": "HF2-1",
+      "name": "Labyrinth 3D Box Colliders & Anti-Shortcut",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "colliders=21, shortcut blocked (z=44.55), central arch walkable"
+    },
+    {
+      "id": "HF2-2",
+      "name": "Hidden Boss Difficulty 1/5/9/10 + Anti-Spoof + Clean DTO",
+      "status": "PASS",
+      "ms": 2,
+      "detail": "1P=14400, 5P=10667, 9P=6934, 10P=6000 (1.0x), zero debuff DTO"
+    },
+    {
+      "id": "HF2-3",
+      "name": "Server-Authoritative Boss Combat (Parry/Stagger/Phases/Enrage)",
+      "status": "PASS",
+      "ms": 1,
+      "detail": "phases=1->2->3, enraged=true, weakPoint=verified, restored=1.0"
+    },
+    {
+      "id": "HF2-4",
+      "name": "PostgreSQL FloorProgression & Idempotent Raid Clear",
+      "status": "PASS",
+      "ms": 117,
+      "detail": "idempotent clear verified (gold=500 once, floor2Unlocked=true)"
+    },
+    {
+      "id": "HF2-5",
+      "name": "Monster AI Archetypes (PACK_HUNTER, STALKER, SENTINEL, GUARDIAN)",
+      "status": "PASS",
+      "ms": 2,
+      "detail": "PACK_HUNTER aggro share + GUARDIAN brace (25 < 51)"
+    },
+    {
+      "id": "HF2-6",
+      "name": "Live 2-Browser Chrome GPU E2E: Labyrinth & Floor Boss Raid",
+      "status": "PASS",
+      "ms": 68204,
+      "detail": "2 Chrome GPUs entered Tower Labyrinth, joined Raid Roster (2), walked & exited cleanly, 0 errors"
+    }
+  ]
+}

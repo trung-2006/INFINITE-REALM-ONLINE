@@ -167,9 +167,10 @@ export class CombatSimulation {
     const levelGapMult = computeLevelGapCombatModifier(input.attacker.level, enemyLevel).outgoingDamageMult;
     const counterMult =
       input.enemy.vulnerableRemaining && input.enemy.vulnerableRemaining > 0 ? 1.25 : 1.0;
+    const guardMult = input.enemy.activeSkillId === "guardian_brace" ? 0.5 : 1.0;
     const calc = calculateAuthoritativeDamage({
       baseDamage: input.attacker.finalStats.attackDamage * raidMult,
-      multiplier: input.damageMultiplier * buffMult * levelGapMult * counterMult,
+      multiplier: input.damageMultiplier * buffMult * levelGapMult * counterMult * guardMult,
       defense: input.enemy.spec.defense,
       critChance: input.attacker.finalStats.critChance * raidMult,
       critMultiplier: input.attacker.finalStats.critMultiplier,

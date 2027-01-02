@@ -7,6 +7,7 @@ import {
   resolveLabyrinthZoneAt,
   type FloorBossRaidScalingResult,
   type FloorBossSpecConfig,
+  type ServerRaidStateSyncDTO,
 } from "@infinite-realm/shared";
 import type { CombatSimulation } from "./CombatSimulation.js";
 import type { SimPlayer } from "./SimEntities.js";
@@ -183,7 +184,8 @@ export class FloorBossRaidSimulation {
   public applyDamageToBoss(raidId: string, attacker: SimPlayer, rawSkillMult: number = 1.0, nowMs: number = Date.now()): number {
     const raid = this.raids.get(raidId);
     if (!raid || raid.state !== "ACTIVE" || attacker.isDead || !attacker.authenticated) return 0;
-    if (!raid.participants.has(attacker.characterId)) return 0;
+    if (attacker.isSpectator || !raid.participants.has(attacker.characterId)) return 0;
+    if (attacker.zoneId !== "LABYRINTH_BOSS_CHAMBER") return 0;
 
     attacker.lastRaidActiveAt = nowMs;
     const scaling = this.recalculateScaling(raidId, nowMs) ?? raid.scaling;
@@ -210,14 +212,27 @@ export class FloorBossRaidSimulation {
     return mitigated;
   }
 
-  public triggerParryOrCounter(raidId: string, player: SimPlayer): { readonly staggered: boolean; readonly staggerCount: number } {
+  public triggerParryOrCounter(raidId: string, player: SimPlayer): { readonly staggered: boolean; readonly staggerCount: number; readonly reason?: string } {
     const raid = this.raids.get(raidId);
-    if (!raid || raid.state !== "ACTIVE" || player.isDead) {
-      return { staggered: false, staggerCount: 0 };
+    if (!raid || raid.state !== "ACTIVE" || player.isDead || !player.authenticated) {
+      return { staggered: false, staggerCount: 0, reason: "RAID_NOT_ACTIVE" };
     }
-    const parryableTelegraph = raid.activeTelegraphs.find((t) => t.parryable);
+    if (player.isSpectator || !raid.participants.has(player.characterId)) {
+      return { staggered: false, staggerCount: 0, reason: "NOT_RAID_PARTICIPANT" };
+    }
+    if (player.zoneId !== "LABYRINTH_BOSS_CHAMBER") {
+      return { staggered: false, staggerCount: raid.staggerCount, reason: "OUT_OF_BOSS_CHAMBER" };
+    }
+    const distToBoss = Math.hypot(
+      player.x - FLOOR_01_LABYRINTH_BOSS_SPAWN.x,
+      player.z - FLOOR_01_LABYRINTH_BOSS_SPAWN.z,
+    );
+    if (distToBoss > 12.0) {
+      return { staggered: false, staggerCount: raid.staggerCount, reason: "PARRY_OUT_OF_RANGE" };
+    }
+    const parryableTelegraph = raid.activeTelegraphs.find((t) => t.parryable && t.remainingSeconds > 0);
     if (!parryableTelegraph) {
-      return { staggered: false, staggerCount: raid.staggerCount };
+      return { staggered: false, staggerCount: raid.staggerCount, reason: "NO_PARRYABLE_TELEGRAPH" };
     }
     raid.staggerCount += 1;
     if (raid.staggerCount >= raid.bossConfig.staggerThreshold) {
@@ -227,6 +242,44 @@ export class FloorBossRaidSimulation {
       return { staggered: true, staggerCount: 0 };
     }
     return { staggered: false, staggerCount: raid.staggerCount };
+  }
+
+  public getSnapshot(raidId: string, nowMs: number = Date.now()): ServerRaidStateSyncDTO | null {
+    const raid = this.raids.get(raidId);
+    if (!raid) return null;
+    const participants = [...raid.participants.values()].map((p) => ({
+      characterId: p.characterId,
+      name: p.name,
+      level: p.level,
+      role: (p.isSpectator || raid.spectators.has(p.characterId) ? "SPECTATOR" : "PARTICIPANT") as
+        | "PARTICIPANT"
+        | "SPECTATOR",
+      isDead: p.isDead,
+    }));
+    return {
+      raidId: raid.raidId,
+      bossId: raid.bossId,
+      bossName: raid.bossConfig.name,
+      state: raid.state,
+      bossHp: raid.bossHp,
+      bossMaxHp: raid.bossMaxHp,
+      bossPhase: raid.bossPhase,
+      enraged: raid.enraged,
+      staggerCount: raid.staggerCount,
+      staggerThreshold: raid.bossConfig.staggerThreshold,
+      weakPointActive: raid.vulnerableRemainingSeconds > 0,
+      activeTelegraphs: raid.activeTelegraphs.map((t) => ({
+        id: t.id,
+        skillId: t.skillId,
+        x: t.x,
+        z: t.z,
+        radius: t.radius,
+        remainingSeconds: Number(Math.max(0, t.remainingSeconds).toFixed(2)),
+        parryable: t.parryable,
+      })),
+      participants,
+      timestamp: nowMs,
+    };
   }
 
   public step(raidId: string, dt: number, nowMs: number = Date.now()): void {

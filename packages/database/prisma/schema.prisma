@@ -140,8 +140,9 @@ model Character {
   worldDiscoveries        PlayerWorldDiscovery[]
   ledPartyDungeonSessions PartyDungeonSession[]     @relation("PartyDungeonLeader")
   partyDungeonMemberships PartyDungeonParticipant[]
-  tutorialProgress        CharacterTutorialProgress?
-  consumableUseRequests   ConsumableUseRequest[]
+  tutorialProgress          CharacterTutorialProgress?
+  consumableUseRequests     ConsumableUseRequest[]
+  floorBossRaidCompletions  FloorBossRaidCompletion[]
 
   @@index([userId, deletedAt])
   @@map("characters")
@@ -489,4 +490,40 @@ model CharacterTutorialProgress {
 
   @@index([floorId])
   @@map("character_tutorial_progresses")
+}
+
+// ==========================================
+// Task 020-E-HF2 — Floor Progression & Floor Boss Raid Persistence
+// ==========================================
+
+model FloorProgression {
+  id                   String    @id @default(uuid()) @db.Uuid
+  floorId              String    @unique @map("floor_id") @db.VarChar(32)
+  cleared              Boolean   @default(false)
+  clearedAt            DateTime? @map("cleared_at")
+  clearedByCharacterId String?   @map("cleared_by_character_id") @db.Uuid
+  raidInstanceId       String?   @map("raid_instance_id") @db.VarChar(64)
+  floor2Unlocked       Boolean   @default(false) @map("floor_2_unlocked")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+
+  @@map("floor_progressions")
+}
+
+model FloorBossRaidCompletion {
+  id             String   @id @default(uuid()) @db.Uuid
+  raidInstanceId String   @map("raid_instance_id") @db.VarChar(64)
+  characterId    String   @map("character_id") @db.Uuid
+  floorId        String   @default("floor_01") @map("floor_id") @db.VarChar(32)
+  bossId         String   @map("boss_id") @db.VarChar(64)
+  expGained      Int      @default(0) @map("exp_gained")
+  goldGained     Int      @default(0) @map("gold_gained")
+  rewardClaimed  Boolean  @default(true) @map("reward_claimed")
+  clearedAt      DateTime @default(now()) @map("cleared_at")
+
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@unique([raidInstanceId, characterId])
+  @@index([characterId, floorId])
+  @@map("floor_boss_raid_completions")
 }

@@ -15,6 +15,7 @@ import {
 import { EquipmentPanel } from "./EquipmentPanel";
 import { GuildPanel } from "./GuildPanel";
 import { InventoryPanel } from "./InventoryPanel";
+import { LabyrinthRaidPanel } from "./LabyrinthRaidPanel";
 import { PartyChatBox } from "./PartyChatBox";
 import { PartyHUD } from "./PartyHUD";
 import { QuestJournalPanel } from "./QuestJournalPanel";
@@ -1017,6 +1018,7 @@ export function GameHUD({ onOpenMultiplayerTest }: GameHUDProps) {
           ) : null}
         </footer>
       ) : null}
+      <LabyrinthRaidPanel />
     </div>
   );
 }

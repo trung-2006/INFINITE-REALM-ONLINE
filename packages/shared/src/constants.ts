@@ -71,6 +71,14 @@ export const CLIENT_MESSAGE_TYPES = {
   // Task 020-D-PRE-HF3 — Server-Authoritative Online Equipment
   EQUIP_ITEM: "equip_item",
   UNEQUIP_SLOT: "unequip_slot",
+  // Task 020-E-HF2 — Live Tower Labyrinth & Floor Boss Raid
+  LABYRINTH_ENTER: "labyrinth_enter",
+  LABYRINTH_EXIT: "labyrinth_exit",
+  RAID_JOIN: "raid_join",
+  RAID_LEAVE: "raid_leave",
+  RAID_SPECTATE: "raid_spectate",
+  RAID_PARRY: "raid_parry",
+  RAID_ATTACK_BOSS: "raid_attack_boss",
 } as const;
 
 export const SERVER_EVENT_TYPES = {
@@ -115,6 +123,11 @@ export const SERVER_EVENT_TYPES = {
   PLAYER_LIFE_STATE_SYNC: "player_life_state_sync",
   PLAYER_RESOURCE_SYNC: "player_resource_sync",
   CHARACTER_PROGRESSION_SYNC: "character_progression_sync",
+  // Task 020-E-HF2 — Live Tower Labyrinth & Floor Boss Raid Events
+  LABYRINTH_STATE_SYNC: "labyrinth_state_sync",
+  RAID_STATE_SYNC: "raid_state_sync",
+  RAID_BOSS_DEFEATED: "raid_boss_defeated",
+  FLOOR_PROGRESSION_SYNC: "floor_progression_sync",
 } as const;
 
 export const PLAYER_RECOVERY_CONFIG = {

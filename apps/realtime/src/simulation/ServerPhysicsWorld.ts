@@ -1,5 +1,7 @@
 import {
   constrainHorizontalStepToWalkableSlope,
+  FLOOR_01_LABYRINTH_BOUNDS,
+  FLOOR_01_LABYRINTH_BOX_COLLIDERS,
   FLOOR_01_TERRAIN_MAX_SLOPE,
   FLOOR_01_TERRAIN_SEED,
   getFloor1FoliageColliders,
@@ -87,6 +89,16 @@ export class ServerPhysicsWorld {
       boxes.push(DUNGEON_GATE_COLLIDERS.dungeon_gate_boss);
     }
     return new ServerPhysicsWorld(DUNGEON_BOUNDS, boxes, [], [], null);
+  }
+
+  public static createLabyrinthFloor1(): ServerPhysicsWorld {
+    return new ServerPhysicsWorld(
+      FLOOR_01_LABYRINTH_BOUNDS,
+      FLOOR_01_LABYRINTH_BOX_COLLIDERS,
+      [],
+      [],
+      null,
+    );
   }
 
   public getTerrainHeightAt(x: number, z: number): number {

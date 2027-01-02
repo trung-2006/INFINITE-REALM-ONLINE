@@ -868,3 +868,81 @@ export interface ClientEquipItemPayload {
 export interface ClientUnequipSlotPayload {
   readonly slot: EquipmentSlotDTO;
 }
+
+// ==========================================
+// Task 020-E-HF2 — Live Tower Labyrinth & Floor Boss Raid DTOs
+// (Strictly NO hidden difficulty / effective stat debuff fields exposed)
+// ==========================================
+
+export interface ClientRaidParryPayload {
+  readonly raidId: string;
+}
+
+export interface ClientRaidAttackBossPayload {
+  readonly raidId: string;
+  readonly skillSlot?: 1 | 2 | 3 | 4;
+}
+
+export interface RaidParticipantSummaryDTO {
+  readonly characterId: string;
+  readonly name: string;
+  readonly level: number;
+  readonly role: "PARTICIPANT" | "SPECTATOR";
+  readonly isDead: boolean;
+}
+
+export interface RaidTelegraphSnapshotDTO {
+  readonly id: string;
+  readonly skillId: string;
+  readonly x: number;
+  readonly z: number;
+  readonly radius: number;
+  readonly remainingSeconds: number;
+  readonly parryable: boolean;
+}
+
+export interface ServerRaidStateSyncDTO {
+  readonly raidId: string;
+  readonly bossId: string;
+  readonly bossName: string;
+  readonly state: "ACTIVE" | "DEFEATED" | "FAILED";
+  readonly bossHp: number;
+  readonly bossMaxHp: number;
+  readonly bossPhase: 1 | 2 | 3;
+  readonly enraged: boolean;
+  readonly staggerCount: number;
+  readonly staggerThreshold: number;
+  readonly weakPointActive: boolean;
+  readonly activeTelegraphs: readonly RaidTelegraphSnapshotDTO[];
+  readonly participants: readonly RaidParticipantSummaryDTO[];
+  readonly timestamp: number;
+}
+
+export interface ServerLabyrinthStateSyncDTO {
+  readonly inLabyrinth: boolean;
+  readonly mapId: string;
+  readonly zoneId: string;
+  readonly position: { readonly x: number; readonly y: number; readonly z: number };
+  readonly raidId: string | null;
+  readonly timestamp: number;
+}
+
+export interface ServerFloorProgressionSyncDTO {
+  readonly floorId: string;
+  readonly cleared: boolean;
+  readonly floor2Unlocked: boolean;
+  readonly clearedAt: string | null;
+  readonly clearedByCharacterId: string | null;
+  readonly raidInstanceId: string | null;
+}
+
+export interface ServerRaidBossDefeatedDTO {
+  readonly raidId: string;
+  readonly floorId: string;
+  readonly bossId: string;
+  readonly bossName: string;
+  readonly expGained: number;
+  readonly goldGained: number;
+  readonly floor2Unlocked: boolean;
+  readonly timestamp: number;
+}

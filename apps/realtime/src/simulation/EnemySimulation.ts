@@ -20,6 +20,7 @@ export class EnemySimulation {
     players: Iterable<SimPlayer>,
     physics: ServerPhysicsWorld,
     dt: number,
+    allEnemies?: Iterable<SimEnemy>,
   ): void {
     if (enemy.spec.isBoss) {
       // Boss AI is orchestrated by DungeonSimulation (3 phases + telegraph skills)
@@ -114,11 +115,37 @@ export class EnemySimulation {
       return;
     }
 
-    // 4. Target locked -> Telegraph Windup / CHASE / ATTACK
+    // 4. Target locked -> Archetype AI (PACK_HUNTER / STALKER / SENTINEL / GUARDIAN)
     enemy.targetSessionId = target.sessionId;
     const distToTarget = Math.hypot(target.x - enemy.x, target.z - enemy.z);
     const effectiveAttackRange = enemy.spec.attackRange + 0.35;
     const tSkill = enemy.spec.telegraphSkill;
+    const archetype = enemy.spec.archetype ?? "PACK_HUNTER";
+
+    // PACK_HUNTER: alert nearby pack allies within 8.5m to coordinate hunt
+    if (archetype === "PACK_HUNTER" && allEnemies) {
+      for (const ally of allEnemies) {
+        if (ally.id === enemy.id || ally.aiState === "DEAD" || ally.hp <= 0) continue;
+        if ((ally.spec.archetype ?? "PACK_HUNTER") !== "PACK_HUNTER") continue;
+        if (ally.dungeonInstanceId !== enemy.dungeonInstanceId || ally.targetSessionId) continue;
+        if (Math.hypot(ally.x - enemy.x, ally.z - enemy.z) <= 8.5) {
+          ally.targetSessionId = target.sessionId;
+          ally.aiState = "CHASE";
+        }
+      }
+    }
+
+    // GUARDIAN: briefly raises defensive brace when below 60% HP (50% damage reduction)
+    if (
+      archetype === "GUARDIAN" &&
+      enemy.hp < enemy.maxHp * 0.6 &&
+      (!enemy.telegraphCooldownRemaining || enemy.telegraphCooldownRemaining <= 0) &&
+      enemy.activeSkillId !== "guardian_brace"
+    ) {
+      enemy.activeSkillId = "guardian_brace";
+      enemy.telegraphWindupRemaining = 1.1;
+      enemy.telegraphCooldownRemaining = 7.0;
+    }
 
     // Resolve active Hell Mode telegraph skill windup (gives player dodge + counter-attack window)
     if (enemy.telegraphWindupRemaining && enemy.telegraphWindupRemaining > 0 && tSkill) {
@@ -171,7 +198,19 @@ export class EnemySimulation {
       }
     } else {
       enemy.aiState = "CHASE";
-      this.moveTowards(enemy, target.x, target.z, enemy.spec.runSpeed, physics, dt);
+      let chaseSpeed = enemy.spec.runSpeed;
+      // STALKER: sprints 25% faster to ambush when target is facing away
+      if (archetype === "STALKER" && distToTarget > 0.1) {
+        const toEnemyX = (enemy.x - target.x) / distToTarget;
+        const toEnemyZ = (enemy.z - target.z) / distToTarget;
+        const playerFwdX = Math.sin(target.rotY);
+        const playerFwdZ = Math.cos(target.rotY);
+        const dot = playerFwdX * toEnemyX + playerFwdZ * toEnemyZ;
+        if (dot < 0.15) {
+          chaseSpeed *= 1.25;
+        }
+      }
+      this.moveTowards(enemy, target.x, target.z, chaseSpeed, physics, dt);
     }
   }
 

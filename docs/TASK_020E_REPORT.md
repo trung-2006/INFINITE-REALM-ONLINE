@@ -84,3 +84,42 @@ Kiểm chứng toàn bộ hành trình chơi MMORPG xuyên suốt tại **Floor 
 ### Phần nền tảng / giới hạn còn lại
 
 - `FloorBossRaidSimulation` và `FLOOR_01_LABYRINTH_ZONES` đã hoàn chỉnh ở tầng shared + realtime simulation + test; phần 3D Babylon Tower Labyrinth mesh/portal & UI Raid Lobby 10 người chưa dựng thành scene riêng trong HF1.
+
+---
+
+## 7. Task 020-E-HF2 — Live Floor Boss Raid & Playable Tower Labyrinth
+
+- **Baseline:** `8f4a0741d41593d950cf902e4dbebf7bfa6c87ad`
+- **Trạng thái:** **Chờ nghiệm thu**
+
+### Các hệ thống đã triển khai
+
+1. **PostgreSQL Floor Progression & Idempotent Raid Clear (`packages/database/prisma/schema.prisma`, `AuthoritativeGameplaySink.ts`):**
+   - Bổ sung 2 bảng `floor_progressions` (`FloorProgression`) và `floor_boss_raid_completions` (`FloorBossRaidCompletion`, `@@unique([raidInstanceId, characterId])`).
+   - `persistFloorBossRaidClearInTx`: xác nhận `FloorBossRaidCompletion` chống nhận thưởng trùng, cộng EXP/Gold cho participant hợp lệ, đánh dấu `floor_01` `cleared = true` và `floor2Unlocked = true` toàn máy chủ.
+   - Tách biệt hoàn toàn khỏi Q6 `dungeon_aethelgard_ancient_ruins`.
+2. **Playable 3D Tower Labyrinth & 1:1 Client/Server Colliders (`packages/shared/src/world/floor1Labyrinth.ts`, `ServerPhysicsWorld.ts`, `apps/web/src/game/world/LabyrinthSceneBuilder.ts`):**
+   - `FLOOR_01_LABYRINTH_BOX_COLLIDERS` (`21` box colliders cho Entry Hall, West Wing, East Wing, Inner Sanctum, Boss Chamber & cổng vòm trung tâm `x ∈ [-5, 5], z = 46`).
+   - Dựng scene 3D Babylon.js (`LabyrinthSceneBuilder`) gồm cổng Overworld `(18, 0, 112)`, sàn đá, tường 1:1 với collider server, trần dầm, 5 đèn đuốc, Kaelen 3D & vòng AoE Telegraph chia sẻ material (0 leak), đăng ký collider scoped `labyrinth_floor_01` vào `GroundPhysics`.
+3. **Live Realtime & Client Raid Integration (`GameSimulation.ts`, `WorldRoom.ts`, `RealtimeClient.ts`, `GameEngine.ts`, `useGameStore.ts`, `GameCanvas.tsx`, `LabyrinthRaidPanel.tsx`):**
+   - Nối đầy đủ `LABYRINTH_ENTER`/`EXIT`, `RAID_JOIN`/`LEAVE`/`SPECTATE`/`PARRY`/`ATTACK_BOSS` và broadcast `LABYRINTH_STATE_SYNC`, `RAID_STATE_SYNC` (5 Hz), `RAID_BOSS_DEFEATED`, `FLOOR_PROGRESSION_SYNC`.
+   - `triggerParryOrCounter` kiểm tra participant, sống, `LABYRINTH_BOSS_CHAMBER`, khoảng cách `<= 12m`, và telegraph `parryable` đang hoạt động.
+   - `LabyrinthRaidPanel` hiển thị Boss HP, Phase, Stagger, Telegraph/Parry, Raid Roster và huy hiệu `FLOOR 1 CLEARED · FLOOR 2 UNLOCKED` — **không hiển thị bất kỳ debuff hay hệ số ẩn nào**.
+4. **Monster AI Archetypes (`EnemySimulation.ts`, `CombatSimulation.ts`):**
+   - Hoàn thiện hành vi `PACK_HUNTER` (gọi đồng đội `<= 8.5m`), `STALKER` (áp sát tốc độ `1.25x`), `SENTINEL` (wide slam), và `GUARDIAN` (`guardian_brace` giảm `50%` sát thương nhận vào).
+
+### Kết quả kiểm thử HF2 & Regression
+
+- **HF2 Suite (`scripts/verify-task020e-hf2-raid-labyrinth.mjs`):** **6/6 PASS** (`docs/evidence/task020e/hf2_results.json`, `hf2_labyrinth_2players.png`):
+  - `HF2-1`: 21 Labyrinth box colliders chặn đường tắt (`z=44.55`), mở cổng trung tâm.
+  - `HF2-2`: 10-Player Scaling `1P=14400 -> 5P=10667 -> 9P=6934 -> 10P=6000 (1.0x)`, chặn AFK/Spectator/Guest, DTO không rò rỉ debuff ẩn.
+  - `HF2-3`: Outsider/out-of-chamber/no-telegraph bị từ chối; Parry -> Weak Point -> Enrage -> Phases `1->2->3` -> `DEFEATED`, restore `1.0x`.
+  - `HF2-4`: PostgreSQL `FloorProgression` (`floor2Unlocked=true`) & `FloorBossRaidCompletion` idempotent (`gold=500` chỉ cộng 1 lần).
+  - `HF2-5`: `PACK_HUNTER` aggro share + `GUARDIAN` brace (`25 < 51`).
+  - `HF2-6`: 2 Chrome GPU thật vào Overworld Portal -> `Enter Tower Labyrinth` -> `Join Raid` (`Raid Roster (2)`) -> di chuyển WASD -> `Exit`, `0` console/page errors.
+- **Task 020-E-HF1 (`scripts/verify-task020e-hf1-hellmode-raid.mjs`):** **8/8 PASS**.
+- **Task 014-A Security (`scripts/verify-task014a-security.mjs`):** **14/14 PASS**.
+- **Task 020-D-PRE Unit (`scripts/verify-task020d-pre-unit.mjs`):** **12/12 PASS**.
+- **Task 020-D-PRE-HF2 / HF3+HF4:** **4/4 PASS** / **8/8 PASS**.
+- **Build & Typecheck (`5/5` workspaces):** **PASS**.
+- **Ghi chú regression `verify-task020e-vertical-slice.mjs`:** Do `HF1` đã bật Hell Mode (`PACK_HUNTER` gọi đồng đội & Level Gap damage), bot E2E cũ của `020-E` chưa điều chỉnh chiến thuật cho Hell Mode (chạy trước khi có `HF1` đạt 7/7 PASS, `avgFPS = 45.4`).
