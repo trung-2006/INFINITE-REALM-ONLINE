@@ -176,7 +176,7 @@ async function main() {
       x: FLOOR_01_LABYRINTH_BOSS_SPAWN.x,
       z: FLOOR_01_LABYRINTH_BOSS_SPAWN.z,
       radius: 6,
-      remainingSeconds: 1.5,
+      remainingSeconds: 0.7,
       damageMultiplier: 1.6,
       parryable: true,
     });
@@ -204,16 +204,18 @@ async function main() {
     const spec = makeSimPlayer("spec", { isSpectator: true });
     const deadFighter = makeSimPlayer("dead");
 
+    const tJoin = Date.now();
     for (const pl of [activeFighter, freeloader, afkFighter, spec, deadFighter]) {
-      raidSim.joinParticipant(raidId, pl);
+      raidSim.joinParticipant(raidId, pl, tJoin);
     }
-    raidSim.attackBossAuthoritative(raidId, activeFighter, "basic_attack");
-    raidSim.attackBossAuthoritative(raidId, afkFighter, "basic_attack");
-    raidSim.attackBossAuthoritative(raidId, deadFighter, "basic_attack");
-    afkFighter.lastRaidActiveAt = Date.now() - 120_000;
+    raidSim.attackBossAuthoritative(raidId, activeFighter, "skill_crescent_slash", tJoin + 1000);
+    raidSim.attackBossAuthoritative(raidId, activeFighter, "basic_attack", tJoin + 2000);
+    raidSim.attackBossAuthoritative(raidId, afkFighter, "skill_crescent_slash", tJoin + 1000);
+    raidSim.attackBossAuthoritative(raidId, deadFighter, "skill_crescent_slash", tJoin + 1000);
+    afkFighter.lastRaidActiveAt = tJoin + 6000 - 120_000;
     deadFighter.isDead = true;
 
-    const eligible = raidSim.getEligibleRewardCharacterIds(raidId);
+    const eligible = raidSim.getEligibleRewardCharacterIds(raidId, tJoin + 6000);
     assert.deepEqual(eligible, [activeFighter.characterId]);
     return `eligible=${JSON.stringify(eligible)} (freeloader/AFK/spectator/dead excluded)`;
   });

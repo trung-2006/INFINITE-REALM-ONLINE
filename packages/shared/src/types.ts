@@ -899,6 +899,7 @@ export interface RaidTelegraphSnapshotDTO {
   readonly radius: number;
   readonly remainingSeconds: number;
   readonly parryable: boolean;
+  readonly parryWindowOpen: boolean;
 }
 
 export interface ServerRaidStateSyncDTO {

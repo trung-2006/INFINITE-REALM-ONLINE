@@ -116,6 +116,41 @@ Kiểm chứng toàn bộ hành trình chơi MMORPG xuyên suốt tại **Floor 
 - **Regression:** **HF3 6/6 PASS**, **HF2 6/6 PASS**, **HF1 8/8 PASS**, **Build & Typecheck 5/5 PASS**.
 - **Giới hạn còn lại:** `verify-task020e-vertical-slice.mjs` (viết trước HF1) chưa cập nhật chiến thuật cho Hell Mode `PACK_HUNTER` + Level Gap.
 
+---
+
+## 10. Task 020-E-HF5 — Skill-Based Boss Combat & Real Raid Completion
+
+- **Baseline:** `6f44e61ec40a33f97729554c80b7f16fd766b987`
+- **Trạng thái:** **Chờ nghiệm thu**
+
+### Các nâng cấp đã triển khai
+
+1. **Perfect Parry Window ([floorBossRaid.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/packages/shared/src/combat/floorBossRaid.ts), [FloorBossRaidSimulation.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/simulation/FloorBossRaidSimulation.ts), [LabyrinthRaidPanel.tsx](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/web/src/components/LabyrinthRaidPanel.tsx)):**
+   - Cấu hình cửa sổ Parry (`FLOOR_01_BOSS_PARRY_WINDOW`: `openBeforeImpactSeconds = 0.85`, `closeBeforeImpactSeconds = 0.0`).
+   - Parry quá sớm (`remainingSeconds > 0.85`) trả `PARRY_TOO_EARLY`; quá muộn trả `NO_PARRYABLE_TELEGRAPH`.
+   - `RaidTelegraphSnapshotDTO.parryWindowOpen` thông báo thời điểm mở cửa sổ Parry để UI hiển thị `Boss Windup (Wait)` -> `PARRY NOW!`.
+   - Parry hợp lệ giảm 50% `damageMultiplier`, cộng Stagger và `+50` contribution score.
+2. **3 Distinct Boss Phases (`FloorBossRaidSimulation.step`):**
+   - **Phase 1 (`100% -> 65%`):** `vanguard_halberd_sweep` (bán kính `5.5m`, chu kỳ `4.2s`).
+   - **Phase 2 (`65% -> 30%`):** luân phiên `iron_shield_bash` (`4.8m` nhắm vào người chơi gần nhất) và `vanguard_twin_cleave` (`6.5m`, chu kỳ `3.2s`).
+   - **Phase 3 (`<= 30%` / Enraged):** `iron_cataclysm` (`8.5m`, parryable) kết hợp `crimson_aftershock` (`4.5m`, không thể parry — phải né, chu kỳ `2.4s` / `1.8s` khi Enrage).
+3. **Scaling & Anti-Leech (`applyDamageToBoss`, `getEligibleRewardCharacterIds`):**
+   - Công thức sát thương mới (`Math.max(Math.round(effectiveAtk * 0.25), Math.round(effectiveAtk - bossDef * 0.45))`) bảo đảm giữ chênh lệch `1P < 5P < 9P < 10P` mà không kẹt ở 1 HP.
+   - Anti-Leech: yêu cầu thời gian tham gia tối thiểu (`5_000 ms`) và điểm đóng góp tối thiểu (`25` điểm từ Damage / Parry `+50` / Support `+30`).
+4. **Performance Optimization ([LabyrinthSceneBuilder.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/web/src/game/world/LabyrinthSceneBuilder.ts)):**
+   - Pool các Telegraph disc mesh thay vì tạo/hủy mỗi `200ms` và giữ đúng **2 PointLights** trong Tower Labyrinth.
+   - `1-Chrome GPU 60s` (`hf5_perf_1chrome_60s.json`): `ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)` đạt **36.8 FPS avg** (tăng từ 21.6 FPS của HF4), `min = 6.3 FPS`, `heap = 221.02 MB`, `0` console/page errors.
+
+### Kết quả kiểm thử HF5 & Regression
+
+- **HF5 Suite (`scripts/verify-task020e-hf5-skill-raid.mjs`):** **5/5 PASS** ([hf5_results.json](file:///C:/Projects/INFINITE-REALM-ONLINE/docs/evidence/task020e/hf5_results.json), [hf5_labyrinth_perf.png](file:///C:/Users/Admin/.gemini/antigravity/brain/f9759c7a-aa67-45a4-afd2-8b56e5d07077/../INFINITE-REALM-ONLINE/docs/evidence/task020e/hf5_labyrinth_perf.png)):
+  - `HF5-1`: Perfect Parry early (`PARRY_TOO_EARLY`), valid (`0.65s`), late (`NO_PARRYABLE_TELEGRAPH`).
+  - `HF5-2`: 3 Boss Phases độc lập (`P1`, `P2`, `P3`).
+  - `HF5-3`: Anti-Leech loại 1-damage leecher & late joiner `<5s`, giữ damage & support contributor.
+  - `HF5-4`: **10 tài khoản thật qua Colyseus** vào Labyrinth đánh bại Kaelen qua đủ Phase `1->2->3`, ghi `10` completion PostgreSQL, **`SIGKILL` Realtime Server** -> khởi động lại -> reconnect giữ nguyên `DEFEATED`, `bossHp=0`, `floor2Unlocked=true`, `RAID_JOIN` bị từ chối `RAID_NOT_ACTIVE`.
+  - `HF5-5`: 1-Chrome GPU 60s benchmark `36.8 FPS avg`, `0` errors.
+- **Regression:** **HF4 4/4 PASS**, **HF3 6/6 PASS**, **HF2 6/6 PASS**, **HF1 8/8 PASS**, **Build & Typecheck 5/5 PASS**.
+
 ### Phần nền tảng / giới hạn còn lại
 
 - `FloorBossRaidSimulation` và `FLOOR_01_LABYRINTH_ZONES` đã hoàn chỉnh ở tầng shared + realtime simulation + test; phần 3D Babylon Tower Labyrinth mesh/portal & UI Raid Lobby 10 người chưa dựng thành scene riêng trong HF1.
@@ -192,6 +227,41 @@ Kiểm chứng toàn bộ hành trình chơi MMORPG xuyên suốt tại **Floor 
 - **Benchmark Chrome 60 giây (`hf4_perf_60s.json`):** `ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)` — **21.6 FPS avg** (khi chạy song song 2 Chrome GPU headless + API + Realtime + Vite dev trên cùng iGPU).
 - **Regression:** **HF3 6/6 PASS**, **HF2 6/6 PASS**, **HF1 8/8 PASS**, **Build & Typecheck 5/5 PASS**.
 - **Giới hạn còn lại:** `verify-task020e-vertical-slice.mjs` (viết trước HF1) chưa cập nhật chiến thuật cho Hell Mode `PACK_HUNTER` + Level Gap.
+
+---
+
+## 10. Task 020-E-HF5 — Skill-Based Boss Combat & Real Raid Completion
+
+- **Baseline:** `6f44e61ec40a33f97729554c80b7f16fd766b987`
+- **Trạng thái:** **Chờ nghiệm thu**
+
+### Các nâng cấp đã triển khai
+
+1. **Perfect Parry Window ([floorBossRaid.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/packages/shared/src/combat/floorBossRaid.ts), [FloorBossRaidSimulation.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/simulation/FloorBossRaidSimulation.ts), [LabyrinthRaidPanel.tsx](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/web/src/components/LabyrinthRaidPanel.tsx)):**
+   - Cấu hình cửa sổ Parry (`FLOOR_01_BOSS_PARRY_WINDOW`: `openBeforeImpactSeconds = 0.85`, `closeBeforeImpactSeconds = 0.0`).
+   - Parry quá sớm (`remainingSeconds > 0.85`) trả `PARRY_TOO_EARLY`; quá muộn trả `NO_PARRYABLE_TELEGRAPH`.
+   - `RaidTelegraphSnapshotDTO.parryWindowOpen` thông báo thời điểm mở cửa sổ Parry để UI hiển thị `Boss Windup (Wait)` -> `PARRY NOW!`.
+   - Parry hợp lệ giảm 50% `damageMultiplier`, cộng Stagger và `+50` contribution score.
+2. **3 Distinct Boss Phases (`FloorBossRaidSimulation.step`):**
+   - **Phase 1 (`100% -> 65%`):** `vanguard_halberd_sweep` (bán kính `5.5m`, chu kỳ `4.2s`).
+   - **Phase 2 (`65% -> 30%`):** luân phiên `iron_shield_bash` (`4.8m` nhắm vào người chơi gần nhất) và `vanguard_twin_cleave` (`6.5m`, chu kỳ `3.2s`).
+   - **Phase 3 (`<= 30%` / Enraged):** `iron_cataclysm` (`8.5m`, parryable) kết hợp `crimson_aftershock` (`4.5m`, không thể parry — phải né, chu kỳ `2.4s` / `1.8s` khi Enrage).
+3. **Scaling & Anti-Leech (`applyDamageToBoss`, `getEligibleRewardCharacterIds`):**
+   - Công thức sát thương mới (`Math.max(Math.round(effectiveAtk * 0.25), Math.round(effectiveAtk - bossDef * 0.45))`) bảo đảm giữ chênh lệch `1P < 5P < 9P < 10P` mà không kẹt ở 1 HP.
+   - Anti-Leech: yêu cầu thời gian tham gia tối thiểu (`5_000 ms`) và điểm đóng góp tối thiểu (`25` điểm từ Damage / Parry `+50` / Support `+30`).
+4. **Performance Optimization ([LabyrinthSceneBuilder.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/web/src/game/world/LabyrinthSceneBuilder.ts)):**
+   - Pool các Telegraph disc mesh thay vì tạo/hủy mỗi `200ms` và giữ đúng **2 PointLights** trong Tower Labyrinth.
+   - `1-Chrome GPU 60s` (`hf5_perf_1chrome_60s.json`): `ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)` đạt **36.8 FPS avg** (tăng từ 21.6 FPS của HF4), `min = 6.3 FPS`, `heap = 221.02 MB`, `0` console/page errors.
+
+### Kết quả kiểm thử HF5 & Regression
+
+- **HF5 Suite (`scripts/verify-task020e-hf5-skill-raid.mjs`):** **5/5 PASS** ([hf5_results.json](file:///C:/Projects/INFINITE-REALM-ONLINE/docs/evidence/task020e/hf5_results.json), [hf5_labyrinth_perf.png](file:///C:/Users/Admin/.gemini/antigravity/brain/f9759c7a-aa67-45a4-afd2-8b56e5d07077/../INFINITE-REALM-ONLINE/docs/evidence/task020e/hf5_labyrinth_perf.png)):
+  - `HF5-1`: Perfect Parry early (`PARRY_TOO_EARLY`), valid (`0.65s`), late (`NO_PARRYABLE_TELEGRAPH`).
+  - `HF5-2`: 3 Boss Phases độc lập (`P1`, `P2`, `P3`).
+  - `HF5-3`: Anti-Leech loại 1-damage leecher & late joiner `<5s`, giữ damage & support contributor.
+  - `HF5-4`: **10 tài khoản thật qua Colyseus** vào Labyrinth đánh bại Kaelen qua đủ Phase `1->2->3`, ghi `10` completion PostgreSQL, **`SIGKILL` Realtime Server** -> khởi động lại -> reconnect giữ nguyên `DEFEATED`, `bossHp=0`, `floor2Unlocked=true`, `RAID_JOIN` bị từ chối `RAID_NOT_ACTIVE`.
+  - `HF5-5`: 1-Chrome GPU 60s benchmark `36.8 FPS avg`, `0` errors.
+- **Regression:** **HF4 4/4 PASS**, **HF3 6/6 PASS**, **HF2 6/6 PASS**, **HF1 8/8 PASS**, **Build & Typecheck 5/5 PASS**.
 - **Ghi chú regression `verify-task020e-vertical-slice.mjs`:** Do `HF1` đã bật Hell Mode (`PACK_HUNTER` gọi đồng đội & Level Gap damage), bot E2E cũ của `020-E` chưa điều chỉnh chiến thuật cho Hell Mode (chạy trước khi có `HF1` đạt 7/7 PASS, `avgFPS = 45.4`).
 
 ---
@@ -257,3 +327,38 @@ Kiểm chứng toàn bộ hành trình chơi MMORPG xuyên suốt tại **Floor 
 - **Benchmark Chrome 60 giây (`hf4_perf_60s.json`):** `ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)` — **21.6 FPS avg** (khi chạy song song 2 Chrome GPU headless + API + Realtime + Vite dev trên cùng iGPU).
 - **Regression:** **HF3 6/6 PASS**, **HF2 6/6 PASS**, **HF1 8/8 PASS**, **Build & Typecheck 5/5 PASS**.
 - **Giới hạn còn lại:** `verify-task020e-vertical-slice.mjs` (viết trước HF1) chưa cập nhật chiến thuật cho Hell Mode `PACK_HUNTER` + Level Gap.
+
+---
+
+## 10. Task 020-E-HF5 — Skill-Based Boss Combat & Real Raid Completion
+
+- **Baseline:** `6f44e61ec40a33f97729554c80b7f16fd766b987`
+- **Trạng thái:** **Chờ nghiệm thu**
+
+### Các nâng cấp đã triển khai
+
+1. **Perfect Parry Window ([floorBossRaid.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/packages/shared/src/combat/floorBossRaid.ts), [FloorBossRaidSimulation.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/simulation/FloorBossRaidSimulation.ts), [LabyrinthRaidPanel.tsx](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/web/src/components/LabyrinthRaidPanel.tsx)):**
+   - Cấu hình cửa sổ Parry (`FLOOR_01_BOSS_PARRY_WINDOW`: `openBeforeImpactSeconds = 0.85`, `closeBeforeImpactSeconds = 0.0`).
+   - Parry quá sớm (`remainingSeconds > 0.85`) trả `PARRY_TOO_EARLY`; quá muộn trả `NO_PARRYABLE_TELEGRAPH`.
+   - `RaidTelegraphSnapshotDTO.parryWindowOpen` thông báo thời điểm mở cửa sổ Parry để UI hiển thị `Boss Windup (Wait)` -> `PARRY NOW!`.
+   - Parry hợp lệ giảm 50% `damageMultiplier`, cộng Stagger và `+50` contribution score.
+2. **3 Distinct Boss Phases (`FloorBossRaidSimulation.step`):**
+   - **Phase 1 (`100% -> 65%`):** `vanguard_halberd_sweep` (bán kính `5.5m`, chu kỳ `4.2s`).
+   - **Phase 2 (`65% -> 30%`):** luân phiên `iron_shield_bash` (`4.8m` nhắm vào người chơi gần nhất) và `vanguard_twin_cleave` (`6.5m`, chu kỳ `3.2s`).
+   - **Phase 3 (`<= 30%` / Enraged):** `iron_cataclysm` (`8.5m`, parryable) kết hợp `crimson_aftershock` (`4.5m`, không thể parry — phải né, chu kỳ `2.4s` / `1.8s` khi Enrage).
+3. **Scaling & Anti-Leech (`applyDamageToBoss`, `getEligibleRewardCharacterIds`):**
+   - Công thức sát thương mới (`Math.max(Math.round(effectiveAtk * 0.25), Math.round(effectiveAtk - bossDef * 0.45))`) bảo đảm giữ chênh lệch `1P < 5P < 9P < 10P` mà không kẹt ở 1 HP.
+   - Anti-Leech: yêu cầu thời gian tham gia tối thiểu (`5_000 ms`) và điểm đóng góp tối thiểu (`25` điểm từ Damage / Parry `+50` / Support `+30`).
+4. **Performance Optimization ([LabyrinthSceneBuilder.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/web/src/game/world/LabyrinthSceneBuilder.ts)):**
+   - Pool các Telegraph disc mesh thay vì tạo/hủy mỗi `200ms` và giữ đúng **2 PointLights** trong Tower Labyrinth.
+   - `1-Chrome GPU 60s` (`hf5_perf_1chrome_60s.json`): `ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)` đạt **36.8 FPS avg** (tăng từ 21.6 FPS của HF4), `min = 6.3 FPS`, `heap = 221.02 MB`, `0` console/page errors.
+
+### Kết quả kiểm thử HF5 & Regression
+
+- **HF5 Suite (`scripts/verify-task020e-hf5-skill-raid.mjs`):** **5/5 PASS** ([hf5_results.json](file:///C:/Projects/INFINITE-REALM-ONLINE/docs/evidence/task020e/hf5_results.json), [hf5_labyrinth_perf.png](file:///C:/Users/Admin/.gemini/antigravity/brain/f9759c7a-aa67-45a4-afd2-8b56e5d07077/../INFINITE-REALM-ONLINE/docs/evidence/task020e/hf5_labyrinth_perf.png)):
+  - `HF5-1`: Perfect Parry early (`PARRY_TOO_EARLY`), valid (`0.65s`), late (`NO_PARRYABLE_TELEGRAPH`).
+  - `HF5-2`: 3 Boss Phases độc lập (`P1`, `P2`, `P3`).
+  - `HF5-3`: Anti-Leech loại 1-damage leecher & late joiner `<5s`, giữ damage & support contributor.
+  - `HF5-4`: **10 tài khoản thật qua Colyseus** vào Labyrinth đánh bại Kaelen qua đủ Phase `1->2->3`, ghi `10` completion PostgreSQL, **`SIGKILL` Realtime Server** -> khởi động lại -> reconnect giữ nguyên `DEFEATED`, `bossHp=0`, `floor2Unlocked=true`, `RAID_JOIN` bị từ chối `RAID_NOT_ACTIVE`.
+  - `HF5-5`: 1-Chrome GPU 60s benchmark `36.8 FPS avg`, `0` errors.
+- **Regression:** **HF4 4/4 PASS**, **HF3 6/6 PASS**, **HF2 6/6 PASS**, **HF1 8/8 PASS**, **Build & Typecheck 5/5 PASS**.

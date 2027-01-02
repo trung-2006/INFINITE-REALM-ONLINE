@@ -165,20 +165,17 @@ export class LabyrinthSceneBuilder {
       this.meshes.push(wall);
     }
 
-    // Atmospheric torch lights across Entry Hall, Wings, Inner Sanctum, Boss Chamber
+    // Atmospheric torch lights (kept to 2 lights to preserve 2-light shader budget)
     const torchCoords: Array<[number, number]> = [
-      [0, 146],
-      [-26, 170],
-      [26, 170],
-      [0, 194],
+      [0, 170],
       [0, 224],
     ];
     for (let i = 0; i < torchCoords.length; i++) {
       const [tx, tz] = torchCoords[i]!;
       const light = new PointLight(`lab_torch_${i}`, new Vector3(tx, 6.5, tz), this.scene);
-      light.diffuse = i === torchCoords.length - 1 ? new Color3(1.0, 0.45, 0.35) : new Color3(0.95, 0.72, 0.42);
-      light.intensity = 1.1;
-      light.range = 34;
+      light.diffuse = i === 1 ? new Color3(1.0, 0.45, 0.35) : new Color3(0.95, 0.72, 0.42);
+      light.intensity = 1.2;
+      light.range = 65;
       light.parent = this.interiorRoot;
       this.lights.push(light);
     }
@@ -254,23 +251,31 @@ export class LabyrinthSceneBuilder {
       this.bossCrownMesh.setEnabled(alive);
     }
 
-    for (const m of this.telegraphMeshes) {
-      m.dispose();
-    }
-    this.telegraphMeshes = [];
-
-    if (!raid || raid.state !== "ACTIVE") return;
-    for (const t of raid.activeTelegraphs) {
+    const activeList = raid && raid.state === "ACTIVE" ? raid.activeTelegraphs : [];
+    // Pool telegraph disc meshes instead of allocating/disposing every 200ms
+    while (this.telegraphMeshes.length < activeList.length) {
       const ring = MeshBuilder.CreateDisc(
-        `lab_telegraph_${t.id}`,
-        { radius: t.radius, tessellation: 28 },
+        `lab_telegraph_pool_${this.telegraphMeshes.length}`,
+        { radius: 1.0, tessellation: 24 },
         this.scene,
       );
       ring.rotation.x = Math.PI / 2;
-      ring.position.set(t.x, 0.12, t.z);
-      ring.material = t.parryable ? this.telegraphParryMat : this.telegraphMat;
       ring.parent = this.telegraphRoot;
+      ring.setEnabled(false);
       this.telegraphMeshes.push(ring);
+    }
+
+    for (let i = 0; i < this.telegraphMeshes.length; i++) {
+      const ring = this.telegraphMeshes[i]!;
+      const t = activeList[i];
+      if (!t) {
+        if (ring.isEnabled()) ring.setEnabled(false);
+        continue;
+      }
+      ring.position.set(t.x, 0.12, t.z);
+      ring.scaling.set(t.radius, t.radius, 1);
+      ring.material = t.parryWindowOpen ? this.telegraphParryMat : this.telegraphMat;
+      if (!ring.isEnabled()) ring.setEnabled(true);
     }
   }
 

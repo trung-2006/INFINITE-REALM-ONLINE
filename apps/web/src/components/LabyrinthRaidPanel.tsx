@@ -125,10 +125,18 @@ export function LabyrinthRaidPanel() {
               </div>
 
               {raidState.activeTelegraphs.length > 0 && (
-                <div className="flex items-center justify-between rounded-md border border-amber-400/50 bg-amber-950/60 px-2 py-1 text-[11px] text-amber-200">
+                <div
+                  className={`flex items-center justify-between rounded-md border px-2 py-1 text-[11px] ${
+                    parryableTelegraph?.parryWindowOpen
+                      ? "border-amber-300 bg-amber-900/80 text-amber-100"
+                      : "border-rose-500/50 bg-rose-950/60 text-rose-200"
+                  }`}
+                >
                   <span>
                     {parryableTelegraph
-                      ? "Parryable Boss Strike!"
+                      ? parryableTelegraph.parryWindowOpen
+                        ? `PARRY NOW! (${parryableTelegraph.remainingSeconds}s)`
+                        : `Boss Windup (${parryableTelegraph.remainingSeconds}s — Wait)`
                       : `Boss AoE (${raidState.activeTelegraphs[0]!.remainingSeconds}s)`}
                   </span>
                   {parryableTelegraph && (
@@ -136,7 +144,11 @@ export function LabyrinthRaidPanel() {
                       type="button"
                       data-testid="raid-parry-btn"
                       onClick={() => requestRaidCommand("RAID_PARRY", parryableTelegraph.id)}
-                      className="rounded bg-amber-400 px-2 py-0.5 text-[10px] font-bold text-slate-950 hover:bg-amber-300"
+                      className={`rounded px-2 py-0.5 text-[10px] font-bold ${
+                        parryableTelegraph.parryWindowOpen
+                          ? "bg-amber-400 text-slate-950 hover:bg-amber-300"
+                          : "bg-slate-700 text-slate-200 hover:bg-slate-600"
+                      }`}
                     >
                       Parry
                     </button>

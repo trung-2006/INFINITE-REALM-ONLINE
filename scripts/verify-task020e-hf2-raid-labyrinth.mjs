@@ -237,7 +237,7 @@ async function main() {
         x: 0,
         z: FLOOR_01_LABYRINTH_BOSS_SPAWN.z,
         radius: 9,
-        remainingSeconds: 1.5,
+        remainingSeconds: 0.7,
         damageMultiplier: 1.4,
         parryable: true,
       });

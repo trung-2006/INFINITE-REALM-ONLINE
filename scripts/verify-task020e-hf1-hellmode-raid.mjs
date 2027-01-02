@@ -345,8 +345,9 @@ async function main() {
     const players = Array.from({ length: 10 }, (_, i) => makeSimPlayer(`c${i}`, 10, 45));
     for (const p of players) raidSim.joinParticipant("raid_combat_01", p);
 
-    // Step until telegraph spawns, then parry 3 times to stagger Boss
+    // Step until telegraph spawns and enters Perfect Parry Window (<= 0.85s), then parry 3 times
     raidSim.step("raid_combat_01", 3.5);
+    raidSim.step("raid_combat_01", 0.85);
     assert.ok(raid.activeTelegraphs.length >= 1, "Boss telegraph should spawn");
     const telId = raid.activeTelegraphs[0].id;
     for (let i = 0; i < 3; i++) {

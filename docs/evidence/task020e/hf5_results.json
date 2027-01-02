@@ -1,0 +1,41 @@
+{
+  "passed": 5,
+  "failed": 0,
+  "results": [
+    {
+      "id": "HF5-1",
+      "name": "Perfect Parry Window (Early / Late / Valid)",
+      "status": "PASS",
+      "ms": 1,
+      "detail": "early=PARRY_TOO_EARLY, valid(0.65s)=stagger 1 & mult 1.5->0.75, late=NO_PARRYABLE_TELEGRAPH"
+    },
+    {
+      "id": "HF5-2",
+      "name": "3 Distinct Boss Phases (P1 Halberd -> P2 Shield/Twin -> P3 Cataclysm+Aftershock)",
+      "status": "PASS",
+      "ms": 1,
+      "detail": "P1=vanguard_halberd_sweep, P2=vanguard_twin_cleave, P3=iron_cataclysm+crimson_aftershock"
+    },
+    {
+      "id": "HF5-3",
+      "name": "Raid Reward Anti-Leech (Min Duration + Min Contribution + Support)",
+      "status": "PASS",
+      "ms": 2,
+      "detail": "eligible=[dmg, support], excluded=[1-dmg leecher, <5s late joiner]"
+    },
+    {
+      "id": "HF5-4",
+      "name": "Real 10-Player Colyseus Raid + Global Clear + SIGKILL Restart Persistence",
+      "status": "PASS",
+      "ms": 26594,
+      "detail": "10 real Colyseus players cleared Boss (phases 1->2->3), completions=10, SIGKILL restart kept state=DEFEATED & floor2Unlocked=true"
+    },
+    {
+      "id": "HF5-5",
+      "name": "1-Chrome GPU 60s Benchmark inside Tower Labyrinth",
+      "status": "PASS",
+      "ms": 79536,
+      "detail": "1-Chrome 60s GPU(ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)): avg=36.8 FPS, min=6.3 FPS, heap=221.02 MB, 0 errors"
+    }
+  ]
+}

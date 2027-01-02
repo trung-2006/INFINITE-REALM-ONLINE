@@ -9,6 +9,19 @@
 
 export const FLOOR_BOSS_RAID_BASELINE_PLAYERS = 10 as const;
 export const FLOOR_BOSS_AFK_TIMEOUT_MS = 45_000 as const;
+export const FLOOR_BOSS_DEFAULT_MIN_PARTICIPATION_MS = 5_000 as const;
+export const FLOOR_BOSS_DEFAULT_MIN_CONTRIBUTION = 25 as const;
+
+export interface FloorBossParryWindowConfig {
+  /** Parry is only valid when telegraph remainingSeconds <= openBeforeImpactSeconds and > closeBeforeImpactSeconds. */
+  readonly openBeforeImpactSeconds: number;
+  readonly closeBeforeImpactSeconds: number;
+}
+
+export const FLOOR_01_BOSS_PARRY_WINDOW: FloorBossParryWindowConfig = {
+  openBeforeImpactSeconds: 0.85,
+  closeBeforeImpactSeconds: 0.0,
+};
 
 export interface FloorBossSpecConfig {
   readonly bossId: string;
@@ -25,6 +38,7 @@ export interface FloorBossSpecConfig {
   readonly maxBossAtkMultAt1Player: number;
   readonly maxBossDefMultAt1Player: number;
   readonly minPlayerEffectiveStatMultAt1Player: number;
+  readonly parryWindow: FloorBossParryWindowConfig;
 }
 
 export const FLOOR_01_TOWER_BOSS_CONFIG: FloorBossSpecConfig = {
@@ -42,6 +56,7 @@ export const FLOOR_01_TOWER_BOSS_CONFIG: FloorBossSpecConfig = {
   maxBossAtkMultAt1Player: 1.85,
   maxBossDefMultAt1Player: 1.65,
   minPlayerEffectiveStatMultAt1Player: 0.48,
+  parryWindow: FLOOR_01_BOSS_PARRY_WINDOW,
 };
 
 export interface RaidParticipantCandidate {

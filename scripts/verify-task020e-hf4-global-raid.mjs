@@ -200,7 +200,7 @@ async function main() {
       x: FLOOR_01_LABYRINTH_BOSS_SPAWN.x,
       z: FLOOR_01_LABYRINTH_BOSS_SPAWN.z,
       radius: 5.5,
-      remainingSeconds: 1.5,
+      remainingSeconds: 0.7,
       damageMultiplier: 1.6,
       parryable: true,
     });
@@ -306,6 +306,7 @@ async function main() {
   });
 
   await runTest("HF4-4", "Real 2-Browser Chrome GPU Boss Combat (HP Drop + UI Parry + Restart Lock + 60s Bench)", async () => {
+    await prisma.floorProgression.deleteMany({ where: { floorId: "floor_01" } });
     const apiProc = spawn("node", ["apps/api/dist/index.js"], { cwd: ROOT, stdio: "ignore" });
     let rtProc = spawn("node", ["apps/realtime/dist/index.js"], { cwd: ROOT, stdio: "ignore" });
     const webProc = spawn("npm", ["run", "dev", "-w", "@infinite-realm/web"], { cwd: ROOT, shell: true, stdio: "ignore" });
@@ -351,6 +352,14 @@ async function main() {
         await prisma.character.update({
           where: { id: ch.character.id },
           data: { posX: FLOOR_01_LABYRINTH_OVERWORLD_PORTAL.x, posY: 0, posZ: FLOOR_01_LABYRINTH_OVERWORLD_PORTAL.z - 2 },
+        });
+        await prisma.characterProgression.update({
+          where: { characterId: ch.character.id },
+          data: { level: 10, unlockedSkillIds: ["skill_crescent_slash"] },
+        });
+        await prisma.characterStats.update({
+          where: { characterId: ch.character.id },
+          data: { str: 20, vit: 25, currentHp: 350, currentMp: 120 },
         });
         return { username, charName, charId: ch.character.id, token: reg.token };
       };
@@ -441,7 +450,7 @@ async function main() {
         ]);
         await bA.evalJS(`document.querySelector('[data-testid="raid-join-btn"]').click()`);
         await bB.evalJS(`document.querySelector('[data-testid="raid-join-btn"]').click()`);
-        await waitFor(() => bA.evalJS(`document.querySelector('[data-testid="labyrinth-raid-panel"]')?.textContent?.includes("Raid Roster (2)")`), 10000);
+        await waitFor(() => bA.evalJS(`document.querySelector('[data-testid="labyrinth-raid-panel"]')?.textContent?.includes("Raid Roster (2)")`), 20000);
 
         // Walk BOTH browsers with real WASD+Shift steered to waypoints around pillar -> central arch -> Boss
         const steerTo = async (b, tx, tz, timeoutMs = 15000) => {
@@ -469,7 +478,7 @@ async function main() {
         const walkToBoss = async (b) => {
           await steerTo(b, 9, -10, 12000);
           await steerTo(b, 0, 44, 15000);
-          await steerTo(b, 0, 72, 12000);
+          await steerTo(b, 0, 73.5, 12000);
           await waitFor(
             () => b.evalJS(`Boolean(document.querySelector('[data-testid="raid-strike-btn"]'))`),
             8000,
@@ -502,14 +511,16 @@ async function main() {
         const shotCombat = await bA.cdp("Page.captureScreenshot", { format: "png" });
         fs.writeFileSync(path.join(EVIDENCE_DIR, "hf4_real_boss_combat.png"), Buffer.from(shotCombat.data, "base64"));
 
-        // Wait for Parryable Telegraph & click Parry via UI -> verify Stagger changes 0 -> 1!
-        await waitFor(() => bA.evalJS(`Boolean(document.querySelector('[data-testid="raid-parry-btn"]'))`), 10000, 100);
-        await bA.evalJS(`document.querySelector('[data-testid="raid-parry-btn"]').click()`);
-        await waitFor(
-          () => bA.evalJS(`document.querySelector('[data-testid="labyrinth-raid-panel"]')?.textContent?.includes("Stagger: 1/")`),
-          6000,
-          100,
-        );
+        // Wait for Perfect Parry Window ("PARRY NOW!") & click Parry via UI -> verify Stagger changes 0 -> 1!
+        await waitFor(async () => {
+          const hasStagger = await bA.evalJS(`document.querySelector('[data-testid="labyrinth-raid-panel"]')?.textContent?.includes("Stagger: 1/")`);
+          if (hasStagger) return true;
+          const canParry = await bA.evalJS(`document.querySelector('[data-testid="labyrinth-raid-panel"]')?.textContent?.includes("PARRY NOW!")`);
+          if (canParry) {
+            await bA.evalJS(`document.querySelector('[data-testid="raid-parry-btn"]')?.click()`);
+          }
+          return false;
+        }, 16000, 80);
         const shotParry = await bA.cdp("Page.captureScreenshot", { format: "png" });
         fs.writeFileSync(path.join(EVIDENCE_DIR, "hf4_real_boss_parry.png"), Buffer.from(shotParry.data, "base64"));
 

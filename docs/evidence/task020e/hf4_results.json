@@ -7,7 +7,7 @@
       "name": "Attack Validation Order (Wrong Facing/Range/Locked Skill = 0 MP/CD Lost)",
       "status": "PASS",
       "ms": 2,
-      "detail": "locked/wrong-facing/out-of-range preserved 100% MP & 0 CD; valid hit=15"
+      "detail": "locked/wrong-facing/out-of-range preserved 100% MP & 0 CD; valid hit=17"
     },
     {
       "id": "HF4-2",
@@ -20,15 +20,15 @@
       "id": "HF4-3",
       "name": "Global Floor Clear Locking (Concurrent Rooms + Empty Rewards)",
       "status": "PASS",
-      "ms": 302,
+      "ms": 326,
       "detail": "concurrent wins=1/2, rewarded=1/2, empty-reward-list still unlocked floor2=true"
     },
     {
       "id": "HF4-4",
       "name": "Real 2-Browser Chrome GPU Boss Combat (HP Drop + UI Parry + Restart Lock + 60s Bench)",
       "status": "PASS",
-      "ms": 117487,
-      "detail": "2-Browser Boss HP 13466->13465(A)/13465(B), UI Parry Stagger=1, 60s GPU(ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)) avg=21.6 FPS, 0 errors"
+      "ms": 112750,
+      "detail": "2-Browser Boss HP 13466->13460(A)/13460(B), UI Parry Stagger=1, 60s GPU(ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)) avg=14.4 FPS, 0 errors"
     }
   ]
 }

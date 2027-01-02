@@ -4,6 +4,8 @@ import {
   FLOOR_01_LABYRINTH_BOSS_SPAWN,
   FLOOR_01_TOWER_BOSS_CONFIG,
   FLOOR_BOSS_AFK_TIMEOUT_MS,
+  FLOOR_BOSS_DEFAULT_MIN_CONTRIBUTION,
+  FLOOR_BOSS_DEFAULT_MIN_PARTICIPATION_MS,
   resolveLabyrinthZoneAt,
   type FloorBossRaidScalingResult,
   type FloorBossSpecConfig,
@@ -45,6 +47,10 @@ export interface FloorBossRaidInstance {
   readonly activeTelegraphs: FloorBossRaidTelegraph[];
   readonly parriedTelegraphs: Map<string, Set<string>>;
   readonly contributions: Map<string, number>;
+  readonly joinedAt: Map<string, number>;
+  minParticipationMs: number;
+  minContributionScore: number;
+  phasePatternStep: number;
   lastValidHitCharacterId: string | null;
   readonly participants: Map<string, SimPlayer>;
   readonly spectators: Set<string>;
@@ -96,6 +102,10 @@ export class FloorBossRaidSimulation {
       activeTelegraphs: [],
       parriedTelegraphs: new Map(),
       contributions: new Map(),
+      joinedAt: new Map(),
+      minParticipationMs: FLOOR_BOSS_DEFAULT_MIN_PARTICIPATION_MS,
+      minContributionScore: FLOOR_BOSS_DEFAULT_MIN_CONTRIBUTION,
+      phasePatternStep: 0,
       lastValidHitCharacterId: null,
       participants: new Map(),
       spectators: new Set(),
@@ -123,6 +133,9 @@ export class FloorBossRaidSimulation {
     }
 
     player.lastRaidActiveAt = nowMs;
+    if (!raid.joinedAt.has(player.characterId)) {
+      raid.joinedAt.set(player.characterId, nowMs);
+    }
     const prev = raid.participants.get(player.characterId);
     if (prev && prev !== player) {
       prev.effectiveStatMultiplier = 1.0;
@@ -201,6 +214,17 @@ export class FloorBossRaidSimulation {
     }
   }
 
+  public recordSupportContribution(raidId: string, player: SimPlayer, score: number = 30, nowMs: number = Date.now()): void {
+    const raid = this.raids.get(raidId);
+    if (!raid || raid.state !== "ACTIVE" || player.isDead || !player.authenticated) return;
+    if (player.isSpectator || !raid.participants.has(player.characterId)) return;
+    player.lastRaidActiveAt = nowMs;
+    raid.contributions.set(
+      player.characterId,
+      (raid.contributions.get(player.characterId) ?? 0) + Math.max(0, score),
+    );
+  }
+
   public getEligibleRewardCharacterIds(raidId: string, nowMs: number = Date.now()): string[] {
     const raid = this.raids.get(raidId);
     if (!raid) return [];
@@ -209,7 +233,9 @@ export class FloorBossRaidSimulation {
       if (!p.authenticated || p.isSpectator || raid.spectators.has(charId)) continue;
       if (p.isDead || p.disconnected) continue;
       if (nowMs - (p.lastRaidActiveAt ?? nowMs) > FLOOR_BOSS_AFK_TIMEOUT_MS) continue;
-      if ((raid.contributions.get(charId) ?? 0) <= 0) continue;
+      const joined = raid.joinedAt.get(charId) ?? nowMs;
+      if (nowMs - joined < raid.minParticipationMs) continue;
+      if ((raid.contributions.get(charId) ?? 0) < raid.minContributionScore) continue;
       eligible.push(charId);
     }
     return eligible;
@@ -305,7 +331,10 @@ export class FloorBossRaidSimulation {
     const scaling = this.recalculateScaling(raidId, nowMs) ?? raid.scaling;
     const weakMult = raid.vulnerableRemainingSeconds > 0 ? raid.bossConfig.weakPointDamageMult : 1.0;
     const effectiveAtk = attacker.finalStats.attackDamage * scaling.playerEffectiveStatMult * rawSkillMult * weakMult;
-    const mitigated = Math.max(1, Math.round(effectiveAtk - raid.bossDef * 0.5));
+    const mitigated = Math.max(
+      Math.max(1, Math.round(effectiveAtk * 0.25)),
+      Math.round(effectiveAtk - raid.bossDef * 0.45),
+    );
 
     raid.lastValidHitCharacterId = attacker.characterId;
     raid.contributions.set(
@@ -374,6 +403,13 @@ export class FloorBossRaidSimulation {
     if (distToTelegraph > parryableTelegraph.radius + 1.5) {
       return { staggered: false, staggerCount: raid.staggerCount, reason: "PARRY_OUT_OF_TELEGRAPH_ZONE" };
     }
+    const pw = raid.bossConfig.parryWindow;
+    if (parryableTelegraph.remainingSeconds > pw.openBeforeImpactSeconds) {
+      return { staggered: false, staggerCount: raid.staggerCount, reason: "PARRY_TOO_EARLY" };
+    }
+    if (parryableTelegraph.remainingSeconds <= pw.closeBeforeImpactSeconds) {
+      return { staggered: false, staggerCount: raid.staggerCount, reason: "PARRY_TOO_LATE" };
+    }
     let parriedSet = raid.parriedTelegraphs.get(parryableTelegraph.id);
     if (!parriedSet) {
       parriedSet = new Set();
@@ -388,7 +424,7 @@ export class FloorBossRaidSimulation {
     player.lastRaidActiveAt = Date.now();
     raid.contributions.set(
       player.characterId,
-      (raid.contributions.get(player.characterId) ?? 0) + 1,
+      (raid.contributions.get(player.characterId) ?? 0) + 50,
     );
 
     raid.staggerCount += 1;
@@ -433,6 +469,10 @@ export class FloorBossRaidSimulation {
         radius: t.radius,
         remainingSeconds: Number(Math.max(0, t.remainingSeconds).toFixed(2)),
         parryable: t.parryable,
+        parryWindowOpen:
+          t.parryable &&
+          t.remainingSeconds <= raid.bossConfig.parryWindow.openBeforeImpactSeconds &&
+          t.remainingSeconds > raid.bossConfig.parryWindow.closeBeforeImpactSeconds,
       })),
       participants,
       timestamp: nowMs,
@@ -484,19 +524,75 @@ export class FloorBossRaidSimulation {
       }
     }
 
-    // Spawn phase telegraph
+    // Spawn distinct phase-specific attack patterns & telegraphs
     if (raid.telegraphCooldownRemaining <= 0) {
-      raid.telegraphCooldownRemaining = raid.bossPhase === 3 ? 4.0 : 5.5;
-      raid.activeTelegraphs.push({
-        id: `raid_tel_${Math.round(nowMs)}`,
-        skillId: raid.bossPhase === 3 ? "iron_cataclysm" : "vanguard_halberd_sweep",
-        x: FLOOR_01_LABYRINTH_BOSS_SPAWN.x,
-        z: FLOOR_01_LABYRINTH_BOSS_SPAWN.z,
-        radius: raid.bossPhase === 3 ? 7.5 : 5.5,
-        remainingSeconds: 1.6,
-        damageMultiplier: raid.bossPhase === 3 ? 1.8 : 1.4,
-        parryable: true,
-      });
+      raid.phasePatternStep += 1;
+      const targetPlayer = [...raid.participants.values()].find(
+        (p) => !p.isDead && !p.disconnected && !p.isSpectator && p.zoneId === "LABYRINTH_BOSS_CHAMBER",
+      );
+
+      if (raid.bossPhase === 1) {
+        raid.telegraphCooldownRemaining = 4.2;
+        raid.activeTelegraphs.push({
+          id: `raid_tel_p1_${Math.round(nowMs)}_${raid.phasePatternStep}`,
+          skillId: "vanguard_halberd_sweep",
+          x: FLOOR_01_LABYRINTH_BOSS_SPAWN.x,
+          z: FLOOR_01_LABYRINTH_BOSS_SPAWN.z,
+          radius: 5.5,
+          remainingSeconds: 1.6,
+          damageMultiplier: 1.3,
+          parryable: true,
+        });
+      } else if (raid.bossPhase === 2) {
+        raid.telegraphCooldownRemaining = 3.2;
+        if (raid.phasePatternStep % 2 === 1 && targetPlayer) {
+          raid.activeTelegraphs.push({
+            id: `raid_tel_p2a_${Math.round(nowMs)}_${raid.phasePatternStep}`,
+            skillId: "iron_shield_bash",
+            x: targetPlayer.x,
+            z: targetPlayer.z,
+            radius: 4.8,
+            remainingSeconds: 1.35,
+            damageMultiplier: 1.55,
+            parryable: true,
+          });
+        } else {
+          raid.activeTelegraphs.push({
+            id: `raid_tel_p2b_${Math.round(nowMs)}_${raid.phasePatternStep}`,
+            skillId: "vanguard_twin_cleave",
+            x: FLOOR_01_LABYRINTH_BOSS_SPAWN.x,
+            z: FLOOR_01_LABYRINTH_BOSS_SPAWN.z,
+            radius: 6.5,
+            remainingSeconds: 1.5,
+            damageMultiplier: 1.45,
+            parryable: true,
+          });
+        }
+      } else {
+        raid.telegraphCooldownRemaining = raid.enraged ? 1.8 : 2.4;
+        raid.activeTelegraphs.push({
+          id: `raid_tel_p3a_${Math.round(nowMs)}_${raid.phasePatternStep}`,
+          skillId: "iron_cataclysm",
+          x: FLOOR_01_LABYRINTH_BOSS_SPAWN.x,
+          z: FLOOR_01_LABYRINTH_BOSS_SPAWN.z,
+          radius: 8.5,
+          remainingSeconds: 1.4,
+          damageMultiplier: 1.85,
+          parryable: true,
+        });
+        if (targetPlayer) {
+          raid.activeTelegraphs.push({
+            id: `raid_tel_p3b_${Math.round(nowMs)}_${raid.phasePatternStep}`,
+            skillId: "crimson_aftershock",
+            x: targetPlayer.x,
+            z: targetPlayer.z,
+            radius: 4.5,
+            remainingSeconds: 1.8,
+            damageMultiplier: 1.5,
+            parryable: false,
+          });
+        }
+      }
     }
 
     // Check Labyrinth zone for participants
