@@ -321,7 +321,7 @@ try {
     const potionUse = await httpJson(TEST_API, `/api/characters/${charAId}/inventory/use`, {
       method: "POST",
       token: tokenA,
-      body: { slotIndex: 0 },
+      body: { slotIndex: 0, requestId: "t14a_pot_patch_001" },
     });
     assert.equal(potionUse.status, 200);
     assert.equal(potionUse.data.character.baseStats.currentHp, 100);
@@ -588,11 +588,11 @@ try {
 
     // Slot 0 currently has 2 Minor Health Potions left
     const uses = await Promise.all(
-      Array.from({ length: 5 }, () =>
+      Array.from({ length: 5 }, (_, idx) =>
         httpJson(TEST_API, `/api/characters/${charAId}/inventory/use`, {
           method: "POST",
           token: tokenA,
-          body: { slotIndex: 0 },
+          body: { slotIndex: 0, requestId: `t14a_pot_conc_${idx}` },
         }),
       ),
     );

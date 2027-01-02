@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import {
   DungeonRunState,
+  EquipmentSlot,
   PartyDungeonParticipantStatus,
   prisma,
   Prisma,
@@ -19,8 +20,10 @@ import {
   type AuthoritativeGameplayStateSnapshotDTO,
   type ComputedFinalStatsDTO,
   type DungeonUnlockStatusDTO,
+  type EquipmentSlotDTO,
   type PersistedBaseStatsDTO,
   type PersistedDungeonProgressDTO,
+  type PersistedEquipmentEntryDTO,
   type PersistedInventoryDTO,
   type PersistedProgressionDTO,
   type PersistedQuestDTO,
@@ -2598,6 +2601,7 @@ export class AuthoritativeGameplaySink {
     readonly finalStats: ComputedFinalStatsDTO;
     readonly progression: PersistedProgressionDTO;
     readonly inventory: PersistedInventoryDTO;
+    readonly equipment: readonly PersistedEquipmentEntryDTO[];
     readonly equippedItemIds: readonly string[];
     readonly gold: number;
   } | null> {
@@ -2644,8 +2648,422 @@ export class AuthoritativeGameplaySink {
           metadata: (i.metadata as Record<string, unknown> | null) ?? null,
         })),
       },
+      equipment: record.equipments.map((e) => ({
+        slot: e.slot as EquipmentSlotDTO,
+        itemId: e.itemId,
+        equippedAt: e.equippedAt.toISOString(),
+      })),
       equippedItemIds,
       gold: record.gold,
     };
+  }
+
+  /**
+   * Task 020-D-PRE-HF3: Authoritative ONLINE equipment equip inside PostgreSQL $transaction.
+   * Locks character row, validates item/slot/level, swaps existing gear atomically, and recomputes finalStats.
+   */
+  public async equipItemInTx(
+    ctx: RealtimeTrustedContext,
+    input: {
+      readonly characterId: string;
+      readonly itemId: string;
+      readonly slot?: EquipmentSlotDTO;
+    },
+  ): Promise<
+    | {
+        readonly ok: true;
+        readonly itemId: string;
+        readonly slot: EquipmentSlotDTO;
+        readonly message: string;
+        readonly baseStats: PersistedBaseStatsDTO;
+        readonly finalStats: ComputedFinalStatsDTO;
+        readonly progression: PersistedProgressionDTO;
+        readonly inventory: PersistedInventoryDTO;
+        readonly equipment: readonly PersistedEquipmentEntryDTO[];
+        readonly equippedItemIds: readonly string[];
+        readonly equippedSlots: string;
+        readonly gold: number;
+      }
+    | { readonly ok: false; readonly code: string; readonly message: string }
+  > {
+    assertRealtimeTrustedContext(ctx);
+    const spec = SHARED_ITEM_BY_ID[input.itemId];
+    if (!spec) {
+      return { ok: false, code: "ITEM_NOT_FOUND", message: `Không tìm thấy vật phẩm "${input.itemId}".` };
+    }
+    if (spec.type !== "EQUIPMENT" || !spec.equipment) {
+      return { ok: false, code: "ITEM_NOT_EQUIPPABLE", message: `${spec.name} không phải trang bị.` };
+    }
+    const equipmentSpec = spec.equipment;
+    const targetSlot = (input.slot ?? equipmentSpec.slot) as EquipmentSlotDTO;
+    const validSlots = new Set<string>(Object.values(EquipmentSlot));
+    if (!validSlots.has(targetSlot)) {
+      return { ok: false, code: "INVALID_SLOT", message: `Slot trang bị "${targetSlot}" không hợp lệ.` };
+    }
+    if (targetSlot !== equipmentSpec.slot) {
+      return {
+        ok: false,
+        code: "SLOT_MISMATCH",
+        message: `${spec.name} chỉ có thể trang bị vào ô ${equipmentSpec.slot}.`,
+      };
+    }
+
+    class EquipTxError extends Error {
+      constructor(
+        public readonly code: string,
+        message: string,
+      ) {
+        super(message);
+      }
+    }
+
+    try {
+      return await prisma.$transaction(async (tx) => {
+        const locked = await this.lockCharacter(input.characterId, tx);
+        if (!locked) {
+          throw new EquipTxError("CHARACTER_NOT_FOUND", "Không tìm thấy nhân vật.");
+        }
+
+        const record = await tx.character.findFirst({
+          where: { id: input.characterId, deletedAt: null },
+          include: {
+            stats: true,
+            progression: true,
+            equipments: true,
+            inventory: { include: { items: { orderBy: { slotIndex: "asc" } } } },
+          },
+        });
+        if (!record || !record.stats || !record.progression || !record.inventory) {
+          throw new EquipTxError("CHARACTER_NOT_FOUND", "Thiếu dữ liệu nhân vật.");
+        }
+        if (record.progression.level < equipmentSpec.requiredLevel) {
+          throw new EquipTxError(
+            "LEVEL_TOO_LOW",
+            `Cần Level ${equipmentSpec.requiredLevel} để trang bị ${spec.name}.`,
+          );
+        }
+
+        const sourceRow = record.inventory.items.find(
+          (i) => i.itemId === input.itemId && i.quantity >= 1,
+        );
+        if (!sourceRow) {
+          throw new EquipTxError(
+            "ITEM_NOT_IN_INVENTORY",
+            `Không có ${spec.name} trong túi đồ.`,
+          );
+        }
+
+        // Remove 1 unit of the item being equipped from inventory
+        if (sourceRow.quantity > 1) {
+          await tx.inventoryItem.update({
+            where: { id: sourceRow.id },
+            data: { quantity: sourceRow.quantity - 1 },
+          });
+        } else {
+          await tx.inventoryItem.delete({
+            where: { id: sourceRow.id },
+          });
+        }
+
+        // Swap any previously equipped item in targetSlot back into inventory
+        const existingEquip = record.equipments.find((e) => e.slot === targetSlot);
+        if (existingEquip) {
+          const postRemoveSnapshots: SharedInventorySlotSnapshot[] = record.inventory.items
+            .filter((i) => i.id !== sourceRow.id || i.quantity > 1)
+            .map((i) => ({
+              id: i.id,
+              slotIndex: i.slotIndex,
+              itemId: i.itemId,
+              quantity: i.id === sourceRow.id ? i.quantity - 1 : i.quantity,
+            }));
+          const plan = planMultiItemInventoryPlacement(
+            record.inventory.capacity,
+            postRemoveSnapshots,
+            [{ itemId: existingEquip.itemId, quantity: 1 }],
+          );
+          if (!plan.ok) {
+            throw new EquipTxError(
+              "INVENTORY_FULL",
+              "Túi đồ đã đầy — không thể đổi trang bị.",
+            );
+          }
+          for (const upd of plan.updates) {
+            await tx.inventoryItem.update({
+              where: { id: upd.rowId },
+              data: { quantity: upd.nextQuantity },
+            });
+          }
+          for (const crt of plan.creates) {
+            await tx.inventoryItem.create({
+              data: {
+                inventoryId: record.inventory.id,
+                slotIndex: crt.slotIndex,
+                itemId: crt.itemId,
+                quantity: crt.quantity,
+              },
+            });
+          }
+          await tx.equipment.update({
+            where: { id: existingEquip.id },
+            data: { itemId: input.itemId, equippedAt: new Date() },
+          });
+        } else {
+          await tx.equipment.create({
+            data: {
+              characterId: input.characterId,
+              slot: targetSlot as EquipmentSlot,
+              itemId: input.itemId,
+            },
+          });
+        }
+
+        const [freshEquipments, freshInventoryItems] = await Promise.all([
+          tx.equipment.findMany({ where: { characterId: input.characterId } }),
+          tx.inventoryItem.findMany({
+            where: { inventoryId: record.inventory.id },
+            orderBy: { slotIndex: "asc" },
+          }),
+        ]);
+        const equippedItemIds = freshEquipments.map((e) => e.itemId);
+        const equippedSlots = freshEquipments
+          .map((e) => `${e.slot}:${e.itemId}`)
+          .sort()
+          .join(",");
+        const finalStats = computeSimFinalStats(record.stats, equippedItemIds);
+        const clampedHp = Math.min(finalStats.maxHp, record.stats.currentHp);
+        const clampedMp = Math.min(finalStats.maxMp, record.stats.currentMp);
+        if (clampedHp !== record.stats.currentHp || clampedMp !== record.stats.currentMp) {
+          await tx.characterStats.update({
+            where: { characterId: input.characterId },
+            data: { currentHp: clampedHp, currentMp: clampedMp },
+          });
+        }
+
+        return {
+          ok: true as const,
+          itemId: input.itemId,
+          slot: targetSlot,
+          message: `Đã trang bị ${spec.name} vào ô ${targetSlot}.`,
+          baseStats: {
+            str: record.stats.str,
+            vit: record.stats.vit,
+            agi: record.stats.agi,
+            dex: record.stats.dex,
+            currentHp: clampedHp,
+            currentMp: clampedMp,
+            diedAt: record.stats.diedAt ? record.stats.diedAt.toISOString() : null,
+          },
+          finalStats,
+          progression: {
+            level: record.progression.level,
+            exp: record.progression.exp,
+            expRequired: PROGRESSION_RULES.expBasePerLevel * record.progression.level,
+            attributePoints: record.progression.attributePoints,
+            totalKills: record.progression.totalKills,
+            unlockedSkillIds: Array.isArray(record.progression.unlockedSkillIds)
+              ? (record.progression.unlockedSkillIds as string[])
+              : ["skill_crescent_slash"],
+          },
+          inventory: {
+            capacity: record.inventory.capacity,
+            items: freshInventoryItems.map((i) => ({
+              slotIndex: i.slotIndex,
+              itemId: i.itemId,
+              quantity: i.quantity,
+              metadata: (i.metadata as Record<string, unknown> | null) ?? null,
+            })),
+          },
+          equipment: freshEquipments.map((e) => ({
+            slot: e.slot as EquipmentSlotDTO,
+            itemId: e.itemId,
+            equippedAt: e.equippedAt.toISOString(),
+          })),
+          equippedItemIds,
+          equippedSlots,
+          gold: record.gold,
+        };
+      });
+    } catch (err) {
+      if (err instanceof EquipTxError) {
+        return { ok: false, code: err.code, message: err.message };
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Task 020-D-PRE-HF3: Authoritative ONLINE equipment unequip inside PostgreSQL $transaction.
+   */
+  public async unequipSlotInTx(
+    ctx: RealtimeTrustedContext,
+    input: {
+      readonly characterId: string;
+      readonly slot: EquipmentSlotDTO;
+    },
+  ): Promise<
+    | {
+        readonly ok: true;
+        readonly itemId: string;
+        readonly slot: EquipmentSlotDTO;
+        readonly message: string;
+        readonly baseStats: PersistedBaseStatsDTO;
+        readonly finalStats: ComputedFinalStatsDTO;
+        readonly progression: PersistedProgressionDTO;
+        readonly inventory: PersistedInventoryDTO;
+        readonly equipment: readonly PersistedEquipmentEntryDTO[];
+        readonly equippedItemIds: readonly string[];
+        readonly equippedSlots: string;
+        readonly gold: number;
+      }
+    | { readonly ok: false; readonly code: string; readonly message: string }
+  > {
+    assertRealtimeTrustedContext(ctx);
+    const validSlots = new Set<string>(Object.values(EquipmentSlot));
+    if (!validSlots.has(input.slot)) {
+      return { ok: false, code: "INVALID_SLOT", message: `Slot trang bị "${input.slot}" không hợp lệ.` };
+    }
+
+    class UnequipTxError extends Error {
+      constructor(
+        public readonly code: string,
+        message: string,
+      ) {
+        super(message);
+      }
+    }
+
+    try {
+      return await prisma.$transaction(async (tx) => {
+        const locked = await this.lockCharacter(input.characterId, tx);
+        if (!locked) {
+          throw new UnequipTxError("CHARACTER_NOT_FOUND", "Không tìm thấy nhân vật.");
+        }
+
+        const record = await tx.character.findFirst({
+          where: { id: input.characterId, deletedAt: null },
+          include: {
+            stats: true,
+            progression: true,
+            equipments: true,
+            inventory: { include: { items: { orderBy: { slotIndex: "asc" } } } },
+          },
+        });
+        if (!record || !record.stats || !record.progression || !record.inventory) {
+          throw new UnequipTxError("CHARACTER_NOT_FOUND", "Thiếu dữ liệu nhân vật.");
+        }
+
+        const existingEquip = record.equipments.find((e) => e.slot === input.slot);
+        if (!existingEquip) {
+          throw new UnequipTxError("SLOT_EMPTY", `Ô trang bị ${input.slot} hiện đang trống.`);
+        }
+
+        const plan = planMultiItemInventoryPlacement(
+          record.inventory.capacity,
+          record.inventory.items.map((i) => ({
+            id: i.id,
+            slotIndex: i.slotIndex,
+            itemId: i.itemId,
+            quantity: i.quantity,
+          })),
+          [{ itemId: existingEquip.itemId, quantity: 1 }],
+        );
+        if (!plan.ok) {
+          throw new UnequipTxError(
+            "INVENTORY_FULL",
+            "Túi đồ đã đầy — không thể tháo trang bị.",
+          );
+        }
+
+        await tx.equipment.delete({ where: { id: existingEquip.id } });
+        for (const upd of plan.updates) {
+          await tx.inventoryItem.update({
+            where: { id: upd.rowId },
+            data: { quantity: upd.nextQuantity },
+          });
+        }
+        for (const crt of plan.creates) {
+          await tx.inventoryItem.create({
+            data: {
+              inventoryId: record.inventory.id,
+              slotIndex: crt.slotIndex,
+              itemId: crt.itemId,
+              quantity: crt.quantity,
+            },
+          });
+        }
+
+        const [freshEquipments, freshInventoryItems] = await Promise.all([
+          tx.equipment.findMany({ where: { characterId: input.characterId } }),
+          tx.inventoryItem.findMany({
+            where: { inventoryId: record.inventory.id },
+            orderBy: { slotIndex: "asc" },
+          }),
+        ]);
+        const equippedItemIds = freshEquipments.map((e) => e.itemId);
+        const equippedSlots = freshEquipments
+          .map((e) => `${e.slot}:${e.itemId}`)
+          .sort()
+          .join(",");
+        const finalStats = computeSimFinalStats(record.stats, equippedItemIds);
+        const clampedHp = Math.min(finalStats.maxHp, record.stats.currentHp);
+        const clampedMp = Math.min(finalStats.maxMp, record.stats.currentMp);
+        if (clampedHp !== record.stats.currentHp || clampedMp !== record.stats.currentMp) {
+          await tx.characterStats.update({
+            where: { characterId: input.characterId },
+            data: { currentHp: clampedHp, currentMp: clampedMp },
+          });
+        }
+        const spec = SHARED_ITEM_BY_ID[existingEquip.itemId];
+
+        return {
+          ok: true as const,
+          itemId: existingEquip.itemId,
+          slot: input.slot,
+          message: `Đã tháo ${spec?.name ?? existingEquip.itemId} khỏi ô ${input.slot}.`,
+          baseStats: {
+            str: record.stats.str,
+            vit: record.stats.vit,
+            agi: record.stats.agi,
+            dex: record.stats.dex,
+            currentHp: clampedHp,
+            currentMp: clampedMp,
+            diedAt: record.stats.diedAt ? record.stats.diedAt.toISOString() : null,
+          },
+          finalStats,
+          progression: {
+            level: record.progression.level,
+            exp: record.progression.exp,
+            expRequired: PROGRESSION_RULES.expBasePerLevel * record.progression.level,
+            attributePoints: record.progression.attributePoints,
+            totalKills: record.progression.totalKills,
+            unlockedSkillIds: Array.isArray(record.progression.unlockedSkillIds)
+              ? (record.progression.unlockedSkillIds as string[])
+              : ["skill_crescent_slash"],
+          },
+          inventory: {
+            capacity: record.inventory.capacity,
+            items: freshInventoryItems.map((i) => ({
+              slotIndex: i.slotIndex,
+              itemId: i.itemId,
+              quantity: i.quantity,
+              metadata: (i.metadata as Record<string, unknown> | null) ?? null,
+            })),
+          },
+          equipment: freshEquipments.map((e) => ({
+            slot: e.slot as EquipmentSlotDTO,
+            itemId: e.itemId,
+            equippedAt: e.equippedAt.toISOString(),
+          })),
+          equippedItemIds,
+          equippedSlots,
+          gold: record.gold,
+        };
+      });
+    } catch (err) {
+      if (err instanceof UnequipTxError) {
+        return { ok: false, code: err.code, message: err.message };
+      }
+      throw err;
+    }
   }
 }

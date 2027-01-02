@@ -4,6 +4,7 @@ import type {
   ClientAttackIntentPayload,
   ClientCharacterStateSyncRequestPayload,
   ClientDungeonEnterPayload,
+  ClientEquipItemPayload,
   ClientGuildChatSendPayload,
   ClientGuildSyncRequestPayload,
   ClientLootPickupPayload,
@@ -20,6 +21,7 @@ import type {
   ClientPartyTravelRequestPayload,
   ClientPartyTravelRespondPayload,
   ClientSkillIntentPayload,
+  ClientUnequipSlotPayload,
   ClientUseConsumablePayload,
   ClientWorldDiscoverySyncRequestPayload,
   ClientWorldInteractCompletePayload,
@@ -205,6 +207,19 @@ const allocateAttributeSchema = z
   .strict();
 
 const playerRespawnSchema = z.object({}).strict();
+
+const equipItemSchema = z
+  .object({
+    itemId: z.string().min(1).max(64),
+    slot: z.enum(["WEAPON", "HELMET", "CHEST", "GLOVES", "BOOTS", "ACCESSORY"]).optional(),
+  })
+  .strict();
+
+const unequipSlotSchema = z
+  .object({
+    slot: z.enum(["WEAPON", "HELMET", "CHEST", "GLOVES", "BOOTS", "ACCESSORY"]),
+  })
+  .strict();
 
 export type ValidationResult<T> =
   | { readonly ok: true; readonly data: T }
@@ -778,5 +793,41 @@ export class InputValidator {
       };
     }
     return { ok: true, data: {} };
+  }
+
+  public validateEquipItem(raw: unknown): ValidationResult<ClientEquipItemPayload> {
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+      return { ok: false, code: "INVALID_EQUIP_PAYLOAD", message: "Thông tin trang bị không hợp lệ." };
+    }
+    for (const key of Object.keys(raw)) {
+      if (key !== "itemId" && key !== "slot") {
+        return {
+          ok: false,
+          code: "FORBIDDEN_CLIENT_FIELD",
+          message: `Client không được gửi trường "${key}" trong equip_item.`,
+        };
+      }
+    }
+    const parsed = equipItemSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, code: "INVALID_EQUIP_PAYLOAD", message: "Thông tin trang bị không hợp lệ." };
+    }
+    return { ok: true, data: parsed.data };
+  }
+
+  public validateUnequipSlot(raw: unknown): ValidationResult<ClientUnequipSlotPayload> {
+    const forbidden = detectForbiddenPayloadKey(raw);
+    if (forbidden) {
+      return {
+        ok: false,
+        code: "FORBIDDEN_CLIENT_FIELD",
+        message: `Client không được gửi trường "${forbidden}" trong unequip_slot.`,
+      };
+    }
+    const parsed = unequipSlotSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, code: "INVALID_UNEQUIP_PAYLOAD", message: "Ô trang bị không hợp lệ." };
+    }
+    return { ok: true, data: parsed.data };
   }
 }

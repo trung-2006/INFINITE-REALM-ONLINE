@@ -368,6 +368,7 @@ export class PlayerSaveService {
     await this.assertOwnership(characterId, userId);
     return prisma.$transaction(async (tx) => {
       await this.characterRepo.lockCharacterRow(characterId, tx);
+      await this.assertNotOnlineInRealtime(characterId, tx);
       const prog = await tx.characterProgression.findUnique({ where: { characterId } });
       if (!prog) {
         throw new AppError(404, "CHARACTER_NOT_FOUND", "Không tìm thấy tiến trình nhân vật.");
@@ -389,6 +390,7 @@ export class PlayerSaveService {
     await this.assertOwnership(characterId, userId);
     return prisma.$transaction(async (tx) => {
       await this.characterRepo.lockCharacterRow(characterId, tx);
+      await this.assertNotOnlineInRealtime(characterId, tx);
       await this.equipmentRepo.unequipSlot(characterId, slot, tx);
       await tx.character.update({
         where: { id: characterId },

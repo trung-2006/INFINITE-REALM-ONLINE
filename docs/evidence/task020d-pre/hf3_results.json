@@ -1,0 +1,62 @@
+{
+  "passed": 8,
+  "failed": 0,
+  "results": [
+    {
+      "id": "HF3-1",
+      "name": "ONLINE REST equip rejected with 409 CHARACTER_ONLINE_REALTIME_REQUIRED",
+      "status": "PASS",
+      "ms": 21,
+      "detail": "REST equip blocked 409 (CHARACTER_ONLINE_REALTIME_REQUIRED), DB equipment=0"
+    },
+    {
+      "id": "HF3-2",
+      "name": "ONLINE Colyseus EQUIP_ITEM & UNEQUIP_SLOT sync DB + RAM + REST unequip 409",
+      "status": "PASS",
+      "ms": 122,
+      "detail": "Colyseus equip attackDamage 25->33->25, REST unequip blocked 409"
+    },
+    {
+      "id": "HF3-4",
+      "name": "Forged itemId / slot / extra fields / cross-owner rejected",
+      "status": "PASS",
+      "ms": 65,
+      "detail": "Rejected codes=ITEM_NOT_FOUND,FORBIDDEN_CLIENT_FIELD,SLOT_MISMATCH, crossRest=403"
+    },
+    {
+      "id": "HF3-5",
+      "name": "2-Client private isolation (A & B never see each other private inventory/equipment)",
+      "status": "PASS",
+      "ms": 486,
+      "detail": "Client B received 0 private syncs for A; public equippedSlots replicated"
+    },
+    {
+      "id": "HF3-6",
+      "name": "Concurrent equip/unequip (10 rapid requests) preserves exact item count=1",
+      "status": "PASS",
+      "ms": 1378,
+      "detail": "10 concurrent ops -> total sword count=1 (equip=1, inv=0)"
+    },
+    {
+      "id": "HF3-3",
+      "name": "OFFLINE REST equip & unequip work (200) after clean lease release",
+      "status": "PASS",
+      "ms": 130,
+      "detail": "OFFLINE REST equip=200 & unequip=200 verified"
+    },
+    {
+      "id": "HF3-7",
+      "name": "Reconnect & SIGKILL Realtime restart preserve equipped gear",
+      "status": "PASS",
+      "ms": 1812,
+      "detail": "Equipped WEAPON:equip_apprentice_sword preserved across reconnect & SIGKILL restart"
+    },
+    {
+      "id": "HF3-8",
+      "name": "Chrome GPU E2E UI equip routes over Colyseus (0 REST /equipment calls)",
+      "status": "PASS",
+      "ms": 14478,
+      "detail": "Chrome GPU E2E clean (0 pageErrors, 0 consoleErrors, 0 REST /equipment calls)"
+    }
+  ]
+}

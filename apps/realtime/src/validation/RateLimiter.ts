@@ -43,6 +43,9 @@ export const DEFAULT_MESSAGE_RATE_LIMITS: Readonly<Record<string, RateLimitRule>
   // Task 020-D-PRE — Authoritative Consumable & Attribute Allocation rate limits
   use_consumable: { maxRequests: 8, windowMs: 3000 },
   allocate_attribute: { maxRequests: 15, windowMs: 5000 },
+  // Task 020-D-PRE-HF3 — Authoritative Online Equipment rate limits
+  equip_item: { maxRequests: 10, windowMs: 5000 },
+  unequip_slot: { maxRequests: 10, windowMs: 5000 },
   default: { maxRequests: 25, windowMs: 1000 },
 };
 

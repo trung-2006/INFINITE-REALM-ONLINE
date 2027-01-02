@@ -10,6 +10,7 @@ import {
   type ClientAttackIntentPayload,
   type ClientCharacterStateSyncRequestPayload,
   type ClientDungeonEnterPayload,
+  type ClientEquipItemPayload,
   type ClientGuildChatSendPayload,
   type ClientGuildSyncRequestPayload,
   type ClientLootPickupPayload,
@@ -26,11 +27,13 @@ import {
   type ClientPartyTravelRequestPayload,
   type ClientPartyTravelRespondPayload,
   type ClientSkillIntentPayload,
+  type ClientUnequipSlotPayload,
   type ClientUseConsumablePayload,
   type ClientWorldDiscoverySyncRequestPayload,
   type ClientWorldInteractCompletePayload,
   type ClientWorldInteractStartPayload,
   type DungeonUnlockStatusDTO,
+  type EquipmentSlotDTO,
   type GuildChatMessageDTO,
   type GuildPresenceSyncDTO,
   type GuildRealtimeEventDTO,
@@ -625,6 +628,20 @@ export class RealtimeClient {
         : `pot_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`);
     const payload: ClientUseConsumablePayload = { slotIndex, requestId: generatedId };
     this.room.send(CLIENT_MESSAGE_TYPES.USE_CONSUMABLE, payload);
+    return true;
+  }
+
+  public sendEquipItem(itemId: string, slot?: EquipmentSlotDTO): boolean {
+    if (!this.isOnline() || !this.room) return false;
+    const payload: ClientEquipItemPayload = slot ? { itemId, slot } : { itemId };
+    this.room.send(CLIENT_MESSAGE_TYPES.EQUIP_ITEM, payload);
+    return true;
+  }
+
+  public sendUnequipSlot(slot: EquipmentSlotDTO): boolean {
+    if (!this.isOnline() || !this.room) return false;
+    const payload: ClientUnequipSlotPayload = { slot };
+    this.room.send(CLIENT_MESSAGE_TYPES.UNEQUIP_SLOT, payload);
     return true;
   }
 

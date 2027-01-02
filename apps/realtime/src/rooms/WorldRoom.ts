@@ -615,6 +615,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           unlockedSkillIds: verified.character.progression.unlockedSkillIds,
         },
         inventory: verified.character.inventory,
+        equipment: verified.character.equipment,
         gold: simPlayer.gold,
         reason: "INITIAL_JOIN",
         timestamp: joinNow,
@@ -1667,6 +1668,218 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         })
         .catch(() => {
           this.rejectClient(client, "ATTRIBUTE_ALLOC_ERROR", "Không thể cộng điểm thuộc tính lúc này.");
+        });
+    });
+
+    // ==========================================
+    // Task 020-D-PRE-HF3 — Authoritative ONLINE Equipment Mutations
+    // ==========================================
+    this.onMessage(CLIENT_MESSAGE_TYPES.EQUIP_ITEM, (client, raw) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.EQUIP_ITEM)) {
+        this.rejectClient(client, "RATE_LIMITED", "Thao tác trang bị quá nhanh.");
+        return;
+      }
+      const parsed = this.validator.validateEquipItem(raw);
+      if (!parsed.ok) {
+        this.rejectClient(client, parsed.code, parsed.message);
+        return;
+      }
+      const actor = this.simulation.players.get(client.sessionId);
+      if (!actor || !actor.authenticated) {
+        this.rejectClient(client, "AUTH_REQUIRED", "Cần đăng nhập nhân vật để trang bị vật phẩm.");
+        return;
+      }
+      if (actor.isDead) {
+        this.rejectClient(client, "PLAYER_DEAD", "Không thể thay đổi trang bị khi đang tử trận.");
+        return;
+      }
+
+      const charId = actor.characterId;
+      const ctx = createRealtimeTrustedContext(
+        "COLYSEUS_WORLD_ROOM",
+        this.roomId,
+        `equip_${charId.slice(0, 8)}_${Date.now()}`,
+      );
+      let outcome: Awaited<ReturnType<AuthoritativeGameplaySink["equipItemInTx"]>> | null = null;
+      void this.persistenceQueue
+        .enqueueAndWait(charId, {
+          eventId: ctx.eventId,
+          label: `EQUIP_ITEM(${parsed.data.itemId})`,
+          execute: async () => {
+            outcome = await this.sink.equipItemInTx(ctx, {
+              characterId: charId,
+              itemId: parsed.data.itemId,
+              slot: parsed.data.slot,
+            });
+          },
+        })
+        .then(() => {
+          const res = outcome;
+          if (!res) return;
+          if (!res.ok) {
+            this.rejectClient(client, res.code, res.message);
+            return;
+          }
+          const live = this.simulation.players.get(client.sessionId);
+          if (!live || live.characterId !== charId) return;
+
+          const now = Date.now();
+          live.baseStats = res.baseStats;
+          live.finalStats = res.finalStats;
+          live.equippedItemIds = [...res.equippedItemIds];
+          live.equippedSlots = res.equippedSlots;
+          live.hp = Math.min(live.hp, res.finalStats.maxHp);
+          live.mp = Math.min(live.mp, res.finalStats.maxMp);
+          live.lastSyncedHp = Math.round(live.hp);
+          live.lastSyncedMp = Math.floor(live.mp);
+          live.lastResourceSyncAt = now;
+          this.syncWorldStateToSchema();
+          this.syncPartyStatesFromSimulation();
+
+          client.send(SERVER_EVENT_TYPES.CHARACTER_PROGRESSION_SYNC, {
+            characterId: charId,
+            baseStats: {
+              ...res.baseStats,
+              currentHp: Math.round(live.hp),
+              currentMp: Math.floor(live.mp),
+            },
+            finalStats: res.finalStats,
+            progression: res.progression,
+            inventory: res.inventory,
+            equipment: res.equipment,
+            gold: res.gold,
+            reason: "EQUIPMENT_CHANGED",
+            timestamp: now,
+          } satisfies ServerCharacterProgressionSyncDTO);
+
+          const oocDelayMs = PLAYER_RECOVERY_CONFIG.HP_REGEN_OOC_DELAY_SECONDS * 1000;
+          const elapsedMs = live.lastCombatAt > 0 ? Math.max(0, now - live.lastCombatAt) : oocDelayMs;
+          const inCombat = live.lastCombatAt > 0 && elapsedMs < oocDelayMs;
+
+          client.send(SERVER_EVENT_TYPES.PLAYER_RESOURCE_SYNC, {
+            characterId: charId,
+            hp: Math.round(live.hp),
+            maxHp: live.finalStats.maxHp,
+            mp: Math.floor(live.mp),
+            maxMp: live.finalStats.maxMp,
+            isDead: live.isDead,
+            isRegeneratingHp: live.isRegeneratingHp,
+            inCombat,
+            oocSecondsRemaining: inCombat ? Number(((oocDelayMs - elapsedMs) / 1000).toFixed(1)) : 0,
+            regenRatePerSecond: Number(
+              (live.finalStats.maxHp * PLAYER_RECOVERY_CONFIG.HP_REGEN_PERCENT_PER_SECOND).toFixed(2),
+            ),
+            reason: "EQUIPMENT_CHANGED",
+            timestamp: now,
+          } satisfies ServerPlayerResourceSyncDTO);
+        })
+        .catch(() => {
+          this.rejectClient(client, "EQUIP_ITEM_ERROR", "Không thể trang bị vật phẩm lúc này.");
+        });
+    });
+
+    this.onMessage(CLIENT_MESSAGE_TYPES.UNEQUIP_SLOT, (client, raw) => {
+      this.messagesReceived += 1;
+      if (!this.rateLimiter.allow(client.sessionId, CLIENT_MESSAGE_TYPES.UNEQUIP_SLOT)) {
+        this.rejectClient(client, "RATE_LIMITED", "Thao tác tháo trang bị quá nhanh.");
+        return;
+      }
+      const parsed = this.validator.validateUnequipSlot(raw);
+      if (!parsed.ok) {
+        this.rejectClient(client, parsed.code, parsed.message);
+        return;
+      }
+      const actor = this.simulation.players.get(client.sessionId);
+      if (!actor || !actor.authenticated) {
+        this.rejectClient(client, "AUTH_REQUIRED", "Cần đăng nhập nhân vật để tháo trang bị.");
+        return;
+      }
+      if (actor.isDead) {
+        this.rejectClient(client, "PLAYER_DEAD", "Không thể tháo trang bị khi đang tử trận.");
+        return;
+      }
+
+      const charId = actor.characterId;
+      const ctx = createRealtimeTrustedContext(
+        "COLYSEUS_WORLD_ROOM",
+        this.roomId,
+        `unequip_${charId.slice(0, 8)}_${Date.now()}`,
+      );
+      let outcome: Awaited<ReturnType<AuthoritativeGameplaySink["unequipSlotInTx"]>> | null = null;
+      void this.persistenceQueue
+        .enqueueAndWait(charId, {
+          eventId: ctx.eventId,
+          label: `UNEQUIP_SLOT(${parsed.data.slot})`,
+          execute: async () => {
+            outcome = await this.sink.unequipSlotInTx(ctx, {
+              characterId: charId,
+              slot: parsed.data.slot,
+            });
+          },
+        })
+        .then(() => {
+          const res = outcome;
+          if (!res) return;
+          if (!res.ok) {
+            this.rejectClient(client, res.code, res.message);
+            return;
+          }
+          const live = this.simulation.players.get(client.sessionId);
+          if (!live || live.characterId !== charId) return;
+
+          const now = Date.now();
+          live.baseStats = res.baseStats;
+          live.finalStats = res.finalStats;
+          live.equippedItemIds = [...res.equippedItemIds];
+          live.equippedSlots = res.equippedSlots;
+          live.hp = Math.min(live.hp, res.finalStats.maxHp);
+          live.mp = Math.min(live.mp, res.finalStats.maxMp);
+          live.lastSyncedHp = Math.round(live.hp);
+          live.lastSyncedMp = Math.floor(live.mp);
+          live.lastResourceSyncAt = now;
+          this.syncWorldStateToSchema();
+          this.syncPartyStatesFromSimulation();
+
+          client.send(SERVER_EVENT_TYPES.CHARACTER_PROGRESSION_SYNC, {
+            characterId: charId,
+            baseStats: {
+              ...res.baseStats,
+              currentHp: Math.round(live.hp),
+              currentMp: Math.floor(live.mp),
+            },
+            finalStats: res.finalStats,
+            progression: res.progression,
+            inventory: res.inventory,
+            equipment: res.equipment,
+            gold: res.gold,
+            reason: "EQUIPMENT_CHANGED",
+            timestamp: now,
+          } satisfies ServerCharacterProgressionSyncDTO);
+
+          const oocDelayMs = PLAYER_RECOVERY_CONFIG.HP_REGEN_OOC_DELAY_SECONDS * 1000;
+          const elapsedMs = live.lastCombatAt > 0 ? Math.max(0, now - live.lastCombatAt) : oocDelayMs;
+          const inCombat = live.lastCombatAt > 0 && elapsedMs < oocDelayMs;
+
+          client.send(SERVER_EVENT_TYPES.PLAYER_RESOURCE_SYNC, {
+            characterId: charId,
+            hp: Math.round(live.hp),
+            maxHp: live.finalStats.maxHp,
+            mp: Math.floor(live.mp),
+            maxMp: live.finalStats.maxMp,
+            isDead: live.isDead,
+            isRegeneratingHp: live.isRegeneratingHp,
+            inCombat,
+            oocSecondsRemaining: inCombat ? Number(((oocDelayMs - elapsedMs) / 1000).toFixed(1)) : 0,
+            regenRatePerSecond: Number(
+              (live.finalStats.maxHp * PLAYER_RECOVERY_CONFIG.HP_REGEN_PERCENT_PER_SECOND).toFixed(2),
+            ),
+            reason: "EQUIPMENT_CHANGED",
+            timestamp: now,
+          } satisfies ServerPlayerResourceSyncDTO);
+        })
+        .catch(() => {
+          this.rejectClient(client, "UNEQUIP_SLOT_ERROR", "Không thể tháo trang bị lúc này.");
         });
     });
 

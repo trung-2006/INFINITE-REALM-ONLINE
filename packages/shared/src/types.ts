@@ -812,6 +812,7 @@ export type PlayerResourceSyncReasonDTO =
   | "CONSUMABLE_USED"
   | "RESPAWN"
   | "ATTRIBUTE_ALLOCATED"
+  | "EQUIPMENT_CHANGED"
   | "CHARACTER_STATE_SYNC";
 
 export interface ServerPlayerResourceSyncDTO {
@@ -842,6 +843,7 @@ export type CharacterProgressionSyncReasonDTO =
   | "INITIAL_JOIN"
   | "ATTRIBUTE_ALLOCATED"
   | "CONSUMABLE_USED"
+  | "EQUIPMENT_CHANGED"
   | "LEVEL_UP"
   | "CHARACTER_STATE_SYNC";
 
@@ -851,8 +853,18 @@ export interface ServerCharacterProgressionSyncDTO {
   readonly finalStats: ComputedFinalStatsDTO;
   readonly progression: PersistedProgressionDTO;
   readonly inventory?: PersistedInventoryDTO;
+  readonly equipment?: readonly PersistedEquipmentEntryDTO[];
   readonly gold?: number;
   readonly allocatedAttribute?: AllocatableAttributeKeyDTO;
   readonly reason: CharacterProgressionSyncReasonDTO;
   readonly timestamp: number;
+}
+
+export interface ClientEquipItemPayload {
+  readonly itemId: string;
+  readonly slot?: EquipmentSlotDTO;
+}
+
+export interface ClientUnequipSlotPayload {
+  readonly slot: EquipmentSlotDTO;
 }

@@ -68,6 +68,9 @@ export const CLIENT_MESSAGE_TYPES = {
   // Task 020-D-PRE — Server-Authoritative Consumables & Attribute Allocation
   USE_CONSUMABLE: "use_consumable",
   ALLOCATE_ATTRIBUTE: "allocate_attribute",
+  // Task 020-D-PRE-HF3 — Server-Authoritative Online Equipment
+  EQUIP_ITEM: "equip_item",
+  UNEQUIP_SLOT: "unequip_slot",
 } as const;
 
 export const SERVER_EVENT_TYPES = {

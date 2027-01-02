@@ -157,3 +157,38 @@
 - **Guided HUD E2E (`verify-task020d-browser.mjs`):** **8/8 PASS** (`avg=61.7 FPS`, `0` console/page errors).
 - **Task 014-A Security (`verify-task014a-security.mjs`):** **12/14 PASS** — legacy `#06` and `#13` fail with `400` because Task 014-A sent `{ slotIndex: 0 }` without the now-required `requestId` on `/inventory/use`; all authority, concurrency, rollback, and anti-self-heal checks pass.
 - **Build & Typecheck (`5/5` workspaces):** **PASS**.
+
+---
+
+## 9. Task 020-D-PRE-HF3 — Online Equipment Authority Fix
+
+- **Baseline:** `9af4afdf375a5e6a62a5af97c32c5cf1f9342abc`
+- **Mục tiêu:** Khóa REST `equipItem` / `unequipSlot` khi nhân vật đang ONLINE (`409 CHARACTER_ONLINE_REALTIME_REQUIRED`), định tuyến toàn bộ thao tác trang bị/tháo trang bị ONLINE qua Colyseus `WorldRoom` (`EQUIP_ITEM` / `UNEQUIP_SLOT`) đồng bộ PostgreSQL + `SimPlayer` RAM + private sync, và hoàn thiện Task 014-A `14/14 PASS`.
+
+### Các thay đổi chính
+
+1. **REST Authority Guard (`apps/api/src/services/PlayerSaveService.ts`):**
+   - Bổ sung `await this.assertNotOnlineInRealtime(characterId, tx)` trong cả `equipItem()` và `unequipSlot()` sau khi khóa `Character` row (`FOR UPDATE`).
+   - Khi nhân vật ONLINE: trả `409 CHARACTER_ONLINE_REALTIME_REQUIRED`, giữ nguyên DB Equipment/Inventory/Stats.
+   - Khi nhân vật OFFLINE: REST `equip` / `unequip` hoạt động bình thường với đầy đủ kiểm tra ownership, level, slot và inventory.
+2. **Authoritative Colyseus Equipment (`packages/shared`, `apps/realtime`):**
+   - `packages/shared/src/constants.ts`, `types.ts`: bổ sung `CLIENT_MESSAGE_TYPES.EQUIP_ITEM` / `UNEQUIP_SLOT`, `ClientEquipItemPayload`, `ClientUnequipSlotPayload`, `equipment` trên `ServerCharacterProgressionSyncDTO` và reason `EQUIPMENT_CHANGED`.
+   - `apps/realtime/src/validation/InputValidator.ts`, `RateLimiter.ts`: validate schema strict (chặn field giả như `characterId`), giới hạn 10 req / 5s.
+   - `apps/realtime/src/persistence/AuthoritativeGameplaySink.ts`: bổ sung `equipItemInTx()` và `unequipSlotInTx()` dùng `lockCharacter` (`FOR UPDATE`), `SHARED_ITEM_BY_ID`, kiểm tra level/slot/inventory, swap đồ cũ atomically qua `planMultiItemInventoryPlacement`, tính lại `finalStats`.
+   - `apps/realtime/src/rooms/WorldRoom.ts`: xử lý `EQUIP_ITEM` và `UNEQUIP_SLOT` qua `persistenceQueue.enqueueAndWait`, cập nhật `SimPlayer` (`equippedItemIds`, `equippedSlots`, `baseStats`, `finalStats`, clamp `hp`/`mp`), broadcast `WorldState` (3D gear visual), và gửi private `CHARACTER_PROGRESSION_SYNC` + `PLAYER_RESOURCE_SYNC` chỉ cho client sở hữu.
+3. **Web Client Routing (`apps/web/src/game/network/RealtimeClient.ts`, `GameEngine.ts`):**
+   - `equipFromInventorySlot`, `equipItemById`, `unequipSlot` khi `onlineSessionExpected` gửi trực tiếp qua `RealtimeClient.sendEquipItem()` / `sendUnequipSlot()` (0 REST `/equipment/` calls khi ONLINE).
+   - `onCharacterProgressionSync` hydrate `equipmentManager` từ `sync.equipment`.
+4. **Task 014-A Regression (`scripts/verify-task014a-security.mjs`):**
+   - Bổ sung `requestId` hợp lệ cho `#06` và `#13`, không nới lỏng validation.
+
+### Kết quả kiểm thử HF3 & Regression
+
+- **HF3 Verification (`scripts/verify-task020d-pre-hf3.mjs`):** **8/8 PASS** (`HF3-1`..`HF3-8`: ONLINE REST 409, Colyseus equip/unequip DB+RAM sync `attackDamage 25->33->25`, OFFLINE REST 200, forged item/slot/field/cross-owner rejected, 2-client private isolation, 10 concurrent ops item count=1, reconnect + SIGKILL restart, Chrome GPU E2E `0` console/page errors & `0` REST `/equipment` calls; `docs/evidence/task020d-pre/hf3_online_equipment_e2e.png`).
+- **Task 014-A Security (`scripts/verify-task014a-security.mjs`):** **14/14 PASS**.
+- **Task 020-D-PRE Unit (`scripts/verify-task020d-pre-unit.mjs`):** **12/12 PASS**.
+- **Task 020-D-PRE-HF1 (`scripts/verify-task020d-pre-hf1.mjs`):** **7/7 PASS** (`50.0 FPS` 1C / `27.1 FPS` 2C 60s Intel UHD).
+- **Task 020-D-PRE-HF2 (`scripts/verify-task020d-pre-hf2.mjs`):** **4/4 PASS**.
+- **Task 020-D-PRE Browser E2E (`scripts/verify-task020d-pre-browser.mjs`):** **5/5 PASS**.
+- **Task 020-D Guided HUD Browser E2E (`scripts/verify-task020d-browser.mjs`):** **8/8 PASS** (`50.2 FPS` Intel UHD, 0 errors).
+- **Build & Typecheck (`5/5` workspaces):** **PASS**.

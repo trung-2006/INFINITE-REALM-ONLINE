@@ -668,6 +668,9 @@ export class GameEngine {
             sync.gold ?? this.inventoryManager.getInventorySnapshot().gold,
           );
         }
+        if (sync.equipment) {
+          this.equipmentManager.hydrate(sync.equipment);
+        }
         this.playerHealth.hydrate(sync.baseStats.currentHp, sync.finalStats.maxHp);
         this.skillManager.mp.setCurrentMp(sync.baseStats.currentMp);
         this.callbacks.onProgressionChange?.(this.progressionManager.getSnapshot());
@@ -2192,6 +2195,16 @@ export class GameEngine {
     if (this.isDisposed) {
       return false;
     }
+    if (this.onlineSessionExpected) {
+      if (!this.realtimeClient.isOnline() || this.playerHealth.isDead()) {
+        return false;
+      }
+      const slotItem = this.inventoryManager.getInventorySnapshot().slots[slotIndex]?.item;
+      if (!slotItem) {
+        return false;
+      }
+      return this.realtimeClient.sendEquipItem(slotItem.id);
+    }
     const result = this.equipmentManager.equipFromInventorySlot(
       slotIndex,
       this.playerHealth.isDead(),
@@ -2219,6 +2232,12 @@ export class GameEngine {
     if (this.isDisposed) {
       return false;
     }
+    if (this.onlineSessionExpected) {
+      if (!this.realtimeClient.isOnline() || this.playerHealth.isDead()) {
+        return false;
+      }
+      return this.realtimeClient.sendEquipItem(itemId, slot);
+    }
     const result = this.equipmentManager.equipItem(itemId, slot, this.playerHealth.isDead());
     if (result.ok) {
       this.combatManager.pushSystemEvent(result.message);
@@ -2242,6 +2261,12 @@ export class GameEngine {
   public unequipSlot(slot: EquipmentSlotType): boolean {
     if (this.isDisposed) {
       return false;
+    }
+    if (this.onlineSessionExpected) {
+      if (!this.realtimeClient.isOnline() || this.playerHealth.isDead()) {
+        return false;
+      }
+      return this.realtimeClient.sendUnequipSlot(slot);
     }
     const result = this.equipmentManager.unequipItem(slot, this.playerHealth.isDead());
     if (result.ok) {
