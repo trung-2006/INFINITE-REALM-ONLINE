@@ -1,0 +1,34 @@
+{
+  "passed": 4,
+  "failed": 0,
+  "results": [
+    {
+      "id": "HF4-1",
+      "name": "Attack Validation Order (Wrong Facing/Range/Locked Skill = 0 MP/CD Lost)",
+      "status": "PASS",
+      "ms": 2,
+      "detail": "locked/wrong-facing/out-of-range preserved 100% MP & 0 CD; valid hit=15"
+    },
+    {
+      "id": "HF4-2",
+      "name": "Strict Parry Validation (Required Telegraph ID, AoE Zone, Anti-Spam)",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "missing/fake/out-of-zone rejected; valid parry reduced mult 1.6->0.8 & blocked replay"
+    },
+    {
+      "id": "HF4-3",
+      "name": "Global Floor Clear Locking (Concurrent Rooms + Empty Rewards)",
+      "status": "PASS",
+      "ms": 302,
+      "detail": "concurrent wins=1/2, rewarded=1/2, empty-reward-list still unlocked floor2=true"
+    },
+    {
+      "id": "HF4-4",
+      "name": "Real 2-Browser Chrome GPU Boss Combat (HP Drop + UI Parry + Restart Lock + 60s Bench)",
+      "status": "PASS",
+      "ms": 117487,
+      "detail": "2-Browser Boss HP 13466->13465(A)/13465(B), UI Parry Stagger=1, 60s GPU(ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)) avg=21.6 FPS, 0 errors"
+    }
+  ]
+}

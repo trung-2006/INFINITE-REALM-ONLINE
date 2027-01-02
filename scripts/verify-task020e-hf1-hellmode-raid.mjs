@@ -348,8 +348,9 @@ async function main() {
     // Step until telegraph spawns, then parry 3 times to stagger Boss
     raidSim.step("raid_combat_01", 3.5);
     assert.ok(raid.activeTelegraphs.length >= 1, "Boss telegraph should spawn");
+    const telId = raid.activeTelegraphs[0].id;
     for (let i = 0; i < 3; i++) {
-      const parried = raidSim.triggerParryOrCounter("raid_combat_01", players[i % 10]);
+      const parried = raidSim.triggerParryOrCounter("raid_combat_01", players[i % 10], telId);
       if (i < 2) assert.equal(parried.staggered, false);
       else assert.equal(parried.staggered, true);
     }

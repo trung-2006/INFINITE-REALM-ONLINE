@@ -105,6 +105,7 @@ function makeSimPlayer(id, overrides = {}) {
     lastResourceSyncAt: 0,
     attackCooldownRemaining: 0,
     skillCooldowns: { 1: 0, 2: 0, 3: 0, 4: 0 },
+    unlockedSkillIds: ["skill_crescent_slash"],
     mapId: "floor_01_tower_labyrinth",
     zoneId: overrides.zoneId ?? "LABYRINTH_BOSS_CHAMBER",
     checkpointTimer: 0,

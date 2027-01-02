@@ -1,4 +1,7 @@
-import { FLOOR_01_LABYRINTH_OVERWORLD_PORTAL } from "@infinite-realm/shared";
+import {
+  FLOOR_01_LABYRINTH_OVERWORLD_PORTAL,
+  resolveLabyrinthZoneAt,
+} from "@infinite-realm/shared";
 import { useGameStore } from "../stores/useGameStore";
 
 /**
@@ -14,6 +17,9 @@ export function LabyrinthRaidPanel() {
   const requestRaidCommand = useGameStore((s) => s.requestRaidCommand);
 
   const inLabyrinth = Boolean(labyrinthState?.inLabyrinth);
+  const currentLabyrinthZone = inLabyrinth
+    ? resolveLabyrinthZoneAt(playerPos.x, playerPos.z)
+    : (labyrinthState?.zoneId ?? "LABYRINTH_ENTRY_HALL");
   const distToPortal = Math.hypot(
     playerPos.x - FLOOR_01_LABYRINTH_OVERWORLD_PORTAL.x,
     playerPos.z - FLOOR_01_LABYRINTH_OVERWORLD_PORTAL.z,
@@ -67,7 +73,7 @@ export function LabyrinthRaidPanel() {
             <div>
               <div className="font-bold tracking-wide text-amber-300">FLOOR 1 TOWER LABYRINTH</div>
               <div data-testid="labyrinth-zone-label" className="text-[10px] text-slate-400">
-                Zone: {labyrinthState?.zoneId ?? "LABYRINTH_ENTRY"}
+                Zone: {currentLabyrinthZone}
               </div>
             </div>
             <button
@@ -163,7 +169,7 @@ export function LabyrinthRaidPanel() {
                 >
                   Leave
                 </button>
-                {labyrinthState?.zoneId === "LABYRINTH_BOSS_CHAMBER" && raidState.state === "ACTIVE" && (
+                {currentLabyrinthZone === "LABYRINTH_BOSS_CHAMBER" && raidState.state === "ACTIVE" && (
                   <button
                     type="button"
                     data-testid="raid-strike-btn"

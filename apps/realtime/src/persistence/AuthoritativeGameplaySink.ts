@@ -3069,7 +3069,8 @@ export class AuthoritativeGameplaySink {
   }
 
   /**
-   * Task 020-E-HF2: Authoritative, idempotent persistence for Floor Boss Raid Clear & Floor 2 Unlock.
+   * Task 020-E-HF4: Global, PostgreSQL row-locked, idempotent persistence for Floor Boss Raid Clear & Floor 2 Unlock.
+   * Only ONE Raid across all WorldRooms can win the global clear for a floor.
    */
   public async persistFloorBossRaidClearInTx(
     ctx: RealtimeTrustedContext,
@@ -3079,18 +3080,66 @@ export class AuthoritativeGameplaySink {
       readonly bossId: string;
       readonly expGained: number;
       readonly goldGained: number;
-      readonly clearedByCharacterId: string;
+      readonly clearedByCharacterId: string | null;
       readonly participantCharacterIds: readonly string[];
     },
   ): Promise<{
+    readonly wonGlobalClear: boolean;
     readonly floorProgression: ServerFloorProgressionSyncDTO;
     readonly newlyRewardedCharacterIds: readonly string[];
   }> {
     assertRealtimeTrustedContext(ctx);
     return prisma.$transaction(async (tx) => {
       const now = new Date();
-      const newlyRewarded: string[] = [];
+      // Ensure row exists, then lock it with FOR UPDATE so concurrent WorldRooms serialize cleanly
+      await tx.$executeRaw`
+        INSERT INTO floor_progressions (id, floor_id, cleared, floor_2_unlocked, created_at, updated_at)
+        VALUES (gen_random_uuid(), ${input.floorId}, false, false, NOW(), NOW())
+        ON CONFLICT (floor_id) DO NOTHING
+      `;
+      const lockedRows = await tx.$queryRaw<
+        Array<{
+          floor_id: string;
+          cleared: boolean;
+          floor_2_unlocked: boolean;
+          cleared_at: Date | null;
+          cleared_by_character_id: string | null;
+          raid_instance_id: string | null;
+        }>
+      >`
+        SELECT floor_id, cleared, floor_2_unlocked, cleared_at, cleared_by_character_id::text, raid_instance_id
+        FROM floor_progressions
+        WHERE floor_id = ${input.floorId}
+        FOR UPDATE
+      `;
+      const lockedFloor = lockedRows[0];
+      if (lockedFloor?.cleared) {
+        return {
+          wonGlobalClear: false,
+          floorProgression: {
+            floorId: lockedFloor.floor_id,
+            cleared: true,
+            floor2Unlocked: lockedFloor.floor_2_unlocked,
+            clearedAt: lockedFloor.cleared_at ? lockedFloor.cleared_at.toISOString() : null,
+            clearedByCharacterId: lockedFloor.cleared_by_character_id,
+            raidInstanceId: lockedFloor.raid_instance_id,
+          },
+          newlyRewardedCharacterIds: [],
+        };
+      }
 
+      const floorRow = await tx.floorProgression.update({
+        where: { floorId: input.floorId },
+        data: {
+          cleared: true,
+          clearedAt: now,
+          clearedByCharacterId: input.clearedByCharacterId,
+          raidInstanceId: input.raidInstanceId,
+          floor2Unlocked: true,
+        },
+      });
+
+      const newlyRewarded: string[] = [];
       for (const charId of new Set(input.participantCharacterIds)) {
         const existing = await tx.floorBossRaidCompletion.findUnique({
           where: {
@@ -3138,31 +3187,8 @@ export class AuthoritativeGameplaySink {
         newlyRewarded.push(charId);
       }
 
-      const existingFloor = await tx.floorProgression.findUnique({
-        where: { floorId: input.floorId },
-      });
-      const floorRow = existingFloor?.cleared
-        ? existingFloor
-        : await tx.floorProgression.upsert({
-            where: { floorId: input.floorId },
-            update: {
-              cleared: true,
-              clearedAt: now,
-              clearedByCharacterId: input.clearedByCharacterId,
-              raidInstanceId: input.raidInstanceId,
-              floor2Unlocked: true,
-            },
-            create: {
-              floorId: input.floorId,
-              cleared: true,
-              clearedAt: now,
-              clearedByCharacterId: input.clearedByCharacterId,
-              raidInstanceId: input.raidInstanceId,
-              floor2Unlocked: true,
-            },
-          });
-
       return {
+        wonGlobalClear: true,
         floorProgression: {
           floorId: floorRow.floorId,
           cleared: floorRow.cleared,

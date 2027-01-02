@@ -81,6 +81,41 @@ Kiểm chứng toàn bộ hành trình chơi MMORPG xuyên suốt tại **Floor 
 - **Task 020-D-PRE-HF2 / HF3+HF4:** **4/4 PASS** / **8/8 PASS**.
 - **Build & Typecheck (`5/5` workspaces):** **PASS**.
 
+---
+
+## 9. Task 020-E-HF4 — Global Floor Raid Integrity & Real Boss Combat
+
+- **Baseline:** `fdfad0b805c711f100ad7d2cd56a01b1f3fd2382`
+- **Trạng thái:** **Chờ nghiệm thu**
+
+### Các vấn đề đã khắc phục
+
+1. **Attack Validation Order & `unlockedSkillIds` ([FloorBossRaidSimulation.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/simulation/FloorBossRaidSimulation.ts), [SimEntities.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/simulation/SimEntities.ts), [GameSimulation.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/simulation/GameSimulation.ts)):**
+   - Kiểm tra toàn bộ điều kiện (participant, sống, `LABYRINTH_BOSS_CHAMBER`, `unlockedSkillIds` từ DB, level, MP, cooldown, khoảng cách, hướng nhìn `rotY`) **trước** khi trừ MP, đặt cooldown hoặc gây sát thương.
+   - Đánh sai hướng, ngoài tầm hoặc skill chưa mở khóa giữ nguyên 100% MP và cooldown.
+2. **Strict Parry Validation (`triggerParryOrCounter`):**
+   - Bắt buộc client gửi đúng `telegraphId` (`TELEGRAPH_ID_REQUIRED`); từ chối ID giả/hết hạn (`NO_PARRYABLE_TELEGRAPH`) và vị trí ngoài vùng AoE telegraph (`PARRY_OUT_OF_TELEGRAPH_ZONE`).
+   - Giữ cơ chế 1-parry-per-telegraph (`ALREADY_PARRIED_TELEGRAPH`) và giảm 50% sát thương thực tế của đòn Telegraph.
+3. **Global Floor Clear PostgreSQL Locking ([AuthoritativeGameplaySink.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/persistence/AuthoritativeGameplaySink.ts), [WorldRoom.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/rooms/WorldRoom.ts)):**
+   - Dùng `INSERT ... ON CONFLICT DO NOTHING` + `SELECT ... FOR UPDATE` trên `floor_progressions` **trước** khi cấp bất kỳ EXP/Gold/Completion nào.
+   - Chỉ một Raid thắng quyền Clear toàn máy chủ (`wonGlobalClear = true`); Raid thứ hai không cấp thưởng (`newlyRewardedCharacterIds = []`).
+   - Tách Global Floor Clear khỏi danh sách reward: nếu Boss bị đánh bại mà `participantCharacterIds = []`, vẫn lưu `cleared = true` và mở `floor_2_unlocked = true`.
+   - Đồng bộ `FLOOR_PROGRESSION_SYNC` và kết thúc Raid (`DEFEATED`) tới mọi `WorldRoom` đang hoạt động.
+4. **Fail-Closed Startup Hydration & Live UI Zone Sync ([WorldRoom.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/rooms/WorldRoom.ts), [LabyrinthRaidPanel.tsx](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/web/src/components/LabyrinthRaidPanel.tsx)):**
+   - `WorldRoom.onJoin()` chờ `floorProgressionInitPromise`; nếu PostgreSQL lỗi -> Fail Closed (`503 FLOOR_PROGRESSION_UNAVAILABLE`) và chặn `LABYRINTH_ENTER`/`RAID_*` (`FLOOR_PROGRESSION_NOT_READY`).
+   - Sửa `LabyrinthRaidPanel.tsx` dùng `resolveLabyrinthZoneAt(playerPos.x, playerPos.z)` để cập nhật zone & nút `Strike Boss` ngay khi người chơi bước vào `LABYRINTH_BOSS_CHAMBER`.
+
+### Kết quả kiểm thử HF4 & Benchmark 60s
+
+- **HF4 Suite (`scripts/verify-task020e-hf4-global-raid.mjs`):** **4/4 PASS** ([hf4_results.json](file:///C:/Projects/INFINITE-REALM-ONLINE/docs/evidence/task020e/hf4_results.json), [hf4_perf_60s.json](file:///C:/Projects/INFINITE-REALM-ONLINE/docs/evidence/task020e/hf4_perf_60s.json), `hf4_real_boss_combat.png`, `hf4_real_boss_parry.png`):
+  - `HF4-1`: Sai hướng / ngoài tầm / skill chưa mở khóa -> 0 MP & 0 cooldown bị mất.
+  - `HF4-2`: Thiếu/giả `telegraphId` & ngoài vùng AoE bị từ chối; Parry hợp lệ giảm mult `1.6->0.8` và chặn replay.
+  - `HF4-3`: 2 WorldRoom concurrent clear -> strictly `1/2` thắng & `1/2` nhận thưởng; empty reward list vẫn mở `floor2Unlocked = true`.
+  - `HF4-4`: 2 Chrome GPU thật đi bộ qua Labyrinth vào Boss Chamber, bấm **Strike Boss** (`Boss HP 13466 -> 13465` trên cả 2 Client), bấm **Parry** (`Stagger: 1/3`), `0` console/page errors.
+- **Benchmark Chrome 60 giây (`hf4_perf_60s.json`):** `ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)` — **21.6 FPS avg** (khi chạy song song 2 Chrome GPU headless + API + Realtime + Vite dev trên cùng iGPU).
+- **Regression:** **HF3 6/6 PASS**, **HF2 6/6 PASS**, **HF1 8/8 PASS**, **Build & Typecheck 5/5 PASS**.
+- **Giới hạn còn lại:** `verify-task020e-vertical-slice.mjs` (viết trước HF1) chưa cập nhật chiến thuật cho Hell Mode `PACK_HUNTER` + Level Gap.
+
 ### Phần nền tảng / giới hạn còn lại
 
 - `FloorBossRaidSimulation` và `FLOOR_01_LABYRINTH_ZONES` đã hoàn chỉnh ở tầng shared + realtime simulation + test; phần 3D Babylon Tower Labyrinth mesh/portal & UI Raid Lobby 10 người chưa dựng thành scene riêng trong HF1.
@@ -122,6 +157,41 @@ Kiểm chứng toàn bộ hành trình chơi MMORPG xuyên suốt tại **Floor 
 - **Task 020-D-PRE Unit (`scripts/verify-task020d-pre-unit.mjs`):** **12/12 PASS**.
 - **Task 020-D-PRE-HF2 / HF3+HF4:** **4/4 PASS** / **8/8 PASS**.
 - **Build & Typecheck (`5/5` workspaces):** **PASS**.
+
+---
+
+## 9. Task 020-E-HF4 — Global Floor Raid Integrity & Real Boss Combat
+
+- **Baseline:** `fdfad0b805c711f100ad7d2cd56a01b1f3fd2382`
+- **Trạng thái:** **Chờ nghiệm thu**
+
+### Các vấn đề đã khắc phục
+
+1. **Attack Validation Order & `unlockedSkillIds` ([FloorBossRaidSimulation.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/simulation/FloorBossRaidSimulation.ts), [SimEntities.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/simulation/SimEntities.ts), [GameSimulation.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/simulation/GameSimulation.ts)):**
+   - Kiểm tra toàn bộ điều kiện (participant, sống, `LABYRINTH_BOSS_CHAMBER`, `unlockedSkillIds` từ DB, level, MP, cooldown, khoảng cách, hướng nhìn `rotY`) **trước** khi trừ MP, đặt cooldown hoặc gây sát thương.
+   - Đánh sai hướng, ngoài tầm hoặc skill chưa mở khóa giữ nguyên 100% MP và cooldown.
+2. **Strict Parry Validation (`triggerParryOrCounter`):**
+   - Bắt buộc client gửi đúng `telegraphId` (`TELEGRAPH_ID_REQUIRED`); từ chối ID giả/hết hạn (`NO_PARRYABLE_TELEGRAPH`) và vị trí ngoài vùng AoE telegraph (`PARRY_OUT_OF_TELEGRAPH_ZONE`).
+   - Giữ cơ chế 1-parry-per-telegraph (`ALREADY_PARRIED_TELEGRAPH`) và giảm 50% sát thương thực tế của đòn Telegraph.
+3. **Global Floor Clear PostgreSQL Locking ([AuthoritativeGameplaySink.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/persistence/AuthoritativeGameplaySink.ts), [WorldRoom.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/rooms/WorldRoom.ts)):**
+   - Dùng `INSERT ... ON CONFLICT DO NOTHING` + `SELECT ... FOR UPDATE` trên `floor_progressions` **trước** khi cấp bất kỳ EXP/Gold/Completion nào.
+   - Chỉ một Raid thắng quyền Clear toàn máy chủ (`wonGlobalClear = true`); Raid thứ hai không cấp thưởng (`newlyRewardedCharacterIds = []`).
+   - Tách Global Floor Clear khỏi danh sách reward: nếu Boss bị đánh bại mà `participantCharacterIds = []`, vẫn lưu `cleared = true` và mở `floor_2_unlocked = true`.
+   - Đồng bộ `FLOOR_PROGRESSION_SYNC` và kết thúc Raid (`DEFEATED`) tới mọi `WorldRoom` đang hoạt động.
+4. **Fail-Closed Startup Hydration & Live UI Zone Sync ([WorldRoom.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/rooms/WorldRoom.ts), [LabyrinthRaidPanel.tsx](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/web/src/components/LabyrinthRaidPanel.tsx)):**
+   - `WorldRoom.onJoin()` chờ `floorProgressionInitPromise`; nếu PostgreSQL lỗi -> Fail Closed (`503 FLOOR_PROGRESSION_UNAVAILABLE`) và chặn `LABYRINTH_ENTER`/`RAID_*` (`FLOOR_PROGRESSION_NOT_READY`).
+   - Sửa `LabyrinthRaidPanel.tsx` dùng `resolveLabyrinthZoneAt(playerPos.x, playerPos.z)` để cập nhật zone & nút `Strike Boss` ngay khi người chơi bước vào `LABYRINTH_BOSS_CHAMBER`.
+
+### Kết quả kiểm thử HF4 & Benchmark 60s
+
+- **HF4 Suite (`scripts/verify-task020e-hf4-global-raid.mjs`):** **4/4 PASS** ([hf4_results.json](file:///C:/Projects/INFINITE-REALM-ONLINE/docs/evidence/task020e/hf4_results.json), [hf4_perf_60s.json](file:///C:/Projects/INFINITE-REALM-ONLINE/docs/evidence/task020e/hf4_perf_60s.json), `hf4_real_boss_combat.png`, `hf4_real_boss_parry.png`):
+  - `HF4-1`: Sai hướng / ngoài tầm / skill chưa mở khóa -> 0 MP & 0 cooldown bị mất.
+  - `HF4-2`: Thiếu/giả `telegraphId` & ngoài vùng AoE bị từ chối; Parry hợp lệ giảm mult `1.6->0.8` và chặn replay.
+  - `HF4-3`: 2 WorldRoom concurrent clear -> strictly `1/2` thắng & `1/2` nhận thưởng; empty reward list vẫn mở `floor2Unlocked = true`.
+  - `HF4-4`: 2 Chrome GPU thật đi bộ qua Labyrinth vào Boss Chamber, bấm **Strike Boss** (`Boss HP 13466 -> 13465` trên cả 2 Client), bấm **Parry** (`Stagger: 1/3`), `0` console/page errors.
+- **Benchmark Chrome 60 giây (`hf4_perf_60s.json`):** `ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)` — **21.6 FPS avg** (khi chạy song song 2 Chrome GPU headless + API + Realtime + Vite dev trên cùng iGPU).
+- **Regression:** **HF3 6/6 PASS**, **HF2 6/6 PASS**, **HF1 8/8 PASS**, **Build & Typecheck 5/5 PASS**.
+- **Giới hạn còn lại:** `verify-task020e-vertical-slice.mjs` (viết trước HF1) chưa cập nhật chiến thuật cho Hell Mode `PACK_HUNTER` + Level Gap.
 - **Ghi chú regression `verify-task020e-vertical-slice.mjs`:** Do `HF1` đã bật Hell Mode (`PACK_HUNTER` gọi đồng đội & Level Gap damage), bot E2E cũ của `020-E` chưa điều chỉnh chiến thuật cho Hell Mode (chạy trước khi có `HF1` đạt 7/7 PASS, `avgFPS = 45.4`).
 
 ---
@@ -152,3 +222,38 @@ Kiểm chứng toàn bộ hành trình chơi MMORPG xuyên suốt tại **Floor 
 - **HF2 Suite (`scripts/verify-task020e-hf2-raid-labyrinth.mjs`):** **6/6 PASS**.
 - **HF1 Suite (`scripts/verify-task020e-hf1-hellmode-raid.mjs`):** **8/8 PASS**.
 - **Build & Typecheck (`5/5` workspaces):** **PASS**.
+
+---
+
+## 9. Task 020-E-HF4 — Global Floor Raid Integrity & Real Boss Combat
+
+- **Baseline:** `fdfad0b805c711f100ad7d2cd56a01b1f3fd2382`
+- **Trạng thái:** **Chờ nghiệm thu**
+
+### Các vấn đề đã khắc phục
+
+1. **Attack Validation Order & `unlockedSkillIds` ([FloorBossRaidSimulation.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/simulation/FloorBossRaidSimulation.ts), [SimEntities.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/simulation/SimEntities.ts), [GameSimulation.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/simulation/GameSimulation.ts)):**
+   - Kiểm tra toàn bộ điều kiện (participant, sống, `LABYRINTH_BOSS_CHAMBER`, `unlockedSkillIds` từ DB, level, MP, cooldown, khoảng cách, hướng nhìn `rotY`) **trước** khi trừ MP, đặt cooldown hoặc gây sát thương.
+   - Đánh sai hướng, ngoài tầm hoặc skill chưa mở khóa giữ nguyên 100% MP và cooldown.
+2. **Strict Parry Validation (`triggerParryOrCounter`):**
+   - Bắt buộc client gửi đúng `telegraphId` (`TELEGRAPH_ID_REQUIRED`); từ chối ID giả/hết hạn (`NO_PARRYABLE_TELEGRAPH`) và vị trí ngoài vùng AoE telegraph (`PARRY_OUT_OF_TELEGRAPH_ZONE`).
+   - Giữ cơ chế 1-parry-per-telegraph (`ALREADY_PARRIED_TELEGRAPH`) và giảm 50% sát thương thực tế của đòn Telegraph.
+3. **Global Floor Clear PostgreSQL Locking ([AuthoritativeGameplaySink.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/persistence/AuthoritativeGameplaySink.ts), [WorldRoom.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/rooms/WorldRoom.ts)):**
+   - Dùng `INSERT ... ON CONFLICT DO NOTHING` + `SELECT ... FOR UPDATE` trên `floor_progressions` **trước** khi cấp bất kỳ EXP/Gold/Completion nào.
+   - Chỉ một Raid thắng quyền Clear toàn máy chủ (`wonGlobalClear = true`); Raid thứ hai không cấp thưởng (`newlyRewardedCharacterIds = []`).
+   - Tách Global Floor Clear khỏi danh sách reward: nếu Boss bị đánh bại mà `participantCharacterIds = []`, vẫn lưu `cleared = true` và mở `floor_2_unlocked = true`.
+   - Đồng bộ `FLOOR_PROGRESSION_SYNC` và kết thúc Raid (`DEFEATED`) tới mọi `WorldRoom` đang hoạt động.
+4. **Fail-Closed Startup Hydration & Live UI Zone Sync ([WorldRoom.ts](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/realtime/src/rooms/WorldRoom.ts), [LabyrinthRaidPanel.tsx](file:///C:/Projects/INFINITE-REALM-ONLINE/apps/web/src/components/LabyrinthRaidPanel.tsx)):**
+   - `WorldRoom.onJoin()` chờ `floorProgressionInitPromise`; nếu PostgreSQL lỗi -> Fail Closed (`503 FLOOR_PROGRESSION_UNAVAILABLE`) và chặn `LABYRINTH_ENTER`/`RAID_*` (`FLOOR_PROGRESSION_NOT_READY`).
+   - Sửa `LabyrinthRaidPanel.tsx` dùng `resolveLabyrinthZoneAt(playerPos.x, playerPos.z)` để cập nhật zone & nút `Strike Boss` ngay khi người chơi bước vào `LABYRINTH_BOSS_CHAMBER`.
+
+### Kết quả kiểm thử HF4 & Benchmark 60s
+
+- **HF4 Suite (`scripts/verify-task020e-hf4-global-raid.mjs`):** **4/4 PASS** ([hf4_results.json](file:///C:/Projects/INFINITE-REALM-ONLINE/docs/evidence/task020e/hf4_results.json), [hf4_perf_60s.json](file:///C:/Projects/INFINITE-REALM-ONLINE/docs/evidence/task020e/hf4_perf_60s.json), `hf4_real_boss_combat.png`, `hf4_real_boss_parry.png`):
+  - `HF4-1`: Sai hướng / ngoài tầm / skill chưa mở khóa -> 0 MP & 0 cooldown bị mất.
+  - `HF4-2`: Thiếu/giả `telegraphId` & ngoài vùng AoE bị từ chối; Parry hợp lệ giảm mult `1.6->0.8` và chặn replay.
+  - `HF4-3`: 2 WorldRoom concurrent clear -> strictly `1/2` thắng & `1/2` nhận thưởng; empty reward list vẫn mở `floor2Unlocked = true`.
+  - `HF4-4`: 2 Chrome GPU thật đi bộ qua Labyrinth vào Boss Chamber, bấm **Strike Boss** (`Boss HP 13466 -> 13465` trên cả 2 Client), bấm **Parry** (`Stagger: 1/3`), `0` console/page errors.
+- **Benchmark Chrome 60 giây (`hf4_perf_60s.json`):** `ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)` — **21.6 FPS avg** (khi chạy song song 2 Chrome GPU headless + API + Realtime + Vite dev trên cùng iGPU).
+- **Regression:** **HF3 6/6 PASS**, **HF2 6/6 PASS**, **HF1 8/8 PASS**, **Build & Typecheck 5/5 PASS**.
+- **Giới hạn còn lại:** `verify-task020e-vertical-slice.mjs` (viết trước HF1) chưa cập nhật chiến thuật cho Hell Mode `PACK_HUNTER` + Level Gap.

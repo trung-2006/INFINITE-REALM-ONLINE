@@ -56,6 +56,7 @@ export interface SimPlayer {
   resourceRevision: number;
   attackCooldownRemaining: number;
   skillCooldowns: Record<1 | 2 | 3 | 4, number>;
+  unlockedSkillIds: string[];
   battleFocusRemaining: number;
   /** Task 020-E-HF1: Hidden Floor Boss Raid effective stat multiplier (1.0 outside Raid / at 10 players). */
   effectiveStatMultiplier: number;

@@ -45,6 +45,7 @@ export interface FloorBossRaidInstance {
   readonly activeTelegraphs: FloorBossRaidTelegraph[];
   readonly parriedTelegraphs: Map<string, Set<string>>;
   readonly contributions: Map<string, number>;
+  lastValidHitCharacterId: string | null;
   readonly participants: Map<string, SimPlayer>;
   readonly spectators: Set<string>;
   scaling: FloorBossRaidScalingResult;
@@ -95,6 +96,7 @@ export class FloorBossRaidSimulation {
       activeTelegraphs: [],
       parriedTelegraphs: new Map(),
       contributions: new Map(),
+      lastValidHitCharacterId: null,
       participants: new Map(),
       spectators: new Set(),
       scaling: initialScaling,
@@ -239,13 +241,16 @@ export class FloorBossRaidSimulation {
 
     let serverSkillMult = 1.0;
     let maxRange = 4.5;
+    let validatedSkill: (typeof SIM_SKILLS)[number] | null = null;
 
     if (skillId && skillId !== "basic_attack") {
       const skill = SIM_SKILLS.find((s) => s.id === skillId);
       if (!skill || skill.damageMultiplier <= 0) {
         return { ok: false, code: "INVALID_SKILL", message: "Kỹ năng không hợp lệ." };
       }
-      if (attacker.level < skill.unlockLevel) {
+      const hasUnlocked =
+        Array.isArray(attacker.unlockedSkillIds) && attacker.unlockedSkillIds.includes(skill.id);
+      if (!hasUnlocked || attacker.level < skill.unlockLevel) {
         return { ok: false, code: "SKILL_LOCKED", message: "Chưa mở khóa kỹ năng này." };
       }
       if ((attacker.skillCooldowns[skill.slot] ?? 0) > 0) {
@@ -258,8 +263,7 @@ export class FloorBossRaidSimulation {
       if (dist > maxRange) {
         return { ok: false, code: "OUT_OF_RANGE", message: "Boss ngoài tầm kỹ năng." };
       }
-      attacker.mp = Math.max(0, attacker.mp - skill.mpCost);
-      attacker.skillCooldowns[skill.slot] = skill.cooldownSeconds;
+      validatedSkill = skill;
       serverSkillMult = skill.damageMultiplier;
     } else {
       if (dist > maxRange) {
@@ -268,7 +272,6 @@ export class FloorBossRaidSimulation {
       if (attacker.attackCooldownRemaining > 0) {
         return { ok: false, code: "ATTACK_ON_COOLDOWN", message: "Đòn đánh đang hồi." };
       }
-      attacker.attackCooldownRemaining = 0.6;
     }
 
     if (dist > 1.5) {
@@ -278,6 +281,14 @@ export class FloorBossRaidSimulation {
       if (dot < 0.2) {
         return { ok: false, code: "WRONG_FACING", message: "Cần hướng mặt về phía Floor Boss." };
       }
+    }
+
+    // Mutate MP & Cooldown ONLY AFTER all validations pass!
+    if (validatedSkill) {
+      attacker.mp = Math.max(0, attacker.mp - validatedSkill.mpCost);
+      attacker.skillCooldowns[validatedSkill.slot] = validatedSkill.cooldownSeconds;
+    } else {
+      attacker.attackCooldownRemaining = 0.6;
     }
 
     const damage = this.applyDamageToBoss(raidId, attacker, serverSkillMult, nowMs);
@@ -296,6 +307,7 @@ export class FloorBossRaidSimulation {
     const effectiveAtk = attacker.finalStats.attackDamage * scaling.playerEffectiveStatMult * rawSkillMult * weakMult;
     const mitigated = Math.max(1, Math.round(effectiveAtk - raid.bossDef * 0.5));
 
+    raid.lastValidHitCharacterId = attacker.characterId;
     raid.contributions.set(
       attacker.characterId,
       (raid.contributions.get(attacker.characterId) ?? 0) + mitigated,
@@ -329,6 +341,9 @@ export class FloorBossRaidSimulation {
     if (!raid || raid.state !== "ACTIVE" || player.isDead || !player.authenticated) {
       return { staggered: false, staggerCount: 0, reason: "RAID_NOT_ACTIVE" };
     }
+    if (!telegraphId || typeof telegraphId !== "string") {
+      return { staggered: false, staggerCount: raid.staggerCount, reason: "TELEGRAPH_ID_REQUIRED" };
+    }
     if (player.isSpectator || !raid.participants.has(player.characterId)) {
       return { staggered: false, staggerCount: 0, reason: "NOT_RAID_PARTICIPANT" };
     }
@@ -350,10 +365,14 @@ export class FloorBossRaidSimulation {
       }
     }
     const parryableTelegraph = raid.activeTelegraphs.find(
-      (t) => t.parryable && t.remainingSeconds > 0 && (!telegraphId || t.id === telegraphId),
+      (t) => t.id === telegraphId && t.parryable && t.remainingSeconds > 0,
     );
     if (!parryableTelegraph) {
       return { staggered: false, staggerCount: raid.staggerCount, reason: "NO_PARRYABLE_TELEGRAPH" };
+    }
+    const distToTelegraph = Math.hypot(player.x - parryableTelegraph.x, player.z - parryableTelegraph.z);
+    if (distToTelegraph > parryableTelegraph.radius + 1.5) {
+      return { staggered: false, staggerCount: raid.staggerCount, reason: "PARRY_OUT_OF_TELEGRAPH_ZONE" };
     }
     let parriedSet = raid.parriedTelegraphs.get(parryableTelegraph.id);
     if (!parriedSet) {

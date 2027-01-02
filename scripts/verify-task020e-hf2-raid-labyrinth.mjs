@@ -221,8 +221,8 @@ async function main() {
 
     assert.equal(raidSim.applyDamageToBoss(raidId, outsider, 1.0), 0);
     assert.equal(raidSim.applyDamageToBoss(raidId, pOut, 1.0), 0);
-    assert.equal(raidSim.triggerParryOrCounter(raidId, outsider).reason, "NOT_RAID_PARTICIPANT");
-    assert.equal(raidSim.triggerParryOrCounter(raidId, pIn).reason, "NO_PARRYABLE_TELEGRAPH");
+    assert.equal(raidSim.triggerParryOrCounter(raidId, outsider, "any_tel").reason, "NOT_RAID_PARTICIPANT");
+    assert.equal(raidSim.triggerParryOrCounter(raidId, pIn, "any_tel").reason, "NO_PARRYABLE_TELEGRAPH");
 
     // Step until parryable telegraph spawns, then parry 3 times to trigger Weak Point
     for (let i = 0; i < 40 && raid.activeTelegraphs.length === 0; i++) {
