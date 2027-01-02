@@ -1,0 +1,55 @@
+{
+  "passed": 7,
+  "failed": 0,
+  "results": [
+    {
+      "id": "VS-01",
+      "name": "Register, Create Character via UI & Spawn at Sanctuary Plaza (0,0,-7)",
+      "status": "PASS",
+      "ms": 11007,
+      "detail": "Char=VS_A_h363 (979d1ce8), coords=X 0.0Y 0.0Z -7.0"
+    },
+    {
+      "id": "VS-02",
+      "name": "WASD + Aeliana Q1 Claim + Accept Q2/Q3/Q5 + Verify Dungeon Locked without Q6",
+      "status": "PASS",
+      "ms": 3147,
+      "detail": "Q1 CLAIMED (+50 EXP, +20 Gold), Q2/Q3/Q5 ACTIVE, Dungeon locked without Q6"
+    },
+    {
+      "id": "VS-03",
+      "name": "UI Equip (B) & Unequip (V) + Derived ATK Sync",
+      "status": "PASS",
+      "ms": 676,
+      "detail": "Equipped equip_apprentice_sword via UI -> ATK=33"
+    },
+    {
+      "id": "VS-04",
+      "name": "Outskirts Combat (Q2), Wolf Fang Loot (Q3), Gather+Discover (Q5), Potions & OOC Regen",
+      "status": "PASS",
+      "ms": 39273,
+      "detail": "Zone=OUTSKIRTS, Q2=COMPLETED, Q3=COMPLETED, Q5=COMPLETED"
+    },
+    {
+      "id": "VS-05",
+      "name": "Claim Quests, Allocate Attribute (C), Unlock & Clear Ancient Ruins (3 Waves + 3-Phase Boss) + Q6 Claim",
+      "status": "PASS",
+      "ms": 141270,
+      "detail": "Q1..Q6 all CLAIMED, Dungeon COMPLETED (bossDefeated=true), AncientFragments=5"
+    },
+    {
+      "id": "VS-06",
+      "name": "2-Client Multiplayer Visibility, Private Isolation & Dungeon Authority",
+      "status": "PASS",
+      "ms": 503,
+      "detail": "Client B isolated (0 leaks), Dungeon entry blocked (DUNGEON_LOCKED)"
+    },
+    {
+      "id": "VS-07",
+      "name": "60-Second Chrome GPU Performance Benchmark + Zero Console/Page Errors",
+      "status": "PASS",
+      "ms": 60316,
+      "detail": "60s GPU Bench avgFPS=44.3, minFPS=36, 0 console/page errors"
+    }
+  ]
+}
