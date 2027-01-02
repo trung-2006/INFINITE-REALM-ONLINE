@@ -103,3 +103,30 @@
 
 - Party Dungeon death currently marks the dead participant `FAILED` and returns them to Sanctuary Plaza after 5s while living teammates continue; if all living teammates later die or exit, the `PartyDungeonSession` transitions to `FAILED` (`ALL_PARTICIPANTS_DEFEATED`). Spectator mode inside the Boss Chamber is not part of Task 020-D-PRE.
 - OOC HP regeneration persists to PostgreSQL on throttled 4s milestones and upon reaching `maxHp` (as well as disconnect/zone transfer) rather than issuing SQL writes every 20 Hz tick.
+
+
+---
+
+## 5. Task 020-D-PRE-HF1 — Resource Transaction Consistency & Request Idempotency
+
+### 5.1. Root Causes Fixed in HF1
+1. **Potion vs Combat/Skill/Regen Race (`WorldRoom.ts`):** `useConsumableInTx()` awaited PostgreSQL while `SimPlayer` continued ticking at 20 Hz, then unconditionally overwrote `live.hp = res.hp` and `live.mp = res.mp` — erasing incoming damage, refunding skill MP, or reviving a player who died mid-transaction. Fixed with monotonic `SimPlayer.resourceRevision` + delta-based merge (`live.hp + res.healedHp`, `live.mp + res.restoredMp`) and post-race PostgreSQL checkpoint sync when concurrent mutations occurred.
+2. **REST vs Realtime Split-Brain (`PlayerSaveService.ts`, `WorldRoom.ts`):** REST endpoints (`/attributes/allocate`, `/inventory/use`, `/inventory/remove`, `/equipment/equip`, `/equipment/unequip`) could mutate PostgreSQL while the character was active in Colyseus `WorldRoom`. Added PostgreSQL online lease (`characters.online_room_id`, `characters.online_lease_expires_at`, 30s TTL renewed every 10s, released on clean leave) — REST mutations now reject with `409 CHARACTER_ONLINE_REALTIME_REQUIRED` while online and remain functional when offline.
+3. **Potion Replay Vulnerability (`AuthoritativeGameplaySink.ts`, `InputValidator.ts`, `RealtimeClient.ts`):** Added client-generated `requestId` (`8–64` chars, strictly validated) backed by PostgreSQL table `consumable_use_requests` (`UNIQUE(character_id, request_id)`, 24h TTL pruned on commit). Replaying the same `requestId` (even 10x or after Realtime `SIGKILL` restart) returns the committed result without consuming another potion or healing again; failed TXs (`HP_ALREADY_FULL`, `PLAYER_DEAD`) never burn the `requestId`.
+
+### 5.2. HF1 Verification Results (`scripts/verify-task020d-pre-hf1.mjs`)
+- **7 / 7 PASS (`docs/evidence/task020d-pre/hf1_results.json`, `hf1_perf_60s.json`):**
+  - `7.A-1` Health Potion (+50 HP) vs Forest Wolf damage during 450ms PG TX → `dmgTaken=10`, `finalHP=80 === PG=80` (damage preserved).
+  - `7.A-2` Mana Potion (+40 MP) vs Skill 1 (-15 MP) during 450ms PG TX → `potSync.mp=63`, `PG.mp=63` (15 MP cost NOT refunded).
+  - `7.A-3` Health Potion (+50 HP) vs active OOC HP Regen during 450ms PG TX → `pre=32 -> post=84`.
+  - `7.B` ONLINE REST allocate/potion → `409 CHARACTER_ONLINE_REALTIME_REQUIRED`; OFFLINE REST allocate → `200`, reconnect syncs `attributePoints=3`.
+  - `7.C` Same `requestId` 2x, 10x, and after `SIGKILL` server restart → strictly 1 potion consumed (`qty=2`); 2nd distinct `requestId` consumes 2nd potion (`qty=1`); failed `HP_ALREADY_FULL` does NOT burn `requestId`.
+  - `7.E` Real Forest Wolf fatal hit → immediate disconnect → PG `currentHp=0`, `died_at` persisted → reconnect mid-countdown stays `DEAD` (`4.5s` left) → auto-respawn `(0, 0, -7)` `HP=100`, `died_at=null`.
+  - `8.PERF` 30s Warm-Up + 60s continuous Chrome GPU sampling (`ANGLE Intel UHD Graphics D3D11`, `0` console/page errors):
+    - **1-Client (59s):** `avg = 37.2 FPS`, `min = 28 FPS`, `p10 = 31 FPS`, `p50 = 36 FPS`, `heap = 294.9 MB`
+    - **2-Client (58s):** `avg = 22.9 FPS`, `min = 11 FPS`, `p10 = 19 FPS`, `p50 = 26 FPS`, `heap = 224.3 MB`
+- **Post-HF1 Regression & 020-D-PRE Suites:**
+  - `verify-task020d-pre-unit.mjs`: **12/12 PASS**
+  - `verify-task020d-pre-browser.mjs`: **5/5 PASS**
+  - Full Regression (`012/013`, `014-A`, `015-A`, `019-I-HF`, `020-B`, `020-C`, `020-C-HF`, `020-D Unit/Browser`): **100% PASS**
+  - `npm run typecheck` & `npm run build` (`5/5` workspaces): **PASS**

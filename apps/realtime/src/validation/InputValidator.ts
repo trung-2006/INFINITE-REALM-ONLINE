@@ -192,6 +192,9 @@ const characterStateSyncRequestSchema = z
 const useConsumableSchema = z
   .object({
     slotIndex: z.number().int().min(0).max(29),
+    requestId: z
+      .string()
+      .regex(/^[a-zA-Z0-9_-]{8,64}$/, "requestId phải gồm 8-64 ký tự hợp lệ."),
   })
   .strict();
 

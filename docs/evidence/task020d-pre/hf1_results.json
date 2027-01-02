@@ -1,0 +1,65 @@
+{
+  "task": "020-D-PRE-HF1",
+  "timestamp": "2027-01-01T12:29:20.915Z",
+  "passed": 7,
+  "failed": 0,
+  "total": 7,
+  "results": [
+    {
+      "id": "7.A-1",
+      "section": "ResourceRace",
+      "name": "Health Potion vs incoming Wolf damage during 450ms PG TX (damage NOT erased, PG synced)",
+      "status": "PASS",
+      "ms": 1942,
+      "detail": "dmgTaken=10 (1 hits), finalHP=80 === PG=80"
+    },
+    {
+      "id": "7.A-2",
+      "section": "ResourceRace",
+      "name": "Mana Potion (+40 MP) vs Skill Cast (-15 MP) during 450ms PG TX (MP cost NOT refunded)",
+      "status": "PASS",
+      "ms": 1359,
+      "detail": "Skill cast during TX await -> potSync.mp=63 (15 MP preserved), PG.mp=63"
+    },
+    {
+      "id": "7.A-3",
+      "section": "ResourceRace",
+      "name": "Health Potion (+50 HP) vs active OOC HP Regen during 450ms PG TX",
+      "status": "PASS",
+      "ms": 2583,
+      "detail": "pre=32, post=84 (OOC regen + potion delta preserved)"
+    },
+    {
+      "id": "7.B",
+      "section": "RESTvsRealtime",
+      "name": "ONLINE blocks REST allocate/potion (409 CHARACTER_ONLINE_REALTIME_REQUIRED); OFFLINE allows & reconnect syncs",
+      "status": "PASS",
+      "ms": 1487,
+      "detail": "ONLINE REST=409(CHARACTER_ONLINE_REALTIME_REQUIRED), OFFLINE REST=200(pts 4->3), Reconnect=3"
+    },
+    {
+      "id": "7.C",
+      "section": "Idempotency",
+      "name": "Same requestId 2x & 10x, SIGKILL server restart replay, 2 distinct IDs, failed TX retry",
+      "status": "PASS",
+      "ms": 4573,
+      "detail": "2x/10x/SIGKILL-replay all qty=2, distinct ID qty=1, failed TX not burned"
+    },
+    {
+      "id": "7.E",
+      "section": "LiveDeathReconnect",
+      "name": "Real Wolf fatal hit -> PG diedAt/HP=0 -> disconnect mid-countdown -> reconnect stays DEAD -> auto-respawn Sanctuary Plaza",
+      "status": "PASS",
+      "ms": 5586,
+      "detail": "PG diedAt set -> reconnect DEAD (4.5s left) -> auto-respawn (0,0,-7) HP=100"
+    },
+    {
+      "id": "8.PERF",
+      "section": "60sBenchmark",
+      "name": "Chrome GPU 30s Warm-Up + 60s Continuous FPS/CPU/RAM (1-Client & 2-Client, 0 Errors)",
+      "status": "PASS",
+      "ms": 183365,
+      "detail": "1C(avg=37.2 min=28 p10=31 heap=294.9MB) | 2C(avg=22.9 min=11 p10=19) | GPU=\"ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)\""
+    }
+  ]
+}

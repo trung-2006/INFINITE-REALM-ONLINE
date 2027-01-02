@@ -60,6 +60,7 @@ export class SkillSimulation {
         player.finalStats.maxMp,
         player.mp + PROGRESSION_RULES.mpRegenPerSecond * dt,
       );
+      player.resourceRevision += 1;
     }
 
     // Out-of-Combat HP Regeneration: 2% Max HP / s after 8s with no damage taken OR dealt (dt-independent)
@@ -76,6 +77,7 @@ export class SkillSimulation {
       if (wholeHeal >= 1) {
         player.hp = Math.min(player.finalStats.maxHp, player.hp + wholeHeal);
         player.hpRegenCarry = Math.max(0, player.hpRegenCarry - wholeHeal);
+        player.resourceRevision += 1;
       }
       if (player.hp >= player.finalStats.maxHp) {
         player.hp = player.finalStats.maxHp;
@@ -120,6 +122,7 @@ export class SkillSimulation {
     if (skill.mode === "SELF_BUFF") {
       // Battle Focus: consumes MP, starts cooldown, sets buff duration (non-stacking)
       input.player.mp = Math.max(0, input.player.mp - skill.mpCost);
+      input.player.resourceRevision += 1;
       input.player.skillCooldowns[input.slot] = skill.cooldownSeconds;
       input.player.battleFocusRemaining = skill.buffDurationSeconds ?? 8;
 
@@ -194,6 +197,7 @@ export class SkillSimulation {
 
       // Consume MP & start cooldown ONLY on validated cast!
       input.player.mp = Math.max(0, input.player.mp - skill.mpCost);
+      input.player.resourceRevision += 1;
       input.player.skillCooldowns[input.slot] = skill.cooldownSeconds;
 
       const dx = lockedTarget.x - input.player.x;
@@ -269,6 +273,7 @@ export class SkillSimulation {
     }
 
     input.player.mp = Math.max(0, input.player.mp - skill.mpCost);
+    input.player.resourceRevision += 1;
     input.player.skillCooldowns[input.slot] = skill.cooldownSeconds;
 
     for (const enemy of matchedTargets) {

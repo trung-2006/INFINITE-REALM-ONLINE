@@ -110,6 +110,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
   private isSharedOverworld = true;
   private unsubscribeEvents: (() => void) | null = null;
   private partyTickAccumulatorMs = 0;
+  private leaseRenewAccumulatorMs = 0;
 
   private readonly characterToSession = new Map<string, string>();
   private readonly evictedTransferSessions = new Set<string>();
@@ -225,6 +226,19 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         this.syncPartyStatesFromSimulation();
       }
       this.partyTickAccumulatorMs += deltaMs;
+      this.leaseRenewAccumulatorMs += deltaMs;
+      if (this.leaseRenewAccumulatorMs >= PLAYER_RECOVERY_CONFIG.ONLINE_LEASE_RENEW_MS) {
+        this.leaseRenewAccumulatorMs = 0;
+        const activeCharIds: string[] = [];
+        for (const p of this.simulation.players.values()) {
+          if (p.authenticated && p.characterId && !p.disconnected) {
+            activeCharIds.push(p.characterId);
+          }
+        }
+        if (activeCharIds.length > 0) {
+          void this.sink.renewOnlineLeases(activeCharIds, this.roomId).catch(() => {});
+        }
+      }
       if (this.partyTickAccumulatorMs >= 500) {
         this.partyTickAccumulatorMs = 0;
         this.processPartyMaintenanceTick();
@@ -522,6 +536,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
         console.warn("[realtime] Guild presence load failed:", err instanceof Error ? err.message : String(err));
       });
 
+      // Task 020-D-PRE-HF1: Acquire authoritative PostgreSQL online lease before acknowledging join
+      await this.sink.acquireOnlineLease(simPlayer.characterId, this.roomId);
+
       // Task 019-I / 019-I-HF: Mark discovery pending and hydrate strictly from PostgreSQL with bounded retry
       this.worldInteractionSim.markCharacterHydrationPending(simPlayer.characterId);
       void this.hydratePlayerDiscoveriesWithRetry(client, simPlayer.characterId, 3);
@@ -709,6 +726,9 @@ export class WorldRoom extends Room<{ state: WorldState }> {
     if (player.characterId) {
       sharedNodeCoordinator.unbindCharacterSession(player.characterId, client.sessionId);
       sharedMapInstanceManager.removeActiveCharacter(this.instanceKey, player.characterId);
+      if (!wasReplaced && player.authenticated) {
+        void this.sink.releaseOnlineLease(player.characterId, this.roomId).catch(() => {});
+      }
     }
     const leftDungeonId = player.dungeonInstanceId;
     this.simulation.removePlayer(client.sessionId);
@@ -1361,17 +1381,19 @@ export class WorldRoom extends Room<{ state: WorldState }> {
 
       const charId = actor.characterId;
       const slotIndex = parsed.data.slotIndex;
+      const requestId = parsed.data.requestId;
+      const preTxRevision = actor.resourceRevision;
       const ctx = createRealtimeTrustedContext(
         "COLYSEUS_WORLD_ROOM",
         this.roomId,
-        `use_${charId.slice(0, 8)}_${slotIndex}_${crypto.randomBytes(4).toString("hex")}`,
+        `use_${charId.slice(0, 8)}_${requestId}`,
       );
 
       let outcome: Awaited<ReturnType<AuthoritativeGameplaySink["useConsumableInTx"]>> | null = null;
       void this.persistenceQueue
         .enqueueAndWait(charId, {
           eventId: ctx.eventId,
-          label: `USE_CONSUMABLE(slot=${slotIndex})`,
+          label: `USE_CONSUMABLE(slot=${slotIndex},req=${requestId})`,
           execute: async () => {
             const live = this.simulation.players.get(client.sessionId);
             if (!live || live.characterId !== charId) return;
@@ -1386,6 +1408,7 @@ export class WorldRoom extends Room<{ state: WorldState }> {
             outcome = await this.sink.useConsumableInTx(ctx, {
               characterId: charId,
               slotIndex,
+              requestId,
               liveHp: live.hp,
               liveMp: live.mp,
             });
@@ -1402,18 +1425,70 @@ export class WorldRoom extends Room<{ state: WorldState }> {
           if (!live || live.characterId !== charId) return;
 
           const now = Date.now();
-          live.hp = res.hp;
-          live.mp = res.mp;
-          live.baseStats = res.baseStats;
-          live.finalStats = res.finalStats;
-          live.hpRegenCarry = 0;
-          if (live.hp >= live.finalStats.maxHp) {
-            live.isRegeneratingHp = false;
+          let finalHp = Math.round(live.hp);
+          let finalMp = Math.floor(live.mp);
+
+          if (!res.replayed) {
+            // If player died while PostgreSQL transaction was awaiting, NEVER revive or overwrite HP=0!
+            if (live.isDead || live.hp <= 0) {
+              finalHp = 0;
+            } else if (live.resourceRevision === preTxRevision) {
+              live.hp = res.hp;
+              live.mp = res.mp;
+              live.resourceRevision += 1;
+              finalHp = res.hp;
+              finalMp = res.mp;
+            } else {
+              // Concurrent combat damage, skill MP cost, or OOC regen occurred during TX await:
+              // preserve all simulation mutations by applying only the clamped delta!
+              live.hp = Math.min(live.finalStats.maxHp, live.hp + res.healedHp);
+              live.mp = Math.min(live.finalStats.maxMp, live.mp + res.restoredMp);
+              live.resourceRevision += 1;
+              finalHp = Math.round(live.hp);
+              finalMp = Math.floor(live.mp);
+            }
+
+            live.baseStats = {
+              ...res.baseStats,
+              currentHp: finalHp,
+              currentMp: finalMp,
+            };
+            live.finalStats = res.finalStats;
+            live.hpRegenCarry = 0;
+            if (live.hp >= live.finalStats.maxHp) {
+              live.isRegeneratingHp = false;
+            }
+            live.lastSyncedHp = finalHp;
+            live.lastSyncedMp = finalMp;
+            live.lastSyncedRegen = live.isRegeneratingHp;
+            live.lastResourceSyncAt = now;
+
+            // Keep PostgreSQL 100% consistent if concurrent combat/skill/regen altered HP/MP during TX await!
+            if (finalHp !== res.hp || finalMp !== res.mp) {
+              const syncCtx = createRealtimeTrustedContext(
+                "COLYSEUS_WORLD_ROOM",
+                this.roomId,
+                `ckpt_race_${charId.slice(0, 8)}_${requestId}`,
+              );
+              this.persistenceQueue.enqueue(charId, {
+                eventId: syncCtx.eventId,
+                label: `POST_RACE_VITALS_SYNC(${requestId})`,
+                execute: () =>
+                  this.sink.persistCheckpoint(syncCtx, {
+                    characterId: charId,
+                    mapId: live.mapId,
+                    zoneId: live.zoneId,
+                    x: live.x,
+                    y: live.y,
+                    z: live.z,
+                    rotY: live.rotY,
+                    currentHp: finalHp,
+                    currentMp: finalMp,
+                  }),
+              });
+            }
           }
-          live.lastSyncedHp = Math.round(live.hp);
-          live.lastSyncedMp = Math.floor(live.mp);
-          live.lastSyncedRegen = live.isRegeneratingHp;
-          live.lastResourceSyncAt = now;
+
           this.syncWorldStateToSchema();
           this.syncPartyStatesFromSimulation();
 
@@ -1423,16 +1498,16 @@ export class WorldRoom extends Room<{ state: WorldState }> {
 
           client.send(SERVER_EVENT_TYPES.PLAYER_RESOURCE_SYNC, {
             characterId: charId,
-            hp: res.hp,
-            maxHp: res.maxHp,
-            mp: res.mp,
-            maxMp: res.maxMp,
+            hp: finalHp,
+            maxHp: live.finalStats.maxHp,
+            mp: finalMp,
+            maxMp: live.finalStats.maxMp,
             isDead: live.isDead,
             isRegeneratingHp: live.isRegeneratingHp,
             inCombat,
             oocSecondsRemaining: inCombat ? Number(((oocDelayMs - elapsedMs) / 1000).toFixed(1)) : 0,
             regenRatePerSecond: Number(
-              (res.maxHp * PLAYER_RECOVERY_CONFIG.HP_REGEN_PERCENT_PER_SECOND).toFixed(2),
+              (live.finalStats.maxHp * PLAYER_RECOVERY_CONFIG.HP_REGEN_PERCENT_PER_SECOND).toFixed(2),
             ),
             lastUsedItem: {
               slotIndex: res.slotIndex,
@@ -1440,6 +1515,8 @@ export class WorldRoom extends Room<{ state: WorldState }> {
               itemName: res.itemName,
               healedHp: res.healedHp,
               restoredMp: res.restoredMp,
+              requestId: res.requestId,
+              replayed: res.replayed,
             },
             reason: "CONSUMABLE_USED",
             timestamp: now,
@@ -1447,7 +1524,11 @@ export class WorldRoom extends Room<{ state: WorldState }> {
 
           client.send(SERVER_EVENT_TYPES.CHARACTER_PROGRESSION_SYNC, {
             characterId: charId,
-            baseStats: res.baseStats,
+            baseStats: {
+              ...res.baseStats,
+              currentHp: finalHp,
+              currentMp: finalMp,
+            },
             finalStats: res.finalStats,
             progression: res.progression,
             inventory: res.inventory,

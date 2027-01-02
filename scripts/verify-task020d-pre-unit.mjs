@@ -655,6 +655,7 @@ await runTest(8, "9.C/Potions", "Health (+50 HP) & Mana (+40 MP) potions: exact 
   const h1 = await sink.useConsumableInTx(makeCtx(), {
     characterId: character.id,
     slotIndex: 0,
+    requestId: "unit_pot_h1",
     liveHp: 40,
     liveMp: 100,
   });
@@ -667,6 +668,7 @@ await runTest(8, "9.C/Potions", "Health (+50 HP) & Mana (+40 MP) potions: exact 
   const h2 = await sink.useConsumableInTx(makeCtx(), {
     characterId: character.id,
     slotIndex: 0,
+    requestId: "unit_pot_h2",
     liveHp: 90,
     liveMp: 100,
   });
@@ -679,6 +681,7 @@ await runTest(8, "9.C/Potions", "Health (+50 HP) & Mana (+40 MP) potions: exact 
   const hFull = await sink.useConsumableInTx(makeCtx(), {
     characterId: character.id,
     slotIndex: 0,
+    requestId: "unit_pot_hfull",
     liveHp: 100,
     liveMp: 100,
   });
@@ -689,6 +692,7 @@ await runTest(8, "9.C/Potions", "Health (+50 HP) & Mana (+40 MP) potions: exact 
   const hDead = await sink.useConsumableInTx(makeCtx(), {
     characterId: character.id,
     slotIndex: 0,
+    requestId: "unit_pot_hdead",
     liveHp: 0,
     liveMp: 50,
   });
@@ -701,6 +705,7 @@ await runTest(8, "9.C/Potions", "Health (+50 HP) & Mana (+40 MP) potions: exact 
   const m1 = await sink.useConsumableInTx(makeCtx(), {
     characterId: character.id,
     slotIndex: 1,
+    requestId: "unit_pot_m1",
     liveHp: 100,
     liveMp: 30,
   });
@@ -713,6 +718,7 @@ await runTest(8, "9.C/Potions", "Health (+50 HP) & Mana (+40 MP) potions: exact 
   const m2 = await sink.useConsumableInTx(makeCtx(), {
     characterId: character.id,
     slotIndex: 1,
+    requestId: "unit_pot_m2",
     liveHp: 100,
     liveMp: 90,
   });
@@ -730,6 +736,7 @@ await runTest(8, "9.C/Potions", "Health (+50 HP) & Mana (+40 MP) potions: exact 
   const mFull = await sink.useConsumableInTx(makeCtx(), {
     characterId: character.id,
     slotIndex: 1,
+    requestId: "unit_pot_mfull",
     liveHp: 100,
     liveMp: 100,
   });
@@ -739,6 +746,7 @@ await runTest(8, "9.C/Potions", "Health (+50 HP) & Mana (+40 MP) potions: exact 
   const mDead = await sink.useConsumableInTx(makeCtx(), {
     characterId: character.id,
     slotIndex: 1,
+    requestId: "unit_pot_mdead",
     liveHp: 0,
     liveMp: 20,
   });
@@ -777,10 +785,11 @@ await runTest(9, "9.C/PotionConcurrency", "Concurrent potion use (5x on qty=2) &
   });
   const sink = new AuthoritativeGameplaySink();
   const attempts = await Promise.all(
-    Array.from({ length: 5 }, () =>
+    Array.from({ length: 5 }, (_, idx) =>
       sink.useConsumableInTx(createRealtimeTrustedContext("COLYSEUS_WORLD_ROOM", "room_unit"), {
         characterId: character.id,
         slotIndex: 0,
+        requestId: `unit_conc_pot_${idx}`,
         liveHp: 10,
         liveMp: 100,
       }),
@@ -956,9 +965,9 @@ await runTest(12, "9.D+9.C/LiveWS", "Live Colyseus 2-Client: allocate 5 pts NEVE
 
     // 2. Use Health Potion (slot 0) and Mana Potion (slot 1) in ONLINE mode!
     const hpBeforePotion = livePlayerA.hp;
-    roomA.send(CLIENT_MESSAGE_TYPES.USE_CONSUMABLE, { slotIndex: 0 });
+    roomA.send(CLIENT_MESSAGE_TYPES.USE_CONSUMABLE, { slotIndex: 0, requestId: "unit_hp_pot_001" });
     await sleep(400);
-    roomA.send(CLIENT_MESSAGE_TYPES.USE_CONSUMABLE, { slotIndex: 1 });
+    roomA.send(CLIENT_MESSAGE_TYPES.USE_CONSUMABLE, { slotIndex: 1, requestId: "unit_mp_pot_001" });
     await sleep(500);
 
     const potSyncs = resEventsA.filter((e) => e.reason === "CONSUMABLE_USED");
@@ -968,7 +977,7 @@ await runTest(12, "9.D+9.C/LiveWS", "Live Colyseus 2-Client: allocate 5 pts NEVE
     assert.ok(livePlayerA.hp >= Math.min(100, hpBeforePotion + 50), "Live SimPlayer HP must NOT revert after 50ms tick!");
 
     // 3. Forged WS message with forbidden field rejected
-    roomA.send(CLIENT_MESSAGE_TYPES.USE_CONSUMABLE, { slotIndex: 0, healAmount: 999 });
+    roomA.send(CLIENT_MESSAGE_TYPES.USE_CONSUMABLE, { slotIndex: 0, requestId: "unit_forged_001", healAmount: 999 });
     await sleep(250);
     assert.ok(rejectsA.some((r) => r.code === "FORBIDDEN_CLIENT_FIELD"));
 

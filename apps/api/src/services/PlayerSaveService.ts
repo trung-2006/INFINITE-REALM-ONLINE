@@ -195,6 +195,7 @@ export class PlayerSaveService {
 
     return prisma.$transaction(async (tx) => {
       await this.characterRepo.lockCharacterRow(characterId, tx);
+      await this.assertNotOnlineInRealtime(characterId, tx);
       const prog = await tx.characterProgression.findUnique({ where: { characterId } });
       const stats = await tx.characterStats.findUnique({ where: { characterId } });
       if (!prog || !stats) {
@@ -241,6 +242,7 @@ export class PlayerSaveService {
     await this.assertOwnership(characterId, userId);
     return prisma.$transaction(async (tx) => {
       await this.characterRepo.lockCharacterRow(characterId, tx);
+      await this.assertNotOnlineInRealtime(characterId, tx);
       await this.inventoryRepo.removeItemBySlot(characterId, slotIndex, quantity, tx);
       await tx.character.update({
         where: { id: characterId },
@@ -258,6 +260,7 @@ export class PlayerSaveService {
     await this.assertOwnership(characterId, userId);
     return prisma.$transaction(async (tx) => {
       await this.characterRepo.lockCharacterRow(characterId, tx);
+      await this.assertNotOnlineInRealtime(characterId, tx);
       const record = await this.characterRepo.findOwnedFullById(characterId, userId, tx);
       if (!record || !record.stats || !record.inventory) {
         throw new AppError(404, "CHARACTER_NOT_FOUND", "Không tìm thấy dữ liệu nhân vật.");
@@ -320,6 +323,7 @@ export class PlayerSaveService {
     await this.assertOwnership(characterId, userId);
     return prisma.$transaction(async (tx) => {
       await this.characterRepo.lockCharacterRow(characterId, tx);
+      await this.assertNotOnlineInRealtime(characterId, tx);
       const prog = await tx.characterProgression.findUnique({ where: { characterId } });
       if (!prog) {
         throw new AppError(404, "CHARACTER_NOT_FOUND", "Không tìm thấy tiến trình nhân vật.");
@@ -341,6 +345,7 @@ export class PlayerSaveService {
     await this.assertOwnership(characterId, userId);
     return prisma.$transaction(async (tx) => {
       await this.characterRepo.lockCharacterRow(characterId, tx);
+      await this.assertNotOnlineInRealtime(characterId, tx);
       await this.equipmentRepo.unequipSlot(characterId, slot, tx);
       await tx.character.update({
         where: { id: characterId },
@@ -406,5 +411,26 @@ export class PlayerSaveService {
       await this.dungeonRepo.claimRewardAtomic(characterId, instanceId, tx);
       return this.loadService.loadOwnedCharacter(characterId, userId, tx);
     });
+  }
+
+  private async assertNotOnlineInRealtime(
+    characterId: string,
+    tx: Parameters<CharacterRepository["lockCharacterRow"]>[1],
+  ): Promise<void> {
+    const row = await tx.character.findFirst({
+      where: { id: characterId, deletedAt: null },
+      select: { onlineRoomId: true, onlineLeaseExpiresAt: true },
+    });
+    if (
+      row?.onlineRoomId &&
+      row.onlineLeaseExpiresAt &&
+      row.onlineLeaseExpiresAt.getTime() > Date.now()
+    ) {
+      throw new AppError(
+        409,
+        "CHARACTER_ONLINE_REALTIME_REQUIRED",
+        "Nhân vật đang trực tuyến trong thế giới Realtime. Vui lòng thực hiện thao tác này qua WorldRoom.",
+      );
+    }
   }
 }

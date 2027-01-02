@@ -2283,7 +2283,11 @@ export class GameEngine {
       }
       this.consumableUsePending = true;
       this.callbacks.onConsumableUsePendingChange?.(true);
-      const sent = this.realtimeClient.sendUseConsumable(slotIndex);
+      const requestId =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `pot_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+      const sent = this.realtimeClient.sendUseConsumable(slotIndex, requestId);
       if (!sent) {
         this.consumableUsePending = false;
         this.callbacks.onConsumableUsePendingChange?.(false);

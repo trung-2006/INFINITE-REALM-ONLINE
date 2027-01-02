@@ -266,6 +266,7 @@ export class CombatSimulation {
     });
 
     input.player.hp = Math.max(0, input.player.hp - calc.finalDamage);
+    input.player.resourceRevision += 1;
     const now = Date.now();
     // Taking damage resets out-of-combat HP regeneration timer (Task 020-D-PRE)
     input.player.lastCombatAt = now;

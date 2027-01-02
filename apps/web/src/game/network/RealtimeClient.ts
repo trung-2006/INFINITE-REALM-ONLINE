@@ -616,9 +616,14 @@ export class RealtimeClient {
     return true;
   }
 
-  public sendUseConsumable(slotIndex: number): boolean {
+  public sendUseConsumable(slotIndex: number, requestId?: string): boolean {
     if (!this.isOnline() || !this.room) return false;
-    const payload: ClientUseConsumablePayload = { slotIndex };
+    const generatedId =
+      requestId ??
+      (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `pot_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`);
+    const payload: ClientUseConsumablePayload = { slotIndex, requestId: generatedId };
     this.room.send(CLIENT_MESSAGE_TYPES.USE_CONSUMABLE, payload);
     return true;
   }

@@ -125,6 +125,12 @@ export const PLAYER_RECOVERY_CONFIG = {
   HP_REGEN_PERCENT_PER_SECOND: 0.02,
   /** Throttled PostgreSQL checkpoint interval while regenerating HP (ms). */
   HP_REGEN_PERSIST_INTERVAL_MS: 4_000,
+  /** Online Realtime session lease TTL in PostgreSQL (ms). */
+  ONLINE_LEASE_TTL_MS: 30_000,
+  /** Online Realtime session lease renewal cadence (ms). */
+  ONLINE_LEASE_RENEW_MS: 10_000,
+  /** Durable consumable request idempotency retention window (24h). */
+  CONSUMABLE_IDEMPOTENCY_TTL_MS: 24 * 60 * 60 * 1000,
 } as const;
 
 export const GUILD_CONSTANTS = {

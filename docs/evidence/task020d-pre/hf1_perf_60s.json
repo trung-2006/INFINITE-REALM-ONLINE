@@ -1,0 +1,23 @@
+{
+  "warmUpSeconds": 30,
+  "sampleSeconds": 60,
+  "oneClient": {
+    "seconds": 59,
+    "avgFps": 37.2,
+    "minFps": 28,
+    "p10Fps": 31,
+    "p50Fps": 36,
+    "gpu": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "heapMb": 294.9
+  },
+  "twoClient": {
+    "seconds": 58,
+    "avgFps": 22.9,
+    "minFps": 11,
+    "p10Fps": 19,
+    "p50Fps": 23,
+    "gpu": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000468B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "heapMb": 214.3
+  },
+  "errors": 0
+}

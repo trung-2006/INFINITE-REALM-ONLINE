@@ -770,6 +770,7 @@ export type AllocatableAttributeKeyDTO = "str" | "vit" | "agi" | "dex";
 
 export interface ClientUseConsumablePayload {
   readonly slotIndex: number;
+  readonly requestId: string;
 }
 
 export interface ClientAllocateAttributePayload {
@@ -830,6 +831,8 @@ export interface ServerPlayerResourceSyncDTO {
     readonly itemName: string;
     readonly healedHp: number;
     readonly restoredMp: number;
+    readonly requestId?: string;
+    readonly replayed?: boolean;
   };
   readonly reason: PlayerResourceSyncReasonDTO;
   readonly timestamp: number;

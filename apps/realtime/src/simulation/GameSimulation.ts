@@ -245,6 +245,7 @@ export class GameSimulation {
       lastSyncedMp: Math.floor(initialMp),
       lastSyncedRegen: false,
       lastResourceSyncAt: now,
+      resourceRevision: 0,
       attackCooldownRemaining: 0,
       skillCooldowns: { 1: 0, 2: 0, 3: 0, 4: 0 },
       battleFocusRemaining: transferOverride?.battleFocusRemaining ?? 0,
@@ -314,6 +315,7 @@ export class GameSimulation {
       lastSyncedMp: finalStats.maxMp,
       lastSyncedRegen: false,
       lastResourceSyncAt: Date.now(),
+      resourceRevision: 0,
       attackCooldownRemaining: 0,
       skillCooldowns: { 1: 0, 2: 0, 3: 0, 4: 0 },
       battleFocusRemaining: 0,
@@ -717,6 +719,7 @@ export class GameSimulation {
     player.lastSyncedMp = Math.floor(player.mp);
     player.lastSyncedRegen = false;
     player.lastResourceSyncAt = now;
+    player.resourceRevision += 1;
 
     // Clear any lingering enemy aggro targeting this player
     for (const enemy of this.enemies.values()) {

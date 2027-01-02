@@ -52,6 +52,8 @@ export interface SimPlayer {
   lastSyncedMp: number;
   lastSyncedRegen: boolean;
   lastResourceSyncAt: number;
+  /** Task 020-D-PRE-HF1: Monotonic counter incremented on every authoritative HP/MP mutation. */
+  resourceRevision: number;
   attackCooldownRemaining: number;
   skillCooldowns: Record<1 | 2 | 3 | 4, number>;
   battleFocusRemaining: number;

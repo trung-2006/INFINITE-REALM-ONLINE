@@ -12,6 +12,7 @@ import {
   evaluateDungeonUnlockStatus,
   isResourceWorldInteractable,
   planSharedMultiItemInventoryPlacement,
+  PLAYER_RECOVERY_CONFIG,
   resolveCanonicalNpcId,
   SHARED_ITEM_BY_ID,
   type AllocatableAttributeKeyDTO,
@@ -2109,22 +2110,69 @@ export class AuthoritativeGameplaySink {
     this.markProcessed(ctx.eventId);
   }
 
+  // ============================================================================
+  // Task 020-D-PRE-HF1 — Authoritative Online Lease (blocks REST split-brain)
+  // ============================================================================
+
+  public async acquireOnlineLease(characterId: string, roomId: string): Promise<void> {
+    const expiresAt = new Date(Date.now() + PLAYER_RECOVERY_CONFIG.ONLINE_LEASE_TTL_MS);
+    await prisma.character.updateMany({
+      where: { id: characterId, deletedAt: null },
+      data: {
+        onlineRoomId: roomId,
+        onlineLeaseExpiresAt: expiresAt,
+      },
+    });
+  }
+
+  public async renewOnlineLeases(characterIds: readonly string[], roomId: string): Promise<void> {
+    if (characterIds.length === 0) return;
+    const expiresAt = new Date(Date.now() + PLAYER_RECOVERY_CONFIG.ONLINE_LEASE_TTL_MS);
+    await prisma.character.updateMany({
+      where: {
+        id: { in: [...characterIds] },
+        onlineRoomId: roomId,
+        deletedAt: null,
+      },
+      data: { onlineLeaseExpiresAt: expiresAt },
+    });
+  }
+
+  public async releaseOnlineLease(characterId: string, roomId: string): Promise<void> {
+    await prisma.character.updateMany({
+      where: {
+        id: characterId,
+        onlineRoomId: roomId,
+        deletedAt: null,
+      },
+      data: {
+        onlineRoomId: null,
+        onlineLeaseExpiresAt: null,
+      },
+    });
+  }
+
   /**
-   * Task 020-D-PRE: Server-authoritative atomic consumable usage (Health / Mana Potion).
-   * Uses PostgreSQL FOR UPDATE row locking AND live SimPlayer HP/MP so stale checkpoints
-   * never cause false HP_ALREADY_FULL rejections or 1-frame overwrites.
+   * Task 020-D-PRE / HF1: Server-authoritative atomic & idempotent consumable usage.
+   * Uses PostgreSQL FOR UPDATE row locking + durable `consumable_use_requests` table
+   * so replayed `requestId`s (even across Realtime Server restarts) never double-consume
+   * or double-heal, and failed transactions never consume potions or burn the requestId.
    */
   public async useConsumableInTx(
     ctx: RealtimeTrustedContext,
     input: {
       readonly characterId: string;
       readonly slotIndex: number;
+      readonly requestId: string;
       readonly liveHp: number;
       readonly liveMp: number;
+      readonly testDelayMs?: number;
     },
   ): Promise<
     | {
         readonly ok: true;
+        readonly replayed: boolean;
+        readonly requestId: string;
         readonly slotIndex: number;
         readonly itemId: string;
         readonly itemName: string;
@@ -2143,139 +2191,271 @@ export class AuthoritativeGameplaySink {
     | { readonly ok: false; readonly code: string; readonly message: string }
   > {
     assertRealtimeTrustedContext(ctx);
-    return prisma.$transaction(async (tx) => {
-      const locked = await this.lockCharacter(input.characterId, tx);
-      if (!locked) {
-        return { ok: false as const, code: "CHARACTER_NOT_FOUND", message: "Không tìm thấy nhân vật." };
-      }
-
-      const record = await tx.character.findFirst({
-        where: { id: input.characterId, deletedAt: null },
-        include: {
-          stats: true,
-          progression: true,
-          equipments: true,
-          inventory: { include: { items: { orderBy: { slotIndex: "asc" } } } },
-        },
-      });
-      if (!record || !record.stats || !record.progression || !record.inventory) {
-        return { ok: false as const, code: "CHARACTER_NOT_FOUND", message: "Thiếu dữ liệu nhân vật." };
-      }
-      if (input.liveHp <= 0 || record.stats.diedAt !== null) {
-        return {
-          ok: false as const,
-          code: "PLAYER_DEAD",
-          message: "Không thể sử dụng bình hồi phục khi nhân vật đã tử trận.",
-        };
-      }
-
-      const row = record.inventory.items.find((i) => i.slotIndex === input.slotIndex);
-      if (!row || row.quantity <= 0) {
-        return { ok: false as const, code: "SLOT_EMPTY", message: "Ô túi đồ đang trống." };
-      }
-
-      const spec = SHARED_ITEM_BY_ID[row.itemId];
-      if (!spec || spec.type !== "CONSUMABLE" || !spec.useEffect) {
-        return {
-          ok: false as const,
-          code: "NOT_CONSUMABLE",
-          message: "Vật phẩm này không thể sử dụng trực tiếp.",
-        };
-      }
-
-      const equippedItemIds = record.equipments.map((e) => e.itemId);
-      const finalStats = computeSimFinalStats(record.stats, equippedItemIds);
-      const curHp = Math.min(finalStats.maxHp, Math.max(0, Math.round(input.liveHp)));
-      const curMp = Math.min(finalStats.maxMp, Math.max(0, Math.round(input.liveMp)));
-
-      let nextHp = curHp;
-      let nextMp = curMp;
-      let healedHp = 0;
-      let restoredMp = 0;
-
-      if (spec.useEffect.kind === "HEAL_HP") {
-        if (curHp >= finalStats.maxHp) {
-          return { ok: false as const, code: "HP_ALREADY_FULL", message: "HP đã đầy." };
+    const delayMs = Math.max(
+      0,
+      input.testDelayMs ?? (Number(process.env.IRO_TEST_DELAY_CONSUMABLE_MS ?? 0) || 0),
+    );
+    try {
+      const txResult = await prisma.$transaction(async (tx) => {
+        const locked = await this.lockCharacter(input.characterId, tx);
+        if (!locked) {
+          return { ok: false as const, code: "CHARACTER_NOT_FOUND", message: "Không tìm thấy nhân vật." };
         }
-        nextHp = Math.min(finalStats.maxHp, curHp + spec.useEffect.amount);
-        healedHp = nextHp - curHp;
-      } else {
-        if (curMp >= finalStats.maxMp) {
-          return { ok: false as const, code: "MP_ALREADY_FULL", message: "MP đã đầy." };
-        }
-        nextMp = Math.min(finalStats.maxMp, curMp + spec.useEffect.amount);
-        restoredMp = nextMp - curMp;
-      }
 
-      if (row.quantity === 1) {
-        await tx.inventoryItem.delete({ where: { id: row.id } });
-      } else {
-        await tx.inventoryItem.update({
-          where: { id: row.id },
-          data: { quantity: { decrement: 1 } },
+        const record = await tx.character.findFirst({
+          where: { id: input.characterId, deletedAt: null },
+          include: {
+            stats: true,
+            progression: true,
+            equipments: true,
+            inventory: { include: { items: { orderBy: { slotIndex: "asc" } } } },
+          },
         });
+        if (!record || !record.stats || !record.progression || !record.inventory) {
+          return { ok: false as const, code: "CHARACTER_NOT_FOUND", message: "Thiếu dữ liệu nhân vật." };
+        }
+
+        const equippedItemIds = record.equipments.map((e) => e.itemId);
+        const finalStats = computeSimFinalStats(record.stats, equippedItemIds);
+
+        // Durable idempotency check BEFORE any inventory/HP/MP mutation!
+        const existingReq = await tx.consumableUseRequest.findUnique({
+          where: {
+            characterId_requestId: {
+              characterId: input.characterId,
+              requestId: input.requestId,
+            },
+          },
+        });
+        if (existingReq) {
+          return {
+            ok: true as const,
+            replayed: true,
+            requestId: existingReq.requestId,
+            slotIndex: existingReq.slotIndex,
+            itemId: existingReq.itemId,
+            itemName: existingReq.itemName,
+            hp: Math.min(finalStats.maxHp, record.stats.currentHp),
+            maxHp: finalStats.maxHp,
+            mp: Math.min(finalStats.maxMp, record.stats.currentMp),
+            maxMp: finalStats.maxMp,
+            healedHp: existingReq.healedHp,
+            restoredMp: existingReq.restoredMp,
+            baseStats: {
+              str: record.stats.str,
+              vit: record.stats.vit,
+              agi: record.stats.agi,
+              dex: record.stats.dex,
+              currentHp: Math.min(finalStats.maxHp, record.stats.currentHp),
+              currentMp: Math.min(finalStats.maxMp, record.stats.currentMp),
+              diedAt: record.stats.diedAt ? record.stats.diedAt.toISOString() : null,
+            },
+            finalStats,
+            progression: {
+              level: record.progression.level,
+              exp: record.progression.exp,
+              expRequired: PROGRESSION_RULES.expBasePerLevel * record.progression.level,
+              attributePoints: record.progression.attributePoints,
+              totalKills: record.progression.totalKills,
+              unlockedSkillIds: Array.isArray(record.progression.unlockedSkillIds)
+                ? (record.progression.unlockedSkillIds as string[])
+                : ["skill_crescent_slash"],
+            },
+            inventory: {
+              capacity: record.inventory.capacity,
+              items: record.inventory.items.map((i) => ({
+                slotIndex: i.slotIndex,
+                itemId: i.itemId,
+                quantity: i.quantity,
+                metadata: (i.metadata as Record<string, unknown> | null) ?? null,
+              })),
+            },
+            gold: record.gold,
+          };
+        }
+
+        if (input.liveHp <= 0 || record.stats.diedAt !== null) {
+          return {
+            ok: false as const,
+            code: "PLAYER_DEAD",
+            message: "Không thể sử dụng bình hồi phục khi nhân vật đã tử trận.",
+          };
+        }
+
+        const row = record.inventory.items.find((i) => i.slotIndex === input.slotIndex);
+        if (!row || row.quantity <= 0) {
+          return { ok: false as const, code: "SLOT_EMPTY", message: "Ô túi đồ đang trống." };
+        }
+
+        const spec = SHARED_ITEM_BY_ID[row.itemId];
+        if (!spec || spec.type !== "CONSUMABLE" || !spec.useEffect) {
+          return {
+            ok: false as const,
+            code: "NOT_CONSUMABLE",
+            message: "Vật phẩm này không thể sử dụng trực tiếp.",
+          };
+        }
+
+        const curHp = Math.min(finalStats.maxHp, Math.max(0, Math.round(input.liveHp)));
+        const curMp = Math.min(finalStats.maxMp, Math.max(0, Math.round(input.liveMp)));
+
+        let nextHp = curHp;
+        let nextMp = curMp;
+        let healedHp = 0;
+        let restoredMp = 0;
+
+        if (spec.useEffect.kind === "HEAL_HP") {
+          if (curHp >= finalStats.maxHp) {
+            return { ok: false as const, code: "HP_ALREADY_FULL", message: "HP đã đầy." };
+          }
+          nextHp = Math.min(finalStats.maxHp, curHp + spec.useEffect.amount);
+          healedHp = nextHp - curHp;
+        } else {
+          if (curMp >= finalStats.maxMp) {
+            return { ok: false as const, code: "MP_ALREADY_FULL", message: "MP đã đầy." };
+          }
+          nextMp = Math.min(finalStats.maxMp, curMp + spec.useEffect.amount);
+          restoredMp = nextMp - curMp;
+        }
+
+        if (row.quantity === 1) {
+          await tx.inventoryItem.delete({ where: { id: row.id } });
+        } else {
+          await tx.inventoryItem.update({
+            where: { id: row.id },
+            data: { quantity: { decrement: 1 } },
+          });
+        }
+
+        await tx.characterStats.update({
+          where: { characterId: input.characterId },
+          data: {
+            currentHp: nextHp,
+            currentMp: nextMp,
+          },
+        });
+        await tx.character.update({
+          where: { id: input.characterId },
+          data: { version: { increment: 1 } },
+        });
+
+        const now = new Date();
+        // Prune expired (>24h) idempotency records for this character to keep table bounded
+        await tx.consumableUseRequest.deleteMany({
+          where: {
+            characterId: input.characterId,
+            expiresAt: { lt: now },
+          },
+        });
+
+        await tx.consumableUseRequest.create({
+          data: {
+            characterId: input.characterId,
+            requestId: input.requestId,
+            slotIndex: input.slotIndex,
+            itemId: row.itemId,
+            itemName: spec.name,
+            healedHp,
+            restoredMp,
+            resultHp: nextHp,
+            resultMp: nextMp,
+            expiresAt: new Date(now.getTime() + PLAYER_RECOVERY_CONFIG.CONSUMABLE_IDEMPOTENCY_TTL_MS),
+          },
+        });
+
+        const updatedItems = await tx.inventoryItem.findMany({
+          where: { inventoryId: record.inventory.id },
+          orderBy: { slotIndex: "asc" },
+        });
+
+        return {
+          ok: true as const,
+          replayed: false,
+          requestId: input.requestId,
+          slotIndex: input.slotIndex,
+          itemId: row.itemId,
+          itemName: spec.name,
+          hp: nextHp,
+          maxHp: finalStats.maxHp,
+          mp: nextMp,
+          maxMp: finalStats.maxMp,
+          healedHp,
+          restoredMp,
+          baseStats: {
+            str: record.stats.str,
+            vit: record.stats.vit,
+            agi: record.stats.agi,
+            dex: record.stats.dex,
+            currentHp: nextHp,
+            currentMp: nextMp,
+            diedAt: null,
+          },
+          finalStats,
+          progression: {
+            level: record.progression.level,
+            exp: record.progression.exp,
+            expRequired: PROGRESSION_RULES.expBasePerLevel * record.progression.level,
+            attributePoints: record.progression.attributePoints,
+            totalKills: record.progression.totalKills,
+            unlockedSkillIds: Array.isArray(record.progression.unlockedSkillIds)
+              ? (record.progression.unlockedSkillIds as string[])
+              : ["skill_crescent_slash"],
+          },
+          inventory: {
+            capacity: record.inventory.capacity,
+            items: updatedItems.map((i) => ({
+              slotIndex: i.slotIndex,
+              itemId: i.itemId,
+              quantity: i.quantity,
+              metadata: (i.metadata as Record<string, unknown> | null) ?? null,
+            })),
+          },
+          gold: record.gold,
+        };
+      });
+
+      if (delayMs > 0) {
+        await new Promise((r) => setTimeout(r, delayMs));
       }
-
-      await tx.characterStats.update({
-        where: { characterId: input.characterId },
-        data: {
-          currentHp: nextHp,
-          currentMp: nextMp,
-        },
-      });
-      await tx.character.update({
-        where: { id: input.characterId },
-        data: { version: { increment: 1 } },
-      });
-
-      const updatedItems = await tx.inventoryItem.findMany({
-        where: { inventoryId: record.inventory.id },
-        orderBy: { slotIndex: "asc" },
-      });
-
-      return {
-        ok: true as const,
-        slotIndex: input.slotIndex,
-        itemId: row.itemId,
-        itemName: spec.name,
-        hp: nextHp,
-        maxHp: finalStats.maxHp,
-        mp: nextMp,
-        maxMp: finalStats.maxMp,
-        healedHp,
-        restoredMp,
-        baseStats: {
-          str: record.stats.str,
-          vit: record.stats.vit,
-          agi: record.stats.agi,
-          dex: record.stats.dex,
-          currentHp: nextHp,
-          currentMp: nextMp,
-          diedAt: null,
-        },
-        finalStats,
-        progression: {
-          level: record.progression.level,
-          exp: record.progression.exp,
-          expRequired: PROGRESSION_RULES.expBasePerLevel * record.progression.level,
-          attributePoints: record.progression.attributePoints,
-          totalKills: record.progression.totalKills,
-          unlockedSkillIds: Array.isArray(record.progression.unlockedSkillIds)
-            ? (record.progression.unlockedSkillIds as string[])
-            : ["skill_crescent_slash"],
-        },
-        inventory: {
-          capacity: record.inventory.capacity,
-          items: updatedItems.map((i) => ({
-            slotIndex: i.slotIndex,
-            itemId: i.itemId,
-            quantity: i.quantity,
-            metadata: (i.metadata as Record<string, unknown> | null) ?? null,
-          })),
-        },
-        gold: record.gold,
-      };
-    });
+      return txResult;
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+        // Concurrent identical requestId raced -> read committed record safely
+        const existing = await prisma.consumableUseRequest.findUnique({
+          where: {
+            characterId_requestId: {
+              characterId: input.characterId,
+              requestId: input.requestId,
+            },
+          },
+        });
+        if (existing) {
+          const live = await this.loadCharacterLiveStatsAndInventory(input.characterId);
+          if (live) {
+            return {
+              ok: true as const,
+              replayed: true,
+              requestId: existing.requestId,
+              slotIndex: existing.slotIndex,
+              itemId: existing.itemId,
+              itemName: existing.itemName,
+              hp: live.baseStats.currentHp,
+              maxHp: live.finalStats.maxHp,
+              mp: live.baseStats.currentMp,
+              maxMp: live.finalStats.maxMp,
+              healedHp: existing.healedHp,
+              restoredMp: existing.restoredMp,
+              baseStats: live.baseStats,
+              finalStats: live.finalStats,
+              progression: live.progression,
+              inventory: live.inventory,
+              gold: live.gold,
+            };
+          }
+        }
+      }
+      throw err;
+    }
   }
 
   /**
